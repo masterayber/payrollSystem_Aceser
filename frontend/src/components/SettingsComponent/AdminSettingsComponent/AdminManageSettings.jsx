@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import ReactDOM from "react-dom";
 import PropTypes from "prop-types";
 import { IconEdit, IconPlus, IconTrash } from "@tabler/icons-react";
 import API from "../../../api";
@@ -7,6 +8,20 @@ import EditModal from "../../Modals/DropdownOption/EditOption/EditOption";
 import ConfirmModal from "../../Modals/Confirm/ConfirmModal";
 import ConfirmedMessageModal from "../../Modals/Confirmed/ConfirmedMessageModal";
 import Dropdown from "../../Dropdown/Dropdown";
+import { UserContext } from "../../../context/UserContext";
+import { refusalText } from "../../../utils/feedback";
+import {
+  HEAD_TEXT,
+  candidateLabel,
+  headBody,
+  headConfirm,
+  headName,
+  headRowFor,
+  headView,
+  headsUrl,
+  pickOptions,
+  readHeads,
+} from "../../../utils/departmentHeads";
 import "./AdminManageSettings.css";
 
 const DROPDOWN_TYPES = [
@@ -17,16 +32,17 @@ const DROPDOWN_TYPES = [
     api: "designations",
   },
   {
-    key: "departments",
-    label: "Departments",
-    singular: "Department",
-    api: "departments",
-  },
-  {
     key: "employmentTypes",
     label: "Employment Types",
     singular: "Employment Type",
     api: "employmentTypes",
+  },
+  // Drawn across the page, under the other two: its rows also show the head
+  {
+    key: "departments",
+    label: "Departments",
+    singular: "Department",
+    api: "departments",
   },
   // Add dropdowns here when needed
 ];
@@ -36,19 +52,27 @@ const singularOf = (type) =>
     ? "Position"
     : DROPDOWN_TYPES.find((d) => d.key === type)?.singular || "";
 
-// The rows of one card; Edit and Delete are icon buttons labelled for screen readers
-const OptionList = ({ options, emptyText, onEdit, onDelete }) => {
+// The rows of one card; Edit and Delete are icon buttons labelled for screen readers.
+// `renderHead` adds the Head column (Departments only).
+const OptionList = ({ options, emptyText, onEdit, onDelete, renderHead }) => {
   if (options.length === 0) {
     return <p className="manage-empty">{emptyText}</p>;
   }
 
   return (
-    <ul className="manage-list">
+    <ul className={`manage-list ${renderHead ? "manage-heads" : ""}`}>
+      {renderHead && (
+        <li className="manage-row manage-heads-titles" aria-hidden="true">
+          <span>Department</span>
+          <span>Head</span>
+        </li>
+      )}
       {options.map((option) => (
         <li className="manage-row" key={option}>
           <span className="manage-row-name" title={option}>
             {option}
           </span>
+          {renderHead?.(option)}
           <div className="manage-row-actions">
             <button
               type="button"
@@ -80,9 +104,214 @@ OptionList.propTypes = {
   emptyText: PropTypes.string.isRequired,
   onEdit: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,
+  renderHead: PropTypes.func,
+};
+
+// One department's head. `row` is null while the heads load or when they can't be shown.
+const HeadCell = ({ department, row, loading, userData, onPick, onRemove }) => {
+  const view = row && headView(row, userData);
+
+  if (!view) {
+    return (
+      <div className="manage-head" tabIndex={-1}>
+        <span className="manage-head-detail">
+          {loading ? HEAD_TEXT.loading : HEAD_TEXT.notAvailable}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="manage-head"
+      role="group"
+      aria-label={`Head of ${department}`}
+      tabIndex={-1}
+    >
+      <div className="manage-head-text">
+        {view.name && <span className="manage-head-name">{view.name}</span>}
+        {view.noHead && (
+          <span className="manage-no-head">{HEAD_TEXT.noHead}</span>
+        )}
+        {view.detail && (
+          <span className="manage-head-detail">{view.detail}</span>
+        )}
+        {view.note && <span className="manage-head-detail">{view.note}</span>}
+      </div>
+
+      {(view.pickText || view.canRemove) && (
+        <div className="manage-head-actions">
+          {view.pickText && (
+            <button
+              type="button"
+              className="manage-head-button"
+              aria-label={`${view.pickText} for ${department}`}
+              onClick={(event) => onPick(event, row)}
+            >
+              {view.pickText}
+            </button>
+          )}
+          {view.canRemove && (
+            <button
+              type="button"
+              className="manage-head-button danger"
+              aria-label={`Remove head for ${department}`}
+              onClick={(event) => onRemove(event, row)}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+HeadCell.propTypes = {
+  department: PropTypes.string.isRequired,
+  row: PropTypes.object,
+  loading: PropTypes.bool.isRequired,
+  userData: PropTypes.object,
+  onPick: PropTypes.func.isRequired,
+  onRemove: PropTypes.func.isRequired,
+};
+
+// Picks the new head from the row's candidates; the page confirms before saving
+const PickHeadModal = ({ row, options, onClose, onPick }) => {
+  const [userId, setUserId] = useState("");
+  // Undefined too when the list was loaded again and no longer has them
+  const picked = options.find((person) => person.userId === userId);
+
+  // The page behind doesn't scroll, as with the other boxes
+  useEffect(() => {
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.documentElement.style.overflow = "";
+    };
+  }, []);
+
+  return ReactDOM.createPortal(
+    <div className="modal">
+      <div className="modal-content manage-head-modal">
+        <h3>{row.head ? "Change Head" : "Set Head"}</h3>
+        <div className="message">
+          <p>Pick the head of the {row.department} department:</p>
+        </div>
+        {row.head && (
+          <p className="manage-head-current">
+            Current head: {headName(row.head)}
+          </p>
+        )}
+        <label className="manage-head-field">
+          New head
+          <select
+            value={picked ? userId : ""}
+            onChange={(event) => setUserId(event.target.value)}
+          >
+            <option value="">Select an employee</option>
+            {options.map((person) => (
+              <option key={person.userId} value={person.userId}>
+                {candidateLabel(person)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="modal-buttons">
+          <button type="button" className="btn modal-button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn modal-button"
+            onClick={() => onPick(picked)}
+            disabled={!picked}
+          >
+            Continue
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
+PickHeadModal.propTypes = {
+  row: PropTypes.object.isRequired,
+  options: PropTypes.arrayOf(PropTypes.object).isRequired,
+  onClose: PropTypes.func.isRequired,
+  onPick: PropTypes.func.isRequired,
+};
+
+const FOCUSABLE = "button:not(:disabled), select";
+
+// Makes a box about heads (the shared ones too) work with the keyboard and screen
+// readers: it is read out as `label`, takes the focus and keeps it, Escape closes it,
+// and the focus goes back to where it was, without scrolling the page. If that button is
+// gone (Remove, once the head is removed), `onFocusLost` moves the focus instead.
+const HeadBox = ({ label, onClose, onFocusLost, children }) => {
+  const boxRef = useRef(null);
+
+  useEffect(() => {
+    const opener = document.activeElement;
+    // Boxes are drawn at the end of the page's body, the newest last
+    const box = [
+      ...document.querySelectorAll("body > .modal > .modal-content"),
+    ].pop();
+    boxRef.current = box;
+    box?.setAttribute("role", "dialog");
+    box?.setAttribute("aria-modal", "true");
+    box?.querySelector(FOCUSABLE)?.focus();
+
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      else onFocusLost();
+    };
+  }, [onFocusLost]);
+
+  useEffect(() => {
+    boxRef.current?.setAttribute("aria-label", label);
+  }, [label]);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !boxRef.current) return;
+
+      // Tab goes round inside the box, and back into it after a click outside
+      const items = [...boxRef.current.querySelectorAll(FOCUSABLE)];
+      const first = items[0];
+      const last = items[items.length - 1];
+      const { activeElement } = document;
+      if (
+        activeElement === (event.shiftKey ? first : last) ||
+        !boxRef.current.contains(activeElement)
+      ) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onClose]);
+
+  return children;
+};
+
+HeadBox.propTypes = {
+  label: PropTypes.string.isRequired,
+  onClose: PropTypes.func.isRequired,
+  onFocusLost: PropTypes.func.isRequired,
+  children: PropTypes.node.isRequired,
 };
 
 const AdminManageSettings = () => {
+  const { userData } = useContext(UserContext);
   const [dropdownOptions, setDropdownOptions] = useState({
     designations: [],
     departments: [],
@@ -104,13 +333,89 @@ const AdminManageSettings = () => {
   // Positions Management
   const [selectedDepartment, setSelectedDepartment] = useState("");
 
+  // A list change is being saved: another click on Confirm does nothing
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Department heads: the server's rows, or null while they load or can't be shown
+  const [heads, setHeads] = useState(null);
+  const [headsError, setHeadsError] = useState("");
+  // A refused head change
+  const [headError, setHeadError] = useState("");
+  const [headSuccess, setHeadSuccess] = useState("");
+  // The department whose picker is open
+  const [pickDepartment, setPickDepartment] = useState("");
+  // The change in the confirm box: { department, head, person }
+  const [headChange, setHeadChange] = useState(null);
+  const [isSavingHead, setIsSavingHead] = useState(false);
+
+  // Only the latest request's reply is used, so a slow one never brings old data back
+  const dropdownsRequest = useRef(0);
+  const headsRequest = useRef(0);
+  // The Head cell used last, for the focus
+  const headCell = useRef(null);
+
+  // The red boxes above the departments; a new number scrolls them into view. An effect,
+  // not a ref on the box: a box that closes at the same time unlocks the page and gives
+  // the focus back in its clean-up, and clean-ups run first.
+  const headAlerts = useRef(null);
+  const [alertsScroll, setAlertsScroll] = useState(0);
+  const scrollToAlerts = () => setAlertsScroll((count) => count + 1);
+
   useEffect(() => {
-    fetchDropdowns();
+    if (alertsScroll > 0) {
+      headAlerts.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [alertsScroll]);
+
+  // `scroll`: bring a failure into view. Not when Manage opens, so the page doesn't jump.
+  const loadHeads = useCallback(async ({ scroll = true } = {}) => {
+    const request = ++headsRequest.current;
+    setHeadsError("");
+    try {
+      const { data } = await API.get(headsUrl());
+      if (request !== headsRequest.current) return;
+      const rows = readHeads(data);
+      setHeads(rows);
+      if (!rows) {
+        setPickDepartment("");
+        setHeadsError(HEAD_TEXT.loadFailed);
+        if (scroll) scrollToAlerts();
+      }
+    } catch (error) {
+      if (request !== headsRequest.current) return;
+      console.error("Error loading department heads:", error);
+      // Heads that may be old are not left on screen, nor a picker that lists them
+      setHeads(null);
+      setPickDepartment("");
+      setHeadsError(refusalText(error, HEAD_TEXT.loadFailed));
+      if (scroll) scrollToAlerts();
+    }
   }, []);
 
+  // Takes the heads off the screen; a reply still on its way is ignored
+  const clearHeads = () => {
+    headsRequest.current += 1;
+    setHeads(null);
+    setPickDepartment("");
+    setHeadsError("");
+    setHeadError("");
+  };
+
+  const retryHeads = () => {
+    setHeadError("");
+    loadHeads();
+  };
+
+  useEffect(() => {
+    fetchDropdowns();
+    loadHeads({ scroll: false });
+  }, [loadHeads]);
+
   const fetchDropdowns = async () => {
+    const request = ++dropdownsRequest.current;
     try {
       const { data } = await API.get("/api/dropdownOption");
+      if (request !== dropdownsRequest.current) return;
 
       // Ensure all expected properties exists with default empty arrays
       const safeData = {
@@ -126,6 +431,7 @@ const AdminManageSettings = () => {
         safeData.departments.includes(prev) ? prev : "",
       );
     } catch (error) {
+      if (request !== dropdownsRequest.current) return;
       console.error("Error fetching dropdowns:", error);
       // Set Default empty state on error
       setDropdownOptions({
@@ -168,6 +474,10 @@ const AdminManageSettings = () => {
   };
 
   const handleConfirmedAction = async () => {
+    if (isSaving) return;
+    const isDepartments = currentDropdownType === "departments";
+
+    setIsSaving(true);
     try {
       if (confirmAction === "add" && !optionToAdd?.trim()) {
         alert("Please enter a valid option.");
@@ -221,7 +531,10 @@ const AdminManageSettings = () => {
 
       await API.request({ url, method, data: body });
 
+      // The heads on screen belong to the old list, so they are loaded again
+      if (isDepartments) clearHeads();
       await fetchDropdowns();
+      if (isDepartments) loadHeads();
 
       setIsConfirmModalOpen(false);
       setIsAddModalOpen(false);
@@ -230,12 +543,85 @@ const AdminManageSettings = () => {
       setTimeout(() => setIsConfirmedMessageModalOpen(true), 300);
     } catch (error) {
       console.error(`Error during ${confirmAction}:`, error);
+      // The change may still have been saved (its reply was lost)
+      if (isDepartments) loadHeads();
       alert(
         error.response?.data?.message ||
           "An error occurred while processing request.",
       );
+    } finally {
+      setIsSaving(false);
     }
   };
+
+  // Clears the last messages and keeps the cell for the focus
+  const startHeadChange = (event) => {
+    headCell.current = event.currentTarget.closest(".manage-head");
+    setHeadError("");
+    setHeadSuccess("");
+  };
+
+  const handlePickHeadClick = (event, row) => {
+    startHeadChange(event);
+    setPickDepartment(row.department);
+  };
+
+  const handleRemoveHeadClick = (event, row) => {
+    startHeadChange(event);
+    setHeadChange({ department: row.department, head: row.head, person: null });
+  };
+
+  const handleHeadPicked = (row, person) => {
+    setPickDepartment("");
+    setHeadChange({ department: row.department, head: row.head, person });
+  };
+
+  // The confirm box can't be closed while the change is being saved
+  const closeHeadConfirm = () => {
+    if (!isSavingHead) setHeadChange(null);
+  };
+
+  const handleHeadConfirmed = async () => {
+    if (!headChange || isSavingHead) return;
+
+    // A list asked for before this save is out of date
+    const request = ++headsRequest.current;
+    setIsSavingHead(true);
+    try {
+      const { data } = await API.put(
+        headsUrl(headChange.department),
+        headBody(headChange),
+      );
+      const rows = readHeads(data);
+      if (rows && request === headsRequest.current) {
+        setHeads(rows);
+        setHeadsError("");
+      } else {
+        clearHeads();
+        loadHeads();
+      }
+      setHeadSuccess(data?.message || HEAD_TEXT.saved);
+    } catch (error) {
+      console.error("Error saving department head:", error);
+      // The screen may be out of date; 404: the department or the employee is gone. The
+      // lists come first, so the page doesn't move after the scroll to the red box.
+      if (error.response?.status === 404) await fetchDropdowns();
+      setHeadError(refusalText(error, HEAD_TEXT.saveFailed));
+      scrollToAlerts();
+      loadHeads();
+    } finally {
+      setIsSavingHead(false);
+      setHeadChange(null);
+    }
+  };
+
+  const focusHeadCell = useCallback(() => {
+    const cell = headCell.current;
+    (cell?.querySelector("button") ?? cell)?.focus({ preventScroll: true });
+  }, []);
+
+  const pickRow = pickDepartment ? headRowFor(heads, pickDepartment) : null;
+  const headConfirmText = headChange && headConfirm(headChange);
 
   const hasDepartments = dropdownOptions.departments.length > 0;
   const positionOptions = selectedDepartment
@@ -257,9 +643,13 @@ const AdminManageSettings = () => {
         <div className="manage-grid">
           {DROPDOWN_TYPES.map((dropdown) => {
             const options = dropdownOptions[dropdown.key] || [];
+            const isDepartments = dropdown.key === "departments";
 
             return (
-              <section className="manage-card" key={dropdown.key}>
+              <section
+                className={`manage-card ${isDepartments ? "manage-card-wide" : ""}`}
+                key={dropdown.key}
+              >
                 <div className="manage-card-header">
                   <div className="manage-card-title">
                     <h3>{dropdown.label}</h3>
@@ -274,17 +664,59 @@ const AdminManageSettings = () => {
                     Add
                   </button>
                 </div>
+
+                {isDepartments && (headsError || headError) && (
+                  <div className="manage-heads-alerts" ref={headAlerts}>
+                    {headsError && (
+                      <div
+                        className="feedback-message error manage-heads-error"
+                        role="alert"
+                      >
+                        <span>{headsError}</span>
+                        <button
+                          type="button"
+                          className="manage-head-button"
+                          onClick={retryHeads}
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Both can say the server was not reached: shown once */}
+                    {headError && headError !== headsError && (
+                      <p className="feedback-message error" role="alert">
+                        {headError}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <OptionList
                   options={options}
                   emptyText={`No ${dropdown.label.toLowerCase()} yet.`}
                   onEdit={(option) => handleEditClick(dropdown.key, option)}
                   onDelete={(option) => handleDeleteClick(dropdown.key, option)}
+                  renderHead={
+                    isDepartments
+                      ? (department) => (
+                          <HeadCell
+                            department={department}
+                            row={headRowFor(heads, department)}
+                            loading={heads === null && !headsError}
+                            userData={userData}
+                            onPick={handlePickHeadClick}
+                            onRemove={handleRemoveHeadClick}
+                          />
+                        )
+                      : undefined
+                  }
                 />
               </section>
             );
           })}
 
-          <section className="manage-card">
+          <section className="manage-card manage-card-wide">
             <div className="manage-card-header">
               <div className="manage-card-title">
                 <h3>Positions</h3>
@@ -399,6 +831,51 @@ const AdminManageSettings = () => {
           }
           onClose={() => setIsConfirmedMessageModalOpen(false)}
         />
+      )}
+
+      {pickRow && (
+        <HeadBox
+          label={`Pick the head of the ${pickRow.department} department`}
+          onClose={() => setPickDepartment("")}
+          onFocusLost={focusHeadCell}
+        >
+          <PickHeadModal
+            row={pickRow}
+            options={pickOptions(pickRow, userData)}
+            onClose={() => setPickDepartment("")}
+            onPick={(person) => handleHeadPicked(pickRow, person)}
+          />
+        </HeadBox>
+      )}
+
+      {headChange && (
+        <HeadBox
+          label={`${headConfirmText.title}. ${headConfirmText.message}`}
+          onClose={closeHeadConfirm}
+          onFocusLost={focusHeadCell}
+        >
+          <ConfirmModal
+            title={headConfirmText.title}
+            message={headConfirmText.message}
+            onClose={closeHeadConfirm}
+            onConfirm={handleHeadConfirmed}
+            confirmText={isSavingHead ? "Saving..." : "Confirm"}
+          />
+        </HeadBox>
+      )}
+
+      {/* After the confirm box closes, so the focus goes back first */}
+      {headSuccess && !headChange && (
+        <HeadBox
+          label={`Success. ${headSuccess}`}
+          onClose={() => setHeadSuccess("")}
+          onFocusLost={focusHeadCell}
+        >
+          <ConfirmedMessageModal
+            message={headSuccess}
+            onClose={() => setHeadSuccess("")}
+          />
+        </HeadBox>
       )}
     </div>
   );
