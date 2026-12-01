@@ -5,13 +5,19 @@ import ConfirmModal from "../Confirm/ConfirmModal";
 import ConfirmedMessageModal from "../Confirmed/ConfirmedMessageModal";
 import { format } from "date-fns";
 import API from "../../../api";
+import { refusalText } from "../../../utils/feedback";
+
+// Brings the red box into view when it appears
+const scrollToBox = (box) => box?.scrollIntoView({ block: "nearest" });
 
 const ApproveEmployeeModal = ({ onClose, onUpdateEmployee }) => {
   const [pendingUsers, setPendingUsers] = useState([]);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
-  const [isConfirmedMessageModalOpen, setIsConfirmedMessageModalOpen] =
-    useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
+  // Who was approved, for the success message
+  const [approvedUser, setApprovedUser] = useState(null);
+  const [isApproving, setIsApproving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
     const fetchPendingUsers = async () => {
@@ -26,20 +32,32 @@ const ApproveEmployeeModal = ({ onClose, onUpdateEmployee }) => {
     fetchPendingUsers();
   }, []);
 
-  const handleApprove = async (userId) => {
-    try {
-      await API.put(`/api/auth/users/${userId}/status`, { status: "Active" });
-      setPendingUsers((prev) => prev.filter((user) => user._id !== userId));
-      await onUpdateEmployee();
-      setIsConfirmModalOpen(false);
+  const handleApprove = async (user) => {
+    if (isApproving) return;
 
-      setTimeout(() => setIsConfirmedMessageModalOpen(true), 300);
+    setIsApproving(true);
+    try {
+      await API.put(`/api/auth/users/${user._id}/status`, { status: "Active" });
+      setPendingUsers((prev) => prev.filter(({ _id }) => _id !== user._id));
+      await onUpdateEmployee();
+
+      setTimeout(() => setApprovedUser(user), 300);
     } catch (error) {
       console.error("Error approving employee:", error);
+      setErrorMessage(refusalText(error, "Could not approve the employee."));
+    } finally {
+      setIsConfirmModalOpen(false);
+      setIsApproving(false);
     }
   };
 
+  // Can't be closed while the approval is being saved
+  const closeConfirm = () => {
+    if (!isApproving) setIsConfirmModalOpen(false);
+  };
+
   const handleConfirmApprove = (user) => {
+    setErrorMessage("");
     setSelectedUser(user);
     setIsConfirmModalOpen(true);
   };
@@ -48,6 +66,11 @@ const ApproveEmployeeModal = ({ onClose, onUpdateEmployee }) => {
     <div className="modal">
       <div className="modal-content employee-modal-content">
         <h3>Approve User</h3>
+        {errorMessage && (
+          <p className="feedback-message error" role="alert" ref={scrollToBox}>
+            {errorMessage}
+          </p>
+        )}
         <div className="table-modal employee-modal-table">
           <div className="table-header">
             <article className="table-header-container">
@@ -111,16 +134,16 @@ const ApproveEmployeeModal = ({ onClose, onUpdateEmployee }) => {
         <ConfirmModal
           title="Confirm Approval"
           message={`Are you sure you want to approve ${selectedUser.firstName} ${selectedUser.lastName}?`}
-          onClose={() => setIsConfirmModalOpen(false)}
-          onConfirm={() => handleApprove(selectedUser._id)}
-          confirmText="Approve"
+          onClose={closeConfirm}
+          onConfirm={() => handleApprove(selectedUser)}
+          confirmText={isApproving ? "Approving..." : "Approve"}
         />
       )}
 
-      {isConfirmedMessageModalOpen && (
+      {approvedUser && (
         <ConfirmedMessageModal
-          message={`Employee ${selectedUser?.firstName} ${selectedUser?.lastName} has been successfully approved!`}
-          onClose={() => setIsConfirmedMessageModalOpen(false)}
+          message={`Employee ${approvedUser.firstName} ${approvedUser.lastName} has been successfully approved!`}
+          onClose={() => setApprovedUser(null)}
         />
       )}
     </div>

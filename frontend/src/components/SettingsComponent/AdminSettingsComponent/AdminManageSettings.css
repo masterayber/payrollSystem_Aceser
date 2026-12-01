@@ -175,9 +175,203 @@
   text-align: center;
 }
 
+/* Departments (with the Head column) and Positions: across both columns */
+.manage-settings .manage-card-wide {
+  grid-column: 1 / -1;
+}
+
+/* The red boxes about heads. Scrolled into view, they stop 16px below what is fixed at
+   the top of the page: the 80px header (index.css). */
+.manage-settings .manage-heads-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scroll-margin: 96px 0 16px;
+}
+
+.manage-settings .manage-heads-alerts .feedback-message {
+  margin: 0;
+}
+
+.manage-settings .manage-heads-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+/* The Head column: department, head, then the Edit and Delete icons (72px) */
+.manage-settings .manage-heads {
+  max-height: 440px;
+  scroll-padding-top: 40px;
+}
+
+.manage-settings .manage-heads .manage-row {
+  display: grid;
+  /* A row can be taller than its 48px minimum: the list scrolls, the rows don't shrink */
+  flex-shrink: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) 72px;
+}
+
+.manage-settings .manage-heads .manage-heads-titles {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 36px;
+  background: var(--gray-100);
+  color: var(--neutral-color-80);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.manage-settings .manage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.manage-settings .manage-head-text {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.manage-settings .manage-head-name,
+.manage-settings .manage-head-detail {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.manage-settings .manage-head-name {
+  color: var(--neutral-color-90);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.manage-settings .manage-head-detail {
+  color: var(--neutral-color-80);
+  font-size: 12px;
+}
+
+.manage-settings .manage-no-head {
+  padding: 4px 9px;
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.manage-settings .manage-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.manage-settings .manage-head-button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--gray-300);
+  border-radius: 8px;
+  background: var(--neutral-color-0);
+  color: var(--neutral-color-90);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.manage-settings .manage-head-button:hover {
+  border-color: var(--default-button-color);
+  color: var(--default-button-color);
+}
+
+.manage-settings .manage-head-button.danger:hover {
+  border-color: #b91c1c;
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.manage-settings .manage-head-button:focus-visible,
+.manage-settings .manage-head:focus-visible {
+  outline: 2px solid var(--main-color-1);
+  outline-offset: 2px;
+}
+
+/* The box that picks a head (drawn on the page's body, outside .manage-settings) */
+.modal-content.manage-head-modal {
+  width: min(520px, calc(100vw - 48px));
+}
+
+.manage-head-modal .manage-head-current {
+  margin-bottom: 12px;
+  color: var(--neutral-color-80);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.manage-head-modal .manage-head-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--neutral-color-90);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.manage-head-modal select {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--border-radius);
+  background: var(--gray-50);
+  color: var(--neutral-color-100);
+  font-size: 14px;
+}
+
+.manage-head-modal select:focus-visible {
+  outline: 2px solid var(--main-color-1);
+  outline-offset: 1px;
+}
+
 @media (max-width: 900px) {
   .manage-settings .manage-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The head goes under its department */
+  .manage-settings .manage-heads {
+    scroll-padding-top: 0;
+  }
+
+  .manage-settings .manage-heads .manage-heads-titles {
+    display: none;
+  }
+
+  .manage-settings .manage-heads .manage-row {
+    grid-template-columns: minmax(0, 1fr) 72px;
+    padding-block: 10px;
+  }
+
+  .manage-settings .manage-heads .manage-head {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+/* Here the menu is a fixed 64px bar under a 68px header (index.css) */
+@media (max-width: 768px) {
+  .manage-settings .manage-heads-alerts {
+    scroll-margin-top: 148px;
   }
 }
 
