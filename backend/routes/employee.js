@@ -36,6 +36,12 @@ const {
   sendsBasicPay,
 } = require("../utils/payVisibility");
 const { isHiddenAccount } = require("../utils/hiddenAccounts");
+const {
+  oneOfEachTitle,
+  titleRefusal,
+  savedTitleRefusal,
+  releaseHeadSlots,
+} = require("../utils/departmentHeads");
 const { ignoreCase } = require("../utils/ignoreCase");
 const { takenRefusal } = require("../utils/takenIdentifiers");
 const {
@@ -60,6 +66,11 @@ const router = express.Router();
 // basic pay from anyone, and puts the new employee on the adding Admin's pay list. The
 // Super Admin sees and sets all pay. Where the pay is shown, `payNotSet: true` marks
 // a pay not yet set (a self sign-up's starting 0, or none).
+//
+// Approvers (utils/departmentHeads.js): there is one Vice President and one President
+// among the Active employees, so Add, Edit and Reinstate refuse a second (409). A
+// department head who moves to another department, resigns or is deleted is no longer
+// its head.
 const requireEmployeesPage = requireAdminPage("employees");
 const notOwnRecord = (param) =>
   refuseOwnLinkedEmployee((req) => req.params[param]);
@@ -299,7 +310,7 @@ router.post("/check-user-exists", requireEmployeesPage, async (req, res) => {
 });
 
 // Route for deleting employee (Super Admin only). The person is also taken off every
-// Admin's pay list and unlinked from any Admin.
+// Admin's pay list, unlinked from any Admin and no longer head of a department.
 router.delete(
   "/delete-employee/:employeeId",
   requireSuperAdmin,
@@ -337,6 +348,7 @@ router.delete(
         { linkedEmployeeId: employee.userId },
         { $unset: { linkedEmployeeId: 1 } },
       );
+      await releaseHeadSlots(employee.userId);
 
       res.status(200).json({ message: "Employee deleted successfully" });
     } catch (error) {
@@ -417,6 +429,7 @@ router.patch(
         },
         { upsert: true },
       );
+      await releaseHeadSlots(userId);
 
       res.status(200).json({ message: "Employee marked as resigned" });
     } catch (err) {
@@ -440,6 +453,14 @@ router.patch(
       }
       if (await isHiddenAccount(userId)) {
         return res.status(404).json({ message: "User not found" });
+      }
+
+      // A second Vice President or President is refused before anything is saved.
+      // Someone who isn't resigned gets the replies below, as before.
+      const resigned = await User.exists({ _id: userId, status: "Resigned" });
+      const secondTitle = resigned && (await savedTitleRefusal(userId));
+      if (secondTitle) {
+        return res.status(409).json({ message: secondTitle });
       }
 
       const user = await User.findOneAndUpdate(
@@ -477,7 +498,8 @@ router.patch(
 const addEmployeeGuard = [requireEmployeesPage, logActivity("employee.add")];
 
 // Route for adding employee via admin manually. Refusal order: page tick (guard),
-// password, basic pay required, job details, taken; nothing is created on a refusal.
+// password, basic pay required, job details, taken, a second Vice President or
+// President; nothing is created on a refusal.
 router.post("/add-employee-via-admin", addEmployeeGuard, async (req, res) => {
   try {
     // The password rule, whoever adds the employee; checked before anything is created
@@ -501,6 +523,11 @@ router.post("/add-employee-via-admin", addEmployeeGuard, async (req, res) => {
     const taken = await takenRefusal({ username, email, employeeId });
     if (taken) {
       return res.status(400).json({ message: taken });
+    }
+
+    const secondTitle = await titleRefusal(req.body.position);
+    if (secondTitle) {
+      return res.status(409).json({ message: secondTitle });
     }
 
     // Always an Employee-role account; a role or mustChangePassword sent in the body
@@ -612,6 +639,18 @@ router.put(
       );
       if (taken) {
         return res.status(400).json({ message: taken });
+      }
+
+      // A second Vice President or President is refused when the position is set. The
+      // form sends the position with every save, so one that stays the same passes.
+      const savedTitle = oneOfEachTitle(
+        saved?.general?.jobDescription?.position,
+      );
+      const secondTitle =
+        oneOfEachTitle(position) !== savedTitle &&
+        (await titleRefusal(position, userId));
+      if (secondTitle) {
+        return res.status(409).json({ message: secondTitle });
       }
 
       if (username !== undefined) user.username = username;
@@ -726,6 +765,11 @@ router.put(
             { upsert: true, runValidators: true, setDefaultsOnInsert: true },
           );
         }
+      }
+
+      // A head who moved to another department (or to none) no longer heads the old one
+      if (department !== undefined) {
+        await releaseHeadSlots(userId, { unlessIn: department });
       }
 
       // A changed position or department changes the person's logistics roles
