@@ -10,6 +10,8 @@
 // - A save that doesn't change the amount, or clears it, records nothing.
 // - Two changes on the same day: the later one wins (one record per day).
 // - Days before the first record use its amount; with no history, the current basic pay.
+// - An approved change may be dated earlier than the records there are, so it first needs
+//   a record of the pay it starts from (baselineToRecord; used by utils/payChange.js).
 
 const { PAY_HISTORY_START } = require("../config/payroll");
 const { toDateKey } = require("./leaveCredits");
@@ -84,4 +86,24 @@ const payInForce = (history, currentPay) => {
   };
 };
 
-module.exports = { payChangesToRecord, sortHistory, payInForce };
+// The starting record ("Baseline") to add before an approved change, as { amount,
+// effectiveFrom: "YYYY-MM-DD" }, or null when none is needed: there is already a record
+// on or before the start date (or no start date or pay to record). It is the pay those
+// first days already have: the earliest record's amount or, with no history, the saved
+// pay. So adding it changes no day's pay. Only for someone with a real pay, never for a
+// first pay.
+const baselineToRecord = ({ history, savedPay, startDate }) => {
+  const startKey = toDateKey(startDate);
+  const [earliest] = sortHistory(history);
+  if (!startKey || (earliest && earliest.effectiveFrom <= startKey)) return null;
+
+  const amount = earliest ? earliest.amount : savedPay;
+  return isAmount(amount) ? { amount, effectiveFrom: startKey } : null;
+};
+
+module.exports = {
+  payChangesToRecord,
+  sortHistory,
+  payInForce,
+  baselineToRecord,
+};
