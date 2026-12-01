@@ -10,6 +10,25 @@ const {
   normalize,
 } = require("../utils/logisticsAccess");
 const { findDuplicate, positionsIn } = require("../utils/dropdownValues");
+const {
+  MESSAGES,
+  isApprovalValue,
+  isAdminDepartment,
+  canStoreHead,
+  storedHeadId,
+  candidatesFor,
+  headOf,
+  headRows,
+  moveHeadSlot,
+  activeEmployees,
+  renameEmployeesDepartment,
+} = require("../utils/departmentHeads");
+const { findVisibleUser } = require("../utils/hiddenAccounts");
+const {
+  OWN_RECORD_MESSAGE,
+  isOwnLinkedEmployee,
+} = require("../utils/linkedEmployee");
+const { emitToUsers } = require("../utils/realtime");
 const { logActivity } = require("../middleware/activityLog");
 
 const allowedFields = [
@@ -61,20 +80,29 @@ const duplicateMessage = (stored, field) =>
 const reservedMessage = (value) =>
   `"${String(value).trim()}" is used by the Logistics module and can't be removed or renamed.`;
 
-// A rename that only changes case or spacing keeps the value matching, so it may pass
-const isReservedRename = (kind, oldOption, newOption) =>
-  isReservedDropdownValue(kind, oldOption) &&
-  normalize(oldOption) !== normalize(newOption);
+// Why a value can't be removed or renamed, or null: the Logistics module's values, then
+// the pay change approvals' own list ("Admin", "Vice President", "President")
+const protectedRefusal = (kind, value) => {
+  if (isReservedDropdownValue(kind, value)) return reservedMessage(value);
+  if (isApprovalValue(kind, value)) return MESSAGES.protectedValue(value);
+  return null;
+};
 
-// For deleting a department: the reserved position it still holds, if any
-const reservedPositionIn = (dropdown, department) => {
-  const positions = dropdown?.positions;
-  if (!positions) return null;
-  const list =
-    positions instanceof Map ? positions.get(department) : positions[department];
-  return (list || []).find((position) =>
-    isReservedDropdownValue("positions", position),
-  );
+// A rename that only changes case or spacing keeps the value matching, so it may pass
+const renameRefusal = (kind, oldOption, newOption) =>
+  normalize(oldOption) === normalize(newOption)
+    ? null
+    : protectedRefusal(kind, oldOption);
+
+// For deleting a department: the refusal for a protected position it still holds, if any
+// (a Logistics position is named first)
+const heldPositionRefusal = (dropdown, department) => {
+  const positions = positionsIn(dropdown, department);
+  const held =
+    positions.find((position) =>
+      isReservedDropdownValue("positions", position),
+    ) ?? positions.find((position) => isApprovalValue("positions", position));
+  return held === undefined ? null : protectedRefusal("positions", held);
 };
 
 // Route for fetching dropdown options
@@ -86,6 +114,119 @@ router.get("/", requireAdmin, async (req, res) => {
     res.status(500).json({ message: "Failed to fetch dropdown options" });
   }
 });
+
+// Department heads (utils/departmentHeads.js). These routes stay above the
+// "/:field/..." routes, which would otherwise take a department named "edit".
+
+// One row per department: its head, and who may be picked. Any Admin may read it.
+router.get("/department-heads", requireAdmin, async (req, res) => {
+  try {
+    const [dropdown, people] = await Promise.all([
+      Dropdown.findOne().lean(),
+      activeEmployees(),
+    ]);
+    res.json({ heads: headRows(dropdown, people) });
+  } catch (error) {
+    console.error("Error fetching department heads:", error);
+    res.status(500).json({ message: "Failed to fetch department heads" });
+  }
+});
+
+// Sets a department's head ({ userId }) or removes it ({ userId: null }). An Admin can't
+// make its own linked employee a head, or replace or remove it as one.
+router.put(
+  "/department-heads/:department",
+  requireManageSettings,
+  logActivity((req) =>
+    req.body.userId === null ? "head.remove" : "head.set",
+  ),
+  async (req, res) => {
+    const { userId } = req.body;
+
+    try {
+      const dropdown = await Dropdown.findOne().lean();
+      const department = findDuplicate(
+        dropdown?.departments,
+        req.params.department,
+      );
+      if (department === null) {
+        return res.status(404).json({ message: MESSAGES.departmentNotFound });
+      }
+      if (isAdminDepartment(department)) {
+        return res.status(400).json({ message: MESSAGES.adminDepartment });
+      }
+      if (!canStoreHead(department)) {
+        return res.status(400).json({ message: MESSAGES.badName(department) });
+      }
+      const removing = userId === null;
+      if (!removing && (typeof userId !== "string" || userId === "")) {
+        return res.status(400).json({ message: MESSAGES.pick(department) });
+      }
+
+      const storedId = storedHeadId(dropdown, department);
+      if (
+        isOwnLinkedEmployee(req.currentUser, userId) ||
+        isOwnLinkedEmployee(req.currentUser, storedId)
+      ) {
+        return res
+          .status(403)
+          .json({ message: OWN_RECORD_MESSAGE, code: "OWN_EMPLOYEE_RECORD" });
+      }
+
+      const slot = `departmentHeads.${department}`;
+      let update;
+      let message;
+      if (removing) {
+        if (storedId === null) {
+          return res
+            .status(409)
+            .json({ message: MESSAGES.noHead(department) });
+        }
+        update = { $unset: { [slot]: "" } };
+        message = MESSAGES.removed(department);
+      } else {
+        // A Super Admin or Admin account is hidden: answered as missing
+        const visible = await findVisibleUser(userId);
+        if (!visible) {
+          return res.status(404).json({ message: MESSAGES.employeeNotFound });
+        }
+        const people = await activeEmployees();
+        const picked = candidatesFor(department, people).find(
+          (person) => String(person.userId) === String(visible._id),
+        );
+        if (!picked) {
+          return res.status(400).json({ message: MESSAGES.pick(department) });
+        }
+        if (headOf(dropdown, department, people) === picked) {
+          return res.status(409).json({
+            message: MESSAGES.alreadyHead(picked.name, department),
+          });
+        }
+        update = { $set: { [slot]: picked.userId } };
+        message = MESSAGES.set(picked.name, department);
+      }
+
+      // Only while the department is still on the list, under this name
+      const updated = await Dropdown.findOneAndUpdate(
+        { _id: dropdown._id, departments: department },
+        update,
+        { new: true },
+      ).lean();
+      if (!updated) {
+        return res.status(404).json({ message: MESSAGES.departmentNotFound });
+      }
+
+      res.locals.activity = {
+        targetId: removing ? storedId : userId,
+        note: department,
+      };
+      res.json({ message, heads: headRows(updated, await activeEmployees()) });
+    } catch (error) {
+      console.error("Error saving department head:", error);
+      res.status(500).json({ message: "Failed to save the department head" });
+    }
+  },
+);
 
 // ADD Option Route
 router.post("/:field/add", changesList("list.add"), async (req, res) => {
@@ -171,11 +312,9 @@ router.put("/:field/edit", changesList("list.rename"), async (req, res) => {
       .json({ message: "Both old and new values are required" });
   }
 
-  if (
-    field === "departments" &&
-    isReservedRename("departments", oldOption, newOption)
-  ) {
-    return res.status(409).json({ message: reservedMessage(oldOption) });
+  const refusal = renameRefusal(field, oldOption, newOption);
+  if (refusal) {
+    return res.status(409).json({ message: refusal });
   }
 
   try {
@@ -200,18 +339,29 @@ router.put("/:field/edit", changesList("list.rename"), async (req, res) => {
 
     dropdown[field][index] = newOption;
 
-    // A department's positions are keyed by its name, so they move with it
-    if (
-      field === "departments" &&
-      oldOption !== newOption &&
-      dropdown.positions?.has(oldOption)
-    ) {
-      const moved = positionsIn(dropdown, oldOption);
-      dropdown.positions.delete(oldOption);
-      dropdown.positions.set(newOption, moved);
+    let renamedIds = [];
+    if (field === "departments" && oldOption !== newOption) {
+      // A department's positions and head are keyed by its name, so they move with it
+      if (dropdown.positions?.has(oldOption)) {
+        const moved = positionsIn(dropdown, oldOption);
+        dropdown.positions.delete(oldOption);
+        dropdown.positions.set(newOption, moved);
+      }
+      moveHeadSlot(dropdown, oldOption, newOption);
+
+      // And so do its employees. The list is checked before the first write and saved
+      // last: if a write fails, the old name is still there and the rename can be
+      // done again.
+      await dropdown.validate();
+      renamedIds = await renameEmployeesDepartment(oldOption, newOption);
     }
 
     await dropdown.save();
+
+    // A changed department changes the person's logistics roles
+    if (renamedIds.length > 0) {
+      emitToUsers(renamedIds, "access.changed", { reason: "jobDescription" });
+    }
 
     res.json(dropdown);
   } catch (error) {
@@ -234,22 +384,22 @@ router.delete("/:field/delete", changesList("list.remove"), async (req, res) => 
 
   try {
     if (field === "departments") {
-      if (isReservedDropdownValue("departments", option)) {
-        return res.status(409).json({ message: reservedMessage(option) });
-      }
       const current = await Dropdown.findOne().lean();
-      const reservedPosition = reservedPositionIn(current, option);
-      if (reservedPosition) {
-        return res
-          .status(409)
-          .json({ message: reservedMessage(reservedPosition) });
+      const refusal =
+        protectedRefusal("departments", option) ||
+        heldPositionRefusal(current, option);
+      if (refusal) {
+        return res.status(409).json({ message: refusal });
       }
     }
 
     let update = { $pull: { [field]: option } };
 
     if (field === "departments") {
-      update.$unset = { [`positions.${option}`]: "" };
+      update.$unset = {
+        [`positions.${option}`]: "",
+        [`departmentHeads.${option}`]: "",
+      };
     }
 
     const updatedDoc = await Dropdown.findOneAndUpdate({}, update, {
@@ -363,8 +513,9 @@ router.put(
       });
     }
 
-    if (isReservedRename("positions", oldOption, newOption)) {
-      return res.status(409).json({ message: reservedMessage(oldOption) });
+    const refusal = renameRefusal("positions", oldOption, newOption);
+    if (refusal) {
+      return res.status(409).json({ message: refusal });
     }
 
     try {
@@ -427,8 +578,9 @@ router.delete(
         .json({ message: "Option and department are required" });
     }
 
-    if (isReservedDropdownValue("positions", option)) {
-      return res.status(409).json({ message: reservedMessage(option) });
+    const refusal = protectedRefusal("positions", option);
+    if (refusal) {
+      return res.status(409).json({ message: refusal });
     }
 
     try {

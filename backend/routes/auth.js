@@ -21,6 +21,7 @@ const { issueCode, checkCode } = require("../utils/otpStore");
 const sendEmail = require("../utils/nodemailer");
 const { getAllowedPages } = require("../utils/pageAccess");
 const { VISIBLE_ROLE } = require("../utils/hiddenAccounts");
+const { savedTitleRefusal } = require("../utils/departmentHeads");
 const { checkNewPassword } = require("../utils/password");
 const { takenRefusal } = require("../utils/takenIdentifiers");
 const { ownSettings } = require("../utils/payVisibility");
@@ -499,8 +500,17 @@ router.put(
     try {
       // Approves pending accounts only; a resigned employee is reinstated from their
       // profile. A Super Admin or Admin account is hidden: answered as missing
+      const pending = { _id: id, status: "Pending", role: VISIBLE_ROLE };
+
+      // A second Vice President or President is refused before anything is saved
+      const secondTitle =
+        (await User.exists(pending)) && (await savedTitleRefusal(id));
+      if (secondTitle) {
+        return res.status(409).json({ message: secondTitle });
+      }
+
       const result = await User.findOneAndUpdate(
-        { _id: id, status: "Pending", role: VISIBLE_ROLE },
+        pending,
         { status: "Active" },
         { new: true },
       )

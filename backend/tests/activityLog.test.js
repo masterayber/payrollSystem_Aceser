@@ -82,6 +82,8 @@ describe("the table of logged actions", () => {
       ["list.add", "Added list item", "lists"],
       ["list.rename", "Renamed list item", "lists"],
       ["list.remove", "Removed list item", "lists"],
+      ["head.set", "Set department head", "lists"],
+      ["head.remove", "Removed department head", "lists"],
       ["admin.create", "Created Admin account", "admins"],
       ["admin.edit", "Edited Admin account", "admins"],
       ["admin.disable", "Disabled Admin", "admins"],

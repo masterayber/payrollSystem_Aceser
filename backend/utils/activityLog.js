@@ -222,6 +222,11 @@ const ACTIONS = {
       note: text(body.option),
     }),
   },
+  // A department's head (routes/dropdownOption.js). The record is the person set or
+  // removed; the note is the department. A slot emptied by a move, a resignation or a
+  // delete has no entry of its own: that action's entry stands for it.
+  "head.set": { label: "Set department head", group: "lists" },
+  "head.remove": { label: "Removed department head", group: "lists" },
 
   "admin.create": { label: "Created Admin account", group: "admins" },
   "admin.edit": {
