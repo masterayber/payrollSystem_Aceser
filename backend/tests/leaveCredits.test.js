@@ -5,6 +5,8 @@ const {
   checkLeaveDates,
   leaveTypeError,
   workingDaysError,
+  leaveCovers,
+  onLeaveOn,
   checkLeaveCredits,
 } = require("../utils/leaveCredits");
 
@@ -235,5 +237,58 @@ describe("checkLeaveCredits", () => {
         request("Sick Leave", "2026-03-13", "2026-03-16"),
       ),
     ).toMatch(/start on the date of regularization \(2026-03-16\)/);
+  });
+});
+
+// Approvers plan FC1 and decided h: someone on an Approved leave covering a Manila day
+// can't act on a filing step that day
+describe("onLeaveOn and leaveCovers (who is on leave on a day)", () => {
+  const own = (userId, ...args) => ({ ...leave(...args), userId });
+
+  it("an Approved leave covers every day from its start to its end, weekends included", () => {
+    // Mon Dec 7 to Wed Dec 9; Fri Dec 11 to Mon Dec 14 (over a weekend)
+    const week = leave("Vacation Leave", "2026-12-07", "2026-12-09");
+    for (const day of ["2026-12-07", "2026-12-08", "2026-12-09"]) {
+      expect(leaveCovers(week, day)).toBe(true);
+    }
+    for (const day of ["2026-12-06", "2026-12-10"]) {
+      expect(leaveCovers(week, day)).toBe(false);
+    }
+    const weekend = leave("Sick Leave", "2026-12-11", "2026-12-14");
+    expect(leaveCovers(weekend, "2026-12-12")).toBe(true);
+    expect(leaveCovers(weekend, "2026-12-13")).toBe(true);
+  });
+
+  it("a Pending or Disapproved leave covers no day", () => {
+    for (const status of ["Pending", "Disapproved"]) {
+      const asked = leave("Vacation Leave", "2026-12-07", "2026-12-09", status);
+      expect(leaveCovers(asked, "2026-12-08")).toBe(false);
+    }
+  });
+
+  it("gives the ids, as text, of everyone on an Approved leave that day, once each", () => {
+    const leaves = [
+      own("a1", "Vacation Leave", "2026-12-07", "2026-12-09"),
+      own("a1", "Sick Leave", "2026-12-08", "2026-12-08"),
+      own(42, "Emergency Leave", "2026-12-08", "2026-12-08"),
+      own("p1", "Vacation Leave", "2026-12-08", "2026-12-08", "Pending"),
+      own("x1", "Vacation Leave", "2026-12-09", "2026-12-10"),
+      leave("Vacation Leave", "2026-12-08", "2026-12-08"),
+    ];
+    expect([...onLeaveOn(leaves, "2026-12-08")].sort()).toEqual(["42", "a1"]);
+    expect([...onLeaveOn(leaves, "2026-12-10")]).toEqual(["x1"]);
+    expect(onLeaveOn(leaves, "2026-12-11").size).toBe(0);
+    expect(onLeaveOn(undefined, "2026-12-08").size).toBe(0);
+  });
+
+  it("reads the dates as saved, Manila days at 00:00 UTC", () => {
+    const saved = own(
+      "a1",
+      "Vacation Leave",
+      "2026-12-07T00:00:00Z",
+      "2026-12-09T00:00:00Z",
+    );
+    expect(onLeaveOn([saved], "2026-12-09").has("a1")).toBe(true);
+    expect(onLeaveOn([saved], "2026-12-10").has("a1")).toBe(false);
   });
 });

@@ -137,6 +137,22 @@ const leaveTypeError = (leaveType) =>
 const workingDaysError = ({ startKey, endKey }) =>
   weekdaysBetween(startKey, endKey).length === 0 ? NO_WORKING_DAYS : null;
 
+// True when an Approved leave includes `dayKey`, any day of the week (an approved leave
+// marks its Saturdays and Sundays On-Leave too)
+const leaveCovers = (leave, dayKey) =>
+  leave.status === "Approved" &&
+  toDateKey(leave.startDate) <= dayKey &&
+  dayKey <= toDateKey(leave.endDate);
+
+// Who is on leave on `dayKey`: the account ids (as text) of every Approved leave in
+// `leaves` that includes that day. The approvals pass over these people that day.
+const onLeaveOn = (leaves, dayKey) =>
+  new Set(
+    (leaves || [])
+      .filter((leave) => leave.userId != null && leaveCovers(leave, dayKey))
+      .map((leave) => String(leave.userId)),
+  );
+
 // Checks that a VL or SL request fits the employee's credits. `leaves` are the employee's
 // other requests (not this one). Returns an error message, or null when it fits (or the
 // leave type doesn't use credits).
@@ -198,5 +214,7 @@ module.exports = {
   checkLeaveDates,
   leaveTypeError,
   workingDaysError,
+  leaveCovers,
+  onLeaveOn,
   checkLeaveCredits,
 };

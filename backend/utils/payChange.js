@@ -2,9 +2,10 @@
 // its effectivity date. Pure functions, no database: the caller loads the records, and
 // saves the `fields` it gets back. The records live in models/payChangeRequest.js, the
 // approved pay in models/basicPayChange.js.
-// - The chain is built at the start of each round (buildChain). Who holds a step is
-//   worked out each time (stepHolders), never stored, so a new head takes over the
-//   requests waiting on the old one.
+// - The chain is built at the start of each round (buildChain): the HR head, then the
+//   Vice President, then the President, for everyone but those two. Who holds a step is
+//   worked out each time (stepHolders, from utils/approvers.js), never stored, so a new
+//   HR head takes over the requests waiting on the old one. No stand-in takes a step.
 // - Nobody decides their own pay. The sender doesn't approve either, not even through the
 //   employee an Admin is linked to. The one exception, marked on the request, is the main
 //   account on the President's change.
@@ -44,18 +45,17 @@ const {
   payInForce,
   baselineToRecord,
 } = require("./basicPayHistory");
-const { headOf, holdersOf, isBoardDepartment } = require("./departmentHeads");
-const { findDuplicate } = require("./dropdownValues");
+const { stageHolders } = require("./approvers");
+const { holdersOf } = require("./departmentHeads");
 const { toDateKey } = require("./leaveCredits");
 const { isOwnLinkedEmployee } = require("./linkedEmployee");
-const { normalize } = require("./logisticsAccess");
 
-// A step as it reads inside a sentence: "the department head", "the Vice President"
+// A step as it reads inside a sentence: "the HR head", "the Vice President", "the main
+// account"
+const LOWER_CASE_STAGES = [STAGES.APPROVER, STAGES.HEAD, STAGES.SUPER_ADMIN];
 const stageInSentence = (stage) => {
   const label = STAGE_LABELS[stage];
-  return stage === STAGES.HEAD || stage === STAGES.SUPER_ADMIN
-    ? label.toLowerCase()
-    : label;
+  return LOWER_CASE_STAGES.includes(stage) ? label.toLowerCase() : label;
 };
 
 const MESSAGES = {
@@ -92,6 +92,7 @@ const MESSAGES = {
     `A pay change for ${name} is already open. Cancel it first.`,
   nobody: (title) =>
     `No one can approve this change: there is no ${title}.`,
+  noHrHead: "No one can approve this change: the HR department has no head.",
   tooMany: (title, names) =>
     `This change can't go through approval: more than one person is the ${title} (${names}). Correct their positions first.`,
   senderApproves:
@@ -274,22 +275,14 @@ const checkPayChangeRequest = (
 
 // ---- The chain ----
 
+// The steps a pay change can have, besides the main account's
+const PAY_STAGES = [STAGES.HR_HEAD, STAGES.VICE_PRESIDENT, STAGES.PRESIDENT];
+
 // Everyone who holds a step now: one person when all is well, none, or more than one (a
 // title two people hold). The main account's step is held by its role, so it lists
-// nobody here.
-const stepHolders = (stage, { employee, dropdown, people }) => {
-  if (stage === STAGES.VICE_PRESIDENT) return holdersOf(VICE_PRESIDENT, people);
-  if (stage === STAGES.PRESIDENT) return holdersOf(PRESIDENT, people);
-  if (stage !== STAGES.HEAD) return [];
-
-  const department = employee.job?.department;
-  // headOf would pick the first of two Presidents
-  if (isBoardDepartment(department)) return holdersOf(PRESIDENT, people);
-  // Heads are kept under the list's spelling, which may not be the employee's
-  const listed = findDuplicate(dropdown?.departments, department);
-  const head = listed === null ? null : headOf(dropdown, listed, people);
-  return head ? [head] : [];
-};
+// nobody here. The employee's approver and department head hold no pay step (PC2).
+const stepHolders = (stage, context) =>
+  PAY_STAGES.includes(stage) ? stageHolders(stage, null, context) : [];
 
 const tooMany = (title, holders) =>
   refuse(
@@ -298,7 +291,11 @@ const tooMany = (title, holders) =>
   );
 
 // The chain of a new round, from who the employee is now: a refusal, or { chain, step }.
-// `step` is the place of the waiting step, counted from 1.
+// `step` is the place of the waiting step, counted from 1. PC1: the President's change
+// goes to the main account and the Vice President's to the President (decision 14 is
+// open); everyone else's, the Board's and a blank department's included, to the HR head,
+// the Vice President and the President. The HR head's own skips that step ("own pay").
+// PC3: refused while HR has no head, or a step has nobody or two people.
 const buildChain = (context) => {
   const { employee, people } = context;
   const isEmployee = (person) => sameId(person.userId, employee.userId);
@@ -310,24 +307,19 @@ const buildChain = (context) => {
   const sameTitle = title ? holdersOf(title, people) : [];
   if (sameTitle.length > 1) return tooMany(title, sameTitle);
 
-  const department = employee.job?.department;
   let stages;
-  let noHead = false;
+  let step = 1;
   if (title === PRESIDENT) {
     stages = [STAGES.SUPER_ADMIN];
-  } else if (title === VICE_PRESIDENT || isBoardDepartment(department)) {
+  } else if (title === VICE_PRESIDENT) {
     stages = [STAGES.PRESIDENT];
-  } else if (normalize(department) === "") {
-    stages = [STAGES.VICE_PRESIDENT];
   } else {
-    const heads = stepHolders(STAGES.HEAD, context);
-    noHead = heads.length === 0;
-    stages = heads.some(isEmployee)
-      ? [STAGES.VICE_PRESIDENT]
-      : [STAGES.HEAD, STAGES.VICE_PRESIDENT];
+    stages = PAY_STAGES;
+    const hrHeads = stepHolders(STAGES.HR_HEAD, context);
+    if (hrHeads.length === 0) return refuse(409, MESSAGES.noHrHead);
+    if (hrHeads.some(isEmployee)) step = 2;
   }
 
-  const step = noHead ? 2 : 1;
   for (const stage of stages.slice(step - 1)) {
     if (stage === STAGES.SUPER_ADMIN) continue;
     const holders = stepHolders(stage, context);
@@ -342,7 +334,7 @@ const buildChain = (context) => {
       return {
         stage,
         status: STEP_STATUS.SKIPPED,
-        skipReason: SKIP_REASONS.NO_HEAD,
+        skipReason: SKIP_REASONS.OWN_PAY,
       };
     }
     const isNow = index + 1 === step;
@@ -449,23 +441,21 @@ const sendRequest = (sender, body, context) => {
 // ---- Deciding ----
 
 // The step a Pending request waits on as things are now (null for any other status):
-// { step, stage, holders, fields }. A department head's step is passed over when there
-// is no head any more ("no head") or the employee has become the head ("own pay");
-// `fields` is then what to save for that, else null.
+// { step, stage, holders, fields }. PC4: an HR head step with no HR head (removed,
+// resigned) waits, with no holders; it is passed over only when the employee has become
+// the HR head ("own pay"). `fields` is then what to save for that, else null.
 const waitingStep = (request, context) => {
   if (request.status !== REQUEST_STATUS.PENDING) return null;
   const { chain } = currentRound(request);
   const { step } = request;
   const { stage } = chain[step - 1];
   const holders = stepHolders(stage, context);
-  if (stage !== STAGES.HEAD) return { step, stage, holders, fields: null };
-
-  let skipReason = null;
-  if (holders.length === 0) skipReason = SKIP_REASONS.NO_HEAD;
-  else if (holders.length === 1 && sameId(holders[0].userId, request.userId)) {
-    skipReason = SKIP_REASONS.OWN_PAY;
-  }
-  if (!skipReason) return { step, stage, holders, fields: null };
+  const isOwnPay =
+    stage === STAGES.HR_HEAD &&
+    holders.length === 1 &&
+    sameId(holders[0].userId, request.userId);
+  if (!isOwnPay) return { step, stage, holders, fields: null };
+  const skipReason = SKIP_REASONS.OWN_PAY;
 
   const next = chain[step];
   const skipped = chain.map((entry, index) => {
@@ -507,10 +497,7 @@ const actRefusal = (request, caller, context) => {
   if (!holders.some(({ userId }) => sameId(userId, caller._id))) {
     return refuse(403, MESSAGES.waitingFor(stage));
   }
-  if (holders.length > 1) {
-    const title = stage === STAGES.HEAD ? PRESIDENT : STAGE_LABELS[stage];
-    return tooMany(title, holders);
-  }
+  if (holders.length > 1) return tooMany(STAGE_LABELS[stage], holders);
   // The links may have changed since the send, so they are checked here too
   return context.senders.some((sender) =>
     isOwnLinkedEmployee(sender, caller._id),
