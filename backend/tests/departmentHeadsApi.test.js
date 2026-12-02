@@ -666,13 +666,20 @@ describe("a head's slot is emptied", () => {
   });
 
   it("when its department is deleted, and adding the department again brings no head back", async () => {
+    // HR can't be deleted from R2 on (BD2), so another department is
+    const LOGISTICS = "Logistics & Procurement";
+    const lena = await employee("lena", "Lena Lopez", LOGISTICS, "Logistics Head");
+    await setHead(LOGISTICS, lena);
     const del = await call("delete", `${LISTS}/departments/delete`, rhea, {
-      option: "HR",
+      option: LOGISTICS,
     });
     expect(del.status).toBe(200);
-    expect(await storedHeads()).toEqual({ Operations: ramon.id });
-    await call("post", `${LISTS}/departments/add`, rhea, { option: "HR" });
-    expect(await headShown("HR")).toBeNull();
+    expect(await storedHeads()).toEqual({
+      HR: maricel.id,
+      Operations: ramon.id,
+    });
+    await call("post", `${LISTS}/departments/add`, rhea, { option: LOGISTICS });
+    expect(await headShown(LOGISTICS)).toBeNull();
   });
 
   it("never when a new head was picked meanwhile", async () => {
@@ -1053,15 +1060,58 @@ describe("protected values in Manage (decided j)", () => {
   });
 
   it("refuses deleting a department that holds one of the titles", async () => {
-    await Dropdown.updateOne({}, { $push: { "positions.HR": "president" } });
+    await Dropdown.updateOne(
+      {},
+      { $push: { "positions.Logistics & Procurement": "president" } },
+    );
     expectReply(
       await call("delete", `${LISTS}/departments/delete`, rhea, {
-        option: "HR",
+        option: "Logistics & Procurement",
       }),
       409,
       approvals("president"),
     );
     expect((await Dropdown.findOne().lean()).departments).toEqual(DEPARTMENTS);
+  });
+
+  it("BD2: refuses removing or renaming HR, for anyone, and saves, moves and logs nothing", async () => {
+    await setHead("HR", maricel);
+    const before = await Dropdown.findOne().lean();
+    for (const who of [rhea, boss]) {
+      for (const option of ["HR", " hr "]) {
+        expectReply(
+          await call("delete", `${LISTS}/departments/delete`, who, { option }),
+          409,
+          approvals(option.trim()),
+        );
+      }
+      for (const newOption of ["People", "Human Resources", "HR Office"]) {
+        expectReply(
+          await call("put", `${LISTS}/departments/edit`, who, {
+            oldOption: "HR",
+            newOption,
+          }),
+          409,
+          approvals("HR"),
+        );
+      }
+    }
+    expect(await Dropdown.findOne().lean()).toEqual(before);
+    expect((await jobOf(maricel)).department).toBe("HR");
+    expect(await storedHeads()).toEqual({ HR: maricel.id });
+    expect(await logEntries()).toEqual([]);
+  });
+
+  it("BD2: a rename of HR in capitals or spacing only goes through, with its people and head", async () => {
+    await setHead("HR", maricel);
+    const res = await call("put", `${LISTS}/departments/edit`, rhea, {
+      oldOption: "HR",
+      newOption: " hr ",
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.departments[0]).toBe("hr");
+    expect((await jobOf(angelica)).department).toBe("hr");
+    expect(await headShown("hr")).toEqual(maricel.shape);
   });
 
   it("lets a rename in capitals only through, and the rest of the Board changes freely", async () => {
@@ -1128,64 +1178,67 @@ describe("protected values in Manage (decided j)", () => {
   });
 });
 
+// From R2 on HR can't be renamed (BD2), so these use Operations, headed by Ramon
 describe("renaming a department (decided l)", () => {
   const rename = (oldOption, newOption, who = rhea) =>
     call("put", `${LISTS}/departments/edit`, who, { oldOption, newOption });
+  let rowena;
 
   beforeEach(async () => {
     await setHead("HR", maricel);
     await setHead("Operations", ramon);
+    rowena = await employee("raquino", "Rowena Aquino", "Operations", "Foreman");
   });
 
   it("carries the positions, the head and every employee who holds it, whatever their status or spelling", async () => {
-    const left = await employee("left", "Liza Left", "HR", "Staff", "Resigned");
-    const waiting = await employee("new", "Pia New", "HR", "Staff", "Pending");
-    const respelled = await employee("resp", "Rita Resp", " hr ", "Staff");
-    const before = await jobOf(maricel);
+    const left = await employee("left", "Liza Left", "Operations", "Staff", "Resigned");
+    const waiting = await employee("new", "Pia New", "Operations", "Staff", "Pending");
+    const respelled = await employee("resp", "Rita Resp", " operations ", "Staff");
+    const before = await jobOf(ramon);
 
-    const res = await rename("HR", " People ");
+    const res = await rename("Operations", " People ");
     expect(res.status).toBe(200);
-    expect(res.body.departments[0]).toBe("People");
+    expect(res.body.departments[1]).toBe("People");
 
-    for (const person of [maricel, angelica, left, waiting, respelled]) {
+    for (const person of [ramon, rowena, left, waiting, respelled]) {
       expect((await jobOf(person)).department).toBe("People");
     }
     // Only the department changes on the employee's record
-    expect(await jobOf(maricel)).toEqual({ ...before, department: "People" });
-    expect((await jobOf(ramon)).department).toBe("Operations");
+    expect(await jobOf(ramon)).toEqual({ ...before, department: "People" });
+    expect((await jobOf(maricel)).department).toBe("HR");
     expect((await jobOf(celia)).department).toBe("Board");
 
     expect(await storedHeads()).toEqual({
-      People: maricel.id,
-      Operations: ramon.id,
+      HR: maricel.id,
+      People: ramon.id,
     });
-    expect(await headShown("People")).toEqual(maricel.shape);
+    expect(await headShown("People")).toEqual(ramon.shape);
     const doc = await Dropdown.findOne().lean();
-    expect(doc.positions.People).toEqual(["HR Head", "HR Staff"]);
-    expect(doc.positions).not.toHaveProperty("HR");
+    expect(doc.positions.People).toEqual(["Project In-charge", "Foreman"]);
+    expect(doc.positions).not.toHaveProperty("Operations");
   });
 
   it("logs the rename once, as before", async () => {
-    await rename("HR", "People");
+    await rename("Operations", "People");
     expect(await logEntries()).toEqual([
       {
         action: "list.rename",
         group: "lists",
         targetName: "Departments list",
-        note: "HR to People",
+        note: "Operations to People",
         changed: [],
       },
     ]);
   });
 
   it("a rename in capitals only carries them too", async () => {
-    expect((await rename("HR", "Hr")).status).toBe(200);
-    expect((await jobOf(maricel)).department).toBe("Hr");
+    expect((await rename("Operations", "OPERATIONS")).status).toBe(200);
+    expect((await jobOf(ramon)).department).toBe("OPERATIONS");
     expect(await storedHeads()).toEqual({
-      Hr: maricel.id,
-      Operations: ramon.id,
+      HR: maricel.id,
+      OPERATIONS: ramon.id,
     });
-    expect(await headShown("Hr")).toEqual(maricel.shape);
+    expect(await headShown("OPERATIONS")).toEqual(ramon.shape);
   });
 
   it("matches the whole name as plain text", async () => {
@@ -1195,21 +1248,21 @@ describe("renaming a department (decided l)", () => {
       "R&D (Site)+",
       "Head",
     );
-    const longer = await employee("lg", "Lena Long", "HR Support", "Staff");
+    const longer = await employee("lg", "Lena Long", "Operations Support", "Staff");
     await Dropdown.updateOne({}, { $push: { departments: "R&D (Site)+" } });
 
     expect((await rename("R&D (Site)+", "Research")).status).toBe(200);
-    expect((await rename("HR", "People")).status).toBe(200);
+    expect((await rename("Operations", "People")).status).toBe(200);
     expect((await jobOf(jerome)).department).toBe("Research");
-    expect((await jobOf(longer)).department).toBe("HR Support");
+    expect((await jobOf(longer)).department).toBe("Operations Support");
   });
 
   it("leaves admin accounts alone", async () => {
-    await jobRecord(boss.id, "HR", "");
-    await jobRecord(rhea.id, "HR", "");
-    expect((await rename("HR", "People")).status).toBe(200);
-    expect((await jobOf(boss)).department).toBe("HR");
-    expect((await jobOf(rhea)).department).toBe("HR");
+    await jobRecord(boss.id, "Operations", "");
+    await jobRecord(rhea.id, "Operations", "");
+    expect((await rename("Operations", "People")).status).toBe(200);
+    expect((await jobOf(boss)).department).toBe("Operations");
+    expect((await jobOf(rhea)).department).toBe("Operations");
   });
 
   it("a department renamed to Board is headed by the President and stores no head", async () => {
@@ -1217,24 +1270,24 @@ describe("renaming a department (decided l)", () => {
       {},
       { $pull: { departments: "Board" }, $unset: { "positions.Board": "" } },
     );
-    expect((await rename("HR", "Board")).status).toBe(200);
-    expect(await storedHeads()).toEqual({ Operations: ramon.id });
+    expect((await rename("Operations", "Board")).status).toBe(200);
+    expect(await storedHeads()).toEqual({ HR: maricel.id });
     expect(await headShown("Board")).toEqual(gregorio.shape);
   });
 
   it("a refused rename changes no employee and no head", async () => {
     const noTick = await admin("hr.none", []);
     for (const [status, oldOption, newOption, who] of [
-      [409, "HR", " operations ", rhea],
+      [409, "Operations", " hr ", rhea],
       [404, "Sales", "Selling", rhea],
-      [400, "HR", "  ", rhea],
-      [403, "HR", "People", noTick],
-      [403, "HR", "People", maricel],
+      [400, "Operations", "  ", rhea],
+      [403, "Operations", "People", noTick],
+      [403, "Operations", "People", ramon],
     ]) {
       const res = await rename(oldOption, newOption, who);
       expect(res.status).toBe(status);
     }
-    expect((await jobOf(maricel)).department).toBe("HR");
+    expect((await jobOf(ramon)).department).toBe("Operations");
     expect(await storedHeads()).toEqual({
       HR: maricel.id,
       Operations: ramon.id,
@@ -1254,8 +1307,8 @@ describe("renaming a department (decided l)", () => {
   });
 
   it("a name the list can't store (500) changes no employee", async () => {
-    expect((await rename("HR", "H.R.")).status).toBe(500);
-    expect((await jobOf(maricel)).department).toBe("HR");
+    expect((await rename("Operations", "Ops.")).status).toBe(500);
+    expect((await jobOf(ramon)).department).toBe("Operations");
     expect((await Dropdown.findOne().lean()).departments).toEqual(DEPARTMENTS);
     expect(await logEntries()).toEqual([]);
   });
@@ -1264,20 +1317,20 @@ describe("renaming a department (decided l)", () => {
     jest
       .spyOn(Settings, "updateMany")
       .mockRejectedValueOnce(new Error("employees not saved"));
-    expect((await rename("HR", "People")).status).toBe(500);
-    expect((await Dropdown.findOne().lean()).departments[0]).toBe("HR");
-    expect((await jobOf(maricel)).department).toBe("HR");
+    expect((await rename("Operations", "People")).status).toBe(500);
+    expect((await Dropdown.findOne().lean()).departments[1]).toBe("Operations");
+    expect((await jobOf(ramon)).department).toBe("Operations");
 
     jest
       .spyOn(Dropdown.prototype, "save")
       .mockRejectedValueOnce(new Error("list not saved"));
-    expect((await rename("HR", "People")).status).toBe(500);
-    expect((await Dropdown.findOne().lean()).departments[0]).toBe("HR");
+    expect((await rename("Operations", "People")).status).toBe(500);
+    expect((await Dropdown.findOne().lean()).departments[1]).toBe("Operations");
     expect(await logEntries()).toEqual([]);
 
-    expect((await rename("HR", "People")).status).toBe(200);
-    expect((await jobOf(maricel)).department).toBe("People");
-    expect(await headShown("People")).toEqual(maricel.shape);
+    expect((await rename("Operations", "People")).status).toBe(200);
+    expect((await jobOf(ramon)).department).toBe("People");
+    expect(await headShown("People")).toEqual(ramon.shape);
   });
 });
 

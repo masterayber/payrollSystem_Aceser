@@ -67,6 +67,13 @@ describe("the titles and the protected values (decided j)", () => {
     ["positions", "Admin", false],
     ["departments", "Board", true],
     ["departments", " BOARD ", true],
+    // BD2: from R2 on, HR is protected too (the HR head approves every pay change)
+    ["departments", "HR", true],
+    ["departments", " hr ", true],
+    ["departments", "HR Support", false],
+    ["departments", "Human Resources", false],
+    ["positions", "HR", false],
+    ["positions", "HR Head", false],
     // BD1: from R1 on, "Admin" is an ordinary department name
     ["departments", "Admin", false],
     ["departments", "Board of Directors", false],
@@ -93,6 +100,9 @@ describe("the titles and the protected values (decided j)", () => {
   it("has its own message, with the value trimmed", () => {
     expect(MESSAGES.protectedValue(" Board ")).toBe(
       '"Board" is used for pay change approvals and can\'t be removed or renamed.',
+    );
+    expect(MESSAGES.protectedValue("HR ")).toBe(
+      '"HR" is used for pay change approvals and can\'t be removed or renamed.',
     );
   });
 

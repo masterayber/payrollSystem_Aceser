@@ -163,6 +163,9 @@ const after = (request, result) => {
 };
 const approve = (request, who, context) =>
   after(request, approveRequest(request, asCaller(who), {}, context));
+// Approved by the HR head and the Vice President: waiting for the President
+const toPresident = (request, context) =>
+  approve(approve(request, maricel, context), celia, context);
 const roundOf = (request) => request.rounds[request.rounds.length - 1];
 const stepsOf = (request) =>
   roundOf(request).chain.map(({ stage, status }) => [stage, status]);
@@ -209,13 +212,17 @@ describe("the limits and the labels", () => {
   it("6 months, 500 characters, and the main account's step is never called Super Admin (decided g)", () => {
     expect([MAX_FUTURE_MONTHS, MAX_REASON]).toEqual([6, 500]);
     expect(STAGE_LABELS).toEqual({
+      Approver: "Approver",
       Head: "Department head",
+      HrHead: "HR head",
       VicePresident: "Vice President",
       President: "President",
       SuperAdmin: "Main account",
     });
     expect(Object.values(STAGES).map(stageInSentence)).toEqual([
+      "approver",
       "department head",
+      "HR head",
       "Vice President",
       "President",
       "main account",
@@ -591,97 +598,127 @@ const step = (stage, status, skipReason) => ({
   ...(skipReason ? { skipReason } : {}),
 });
 
-describe("the chain (plan section 4, refresh example E)", () => {
-  const { HEAD, VICE_PRESIDENT, PRESIDENT, SUPER_ADMIN } = STAGES;
-  const headThenVp = [step(HEAD, "Pending"), step(VICE_PRESIDENT, "Waiting")];
-  const vpAlone = [step(VICE_PRESIDENT, "Pending")];
-  const presidentAlone = [step(PRESIDENT, "Pending")];
+describe("the chain (PC1 to PC3; approvers plan 2.7, pay column)", () => {
+  const { HR_HEAD, VICE_PRESIDENT, PRESIDENT, SUPER_ADMIN } = STAGES;
+  const threeSteps = {
+    chain: [
+      step(HR_HEAD, "Pending"),
+      step(VICE_PRESIDENT, "Waiting"),
+      step(PRESIDENT, "Waiting"),
+    ],
+    step: 1,
+  };
+  const ownPay = {
+    chain: [
+      step(HR_HEAD, "Skipped", "own pay"),
+      step(VICE_PRESIDENT, "Pending"),
+      step(PRESIDENT, "Waiting"),
+    ],
+    step: 2,
+  };
+  const presidentAlone = { chain: [step(PRESIDENT, "Pending")], step: 1 };
+  const noHrHead = refusal(
+    409,
+    "No one can approve this change: the HR department has no head.",
+  );
 
   it.each([
-    ["the President", gregorio, [step(SUPER_ADMIN, "Pending")]],
-    ["the Vice President", celia, presidentAlone],
-    ["anyone else in the Board", clerk, presidentAlone],
-    ["a department's head", maricel, vpAlone],
-    ["someone with no department", pia, vpAlone],
-    ["anyone else", angelica, headThenVp],
-  ])("%s", (_, who, chain) => {
-    expect(buildChain(contextFor(who))).toEqual({ chain, step: 1 });
+    ["the President (C1, decision 14 open)", gregorio, { chain: [step(SUPER_ADMIN, "Pending")], step: 1 }],
+    ["the Vice President (C1, decision 14 open)", celia, presidentAlone],
+    ["the HR head: her own step is skipped (example 10)", maricel, ownPay],
+    ["an HR employee (example 3)", angelica, threeSteps],
+    ["a department head (example 9)", ramon, threeSteps],
+    ["a probationary employee (example 12)", carlo, threeSteps],
+    ["anyone else in the Board (decided d)", clerk, threeSteps],
+    ["someone with no department", pia, threeSteps],
+  ])("PC1: %s", (_, who, built) => {
+    expect(buildChain(contextFor(who))).toEqual(built);
   });
 
-  it('a department with no head: that step is skipped ("no head")', () => {
-    const skipped = {
-      chain: [
-        step(HEAD, "Skipped", "no head"),
-        step(VICE_PRESIDENT, "Pending"),
-      ],
-      step: 2,
-    };
-    const mia = person("Mia Cruz", "Marketing", "Staff");
-    expect(buildChain(contextFor(mia))).toEqual(skipped);
-    // A department no longer on the list, and one with no heads stored at all
-    const gone = person("Gina Gone", "Sales", "Staff");
-    expect(buildChain(contextFor(gone))).toEqual(skipped);
-    expect(
-      buildChain(
-        contextFor(carlo, { dropdown: { departments: ["Procurement"] } }),
-      ),
-    ).toEqual(skipped);
+  it("PC1: a resigned employee's goes the same three steps (example 13)", () => {
+    const context = contextFor(liza, { employee: resignedLiza });
+    expect(buildChain(context)).toEqual(threeSteps);
   });
 
-  it("a stored head who no longer qualifies counts as no head", () => {
-    const people = PEOPLE.map((one) =>
-      one === arnel ? { ...arnel, department: "HR" } : one,
+  it("PC2: the department head and the employee's approver hold no pay step", () => {
+    const context = contextFor(carlo);
+    expect(stepHolders(STAGES.HEAD, context)).toEqual([]);
+    expect(stepHolders(STAGES.APPROVER, context)).toEqual([]);
+    expect(stepHolders(HR_HEAD, context)).toEqual([maricel]);
+    expect(stepHolders(VICE_PRESIDENT, context)).toEqual([celia]);
+    expect(stepHolders(PRESIDENT, context)).toEqual([gregorio]);
+    expect(stepHolders(SUPER_ADMIN, context)).toEqual([]);
+  });
+
+  it("PC3: refused while HR has no head, however that comes about", () => {
+    const moved = PEOPLE.map((one) =>
+      one === maricel ? { ...maricel, department: "Operations" } : one,
     );
-    expect(buildChain(contextFor(carlo, { people })).step).toBe(2);
+    for (const changes of [
+      { dropdown: { ...DROPDOWN, departmentHeads: {} } },
+      { dropdown: { departments: DROPDOWN.departments } },
+      // HR no longer on the list
+      { dropdown: { ...DROPDOWN, departments: ["Operations", "Board"] } },
+      // The head resigned, or moved out of HR
+      { people: PEOPLE.filter((one) => one !== maricel) },
+      { people: moved },
+    ]) {
+      for (const who of [angelica, carlo, ramon, clerk, pia]) {
+        expect(buildChain(contextFor(who, changes))).toEqual(noHrHead);
+      }
+      // The Vice President's and the President's own don't need one
+      for (const who of [celia, gregorio]) {
+        expect(buildChain(contextFor(who, changes)).error).toBeUndefined();
+      }
+    }
   });
 
-  it("finds the head however the employee's department is spelled", () => {
-    const respelled = person("Rita Resp", "  hr ", "Staff");
-    expect(buildChain(contextFor(respelled)).chain).toEqual(headThenVp);
-    expect(stepHolders(HEAD, contextFor(respelled))).toEqual([maricel]);
-    const blank = person("Bea Blank", "   ", "Staff");
-    expect(buildChain(contextFor(blank)).chain).toEqual(vpAlone);
-    const board = person("Bo Board", " BOARD ", "Staff");
-    expect(buildChain(contextFor(board)).chain).toEqual(presidentAlone);
+  it("finds the HR head however the list and the people spell HR", () => {
+    const listed = {
+      departments: ["Operations", " hr", "Board"],
+      departmentHeads: { " hr": maricel.userId },
+    };
+    const respelled = { ...maricel, department: "HR " };
+    const people = PEOPLE.map((one) => (one === maricel ? respelled : one));
+    const context = contextFor(carlo, { dropdown: listed, people });
+    expect(stepHolders(HR_HEAD, context)).toEqual([respelled]);
+    expect(buildChain(context)).toEqual(threeSteps);
+    for (const department of ["   ", " BOARD "]) {
+      const who = person("Rita Resp", department, "Staff");
+      expect(buildChain(contextFor(who))).toEqual(threeSteps);
+    }
   });
 
-  it("BD1: a Board member's request goes to the President; Admin is an ordinary department", () => {
-    expect(stepHolders(HEAD, contextFor(clerk))).toEqual([gregorio]);
-    // Before Ayber renames it, "Admin" has a head like any department, or none
+  it("BD1: Admin is an ordinary department, whoever heads it", () => {
     const lorna = person("Lorna Cruz", "Admin", "Admin Assistant");
     const ana = person("Ana Admin", "Admin", "Admin Staff");
     const people = [...PEOPLE, lorna, ana];
-    const listed = { ...DROPDOWN, departments: [...DROPDOWN.departments, "Admin"] };
-    expect(buildChain(contextFor(ana, { people, dropdown: listed }))).toEqual({
-      chain: [step(HEAD, "Skipped", "no head"), step(VICE_PRESIDENT, "Pending")],
-      step: 2,
-    });
-    const headed = {
-      ...listed,
+    const dropdown = {
+      ...DROPDOWN,
+      departments: [...DROPDOWN.departments, "Admin"],
       departmentHeads: { ...DROPDOWN.departmentHeads, Admin: lorna.userId },
     };
-    const context = contextFor(ana, { people, dropdown: headed });
-    expect(buildChain(context)).toEqual({ chain: headThenVp, step: 1 });
-    expect(stepHolders(HEAD, context)).toEqual([lorna]);
+    expect(buildChain(contextFor(ana, { people, dropdown }))).toEqual(
+      threeSteps,
+    );
+    expect(buildChain(contextFor(ana, { people }))).toEqual(threeSteps);
   });
 
   it("the title counts before the department, wherever the person works", () => {
     const vp = { ...celia, department: "HR" };
     const people = PEOPLE.map((one) => (one === celia ? vp : one));
-    expect(buildChain(contextFor(vp, { people })).chain).toEqual(
-      presidentAlone,
-    );
+    expect(buildChain(contextFor(vp, { people }))).toEqual(presidentAlone);
   });
 
   it("a resigned former Vice President is not the Vice President", () => {
     const former = person("Fe Former", "HR", "Vice President");
-    expect(buildChain(contextFor(former)).chain).toEqual(headThenVp);
+    expect(buildChain(contextFor(former))).toEqual(threeSteps);
   });
 
   it("rule 10: refused when a step that can't be skipped has nobody", () => {
     const noVp = PEOPLE.filter((one) => one !== celia);
     const noPresident = PEOPLE.filter((one) => one !== gregorio);
-    for (const who of [angelica, maricel, pia]) {
+    for (const who of [angelica, maricel, clerk, pia]) {
       expect(buildChain(contextFor(who, { people: noVp }))).toEqual(
         refusal(
           409,
@@ -689,15 +726,12 @@ describe("the chain (plan section 4, refresh example E)", () => {
         ),
       );
     }
-    for (const who of [celia, clerk]) {
+    for (const who of [celia, clerk, angelica, maricel]) {
       expect(buildChain(contextFor(who, { people: noPresident }))).toEqual(
         refusal(409, "No one can approve this change: there is no President."),
       );
     }
     // Only the steps of this chain matter
-    expect(
-      buildChain(contextFor(angelica, { people: noPresident })).error,
-    ).toBeUndefined();
     expect(
       buildChain(contextFor(gregorio, { people: noVp })).error,
     ).toBeUndefined();
@@ -715,13 +749,13 @@ describe("the chain (plan section 4, refresh example E)", () => {
     it("refuses a chain that needs the doubled title, and only that", () => {
       const twoVps = [...PEOPLE, secondVp];
       for (const people of [twoVps, [...twoVps].reverse()]) {
-        for (const who of [angelica, maricel, pia]) {
+        for (const who of [angelica, maricel, clerk, pia]) {
           expect(buildChain(contextFor(who, { people })).error).toMatch(
             /more than one person is the Vice President/,
           );
         }
         expect(
-          buildChain(contextFor(clerk, { people })).error,
+          buildChain(contextFor(gregorio, { people })).error,
         ).toBeUndefined();
       }
       expect(
@@ -729,14 +763,11 @@ describe("the chain (plan section 4, refresh example E)", () => {
       ).toEqual(tooMany("Vice President", "Celia Navarro, Nina Lopez"));
 
       const twoPresidents = [...PEOPLE, secondPresident];
-      for (const who of [celia, clerk]) {
+      for (const who of [celia, clerk, angelica]) {
         expect(buildChain(contextFor(who, { people: twoPresidents }))).toEqual(
           tooMany("President", "Gregorio Esguerra, Sam Second"),
         );
       }
-      expect(
-        buildChain(contextFor(angelica, { people: twoPresidents })).error,
-      ).toBeUndefined();
     });
 
     it("refuses the change of either of the two", () => {
@@ -774,17 +805,18 @@ describe("the chain (plan section 4, refresh example E)", () => {
       expect(actRefusal(request, asCaller(celia), context)).toBeNull();
     });
 
-    it("the head step of someone now in the Board doesn't pick a President either", () => {
+    it("the same at the President's step", () => {
       const context = contextFor(angelica);
-      const request = sent(context);
-      const moved = {
-        ...context,
-        employee: employeeOf(angelica, { job: { department: "Board" } }),
-        people: [...PEOPLE, secondPresident],
-      };
-      expect(actRefusal(request, asCaller(gregorio), moved)).toEqual(
+      const request = approve(
+        approve(sent(context), maricel, context),
+        celia,
+        context,
+      );
+      const now = { ...context, people: [...PEOPLE, secondPresident] };
+      expect(actRefusal(request, asCaller(gregorio), now)).toEqual(
         tooMany("President", "Gregorio Esguerra, Sam Second"),
       );
+      expect(actRefusal(request, asCaller(gregorio), context)).toBeNull();
     });
   });
 });
@@ -816,8 +848,9 @@ describe("sendRequest", () => {
             startedBy: rhea._id,
             startedAt: NOW,
             chain: [
-              step("Head", "Pending"),
+              step("HrHead", "Pending"),
               step("VicePresident", "Waiting"),
+              step("President", "Waiting"),
             ],
             outcome: null,
           },
@@ -829,7 +862,7 @@ describe("sendRequest", () => {
     });
   });
 
-  it("a first pay of a sign-up with no department goes to the Vice President alone (decision 5)", () => {
+  it("PC1: a first pay of a sign-up with no department takes the three steps too", () => {
     const context = contextFor(pia, { employee: signUp });
     const request = sent(context, { amount: 20000, reason: "Hired" });
     expect(request).toMatchObject({
@@ -837,7 +870,18 @@ describe("sendRequest", () => {
       previousAmount: null,
       effectiveFrom: day("2026-11-16"),
     });
-    expect(stepsOf(request)).toEqual([["VicePresident", "Pending"]]);
+    expect(stepsOf(request)).toEqual([
+      ["HrHead", "Pending"],
+      ["VicePresident", "Waiting"],
+      ["President", "Waiting"],
+    ]);
+  });
+
+  it("PC3: refused, and nothing to save, while HR has no head", () => {
+    const dropdown = { ...DROPDOWN, departmentHeads: {} };
+    expect(sendRequest(rhea, EXAMPLE_A, contextFor(angelica, { dropdown }))).toEqual(
+      refusal(409, "No one can approve this change: the HR department has no head."),
+    );
   });
 
   it("rule 9: refused while another request is open", () => {
@@ -875,14 +919,18 @@ describe("sendRequest", () => {
     for (const [who, holder] of [
       [angelica, maricel],
       [angelica, celia],
+      [angelica, gregorio],
+      [carlo, maricel],
+      [clerk, maricel],
       [maricel, celia],
+      [maricel, gregorio],
       [celia, gregorio],
-      [clerk, gregorio],
     ]) {
       expect(send(who, linkedTo(holder))).toEqual(refused);
     }
+    // PC2: the department head holds no pay step
     for (const [who, other] of [
-      [angelica, gregorio],
+      [carlo, arnel],
       [angelica, arnel],
       [maricel, arnel],
       [gregorio, celia],
@@ -894,9 +942,20 @@ describe("sendRequest", () => {
     }
   });
 
-  it("N4: a skipped head step has no holder to clash with", () => {
-    const dropdown = { ...DROPDOWN, departmentHeads: {} };
-    const context = contextFor(angelica, { dropdown });
+  it("N4 (decision 11): while she is the HR head, her Admin account sends nobody's pay change", () => {
+    for (const who of [angelica, carlo, ramon, clerk, pia, liza]) {
+      expect(
+        sendRequest(
+          linkedTo(maricel),
+          change(40000, "2026-10-11"),
+          contextFor(who),
+        ),
+      ).toEqual(refusal(403, MESSAGES.senderApproves));
+    }
+  });
+
+  it("N4: her own skipped step has no holder to clash with (N3 refuses her own at the route)", () => {
+    const context = contextFor(maricel);
     expect(
       sendRequest(linkedTo(maricel), EXAMPLE_A, context).error,
     ).toBeUndefined();
@@ -922,7 +981,7 @@ describe("who may decide (rule 13)", () => {
       linkedTo(maricel),
     ]) {
       expect(actRefusal(request, caller, context)).toEqual(
-        waitingFor("department head"),
+        waitingFor("HR head"),
       );
     }
 
@@ -933,6 +992,52 @@ describe("who may decide (rule 13)", () => {
         waitingFor("Vice President"),
       );
     }
+
+    const atPresident = approve(atVp, celia, context);
+    expect(actRefusal(atPresident, asCaller(gregorio), context)).toBeNull();
+    for (const caller of [asCaller(maricel), asCaller(celia), main, rhea]) {
+      expect(actRefusal(atPresident, caller, context)).toEqual(
+        waitingFor("President"),
+      );
+    }
+  });
+
+  it("PC2: the department head decides no step of their employee's change", () => {
+    const ofCarlo = contextFor(carlo);
+    const request = sent(ofCarlo, change(26000, "2026-12-21"));
+    for (const at of [
+      request,
+      approve(request, maricel, ofCarlo),
+      approve(approve(request, maricel, ofCarlo), celia, ofCarlo),
+    ]) {
+      expect(actRefusal(at, asCaller(arnel), ofCarlo).status).toBe(403);
+    }
+  });
+
+  it("PC5: one person holding two steps decides each in turn", () => {
+    // Maricel is made the Vice President as well (only one: Celia's position changed)
+    const both = { ...maricel, position: "Vice President" };
+    const people = [
+      ...PEOPLE.filter((one) => one !== maricel && one !== celia),
+      both,
+      { ...celia, position: "Adviser" },
+    ];
+    const now = contextFor(angelica, { people });
+    const request = sent(now);
+    const first = approve(request, both, now);
+    expect(first.step).toBe(2);
+    expect(stepsOf(first)).toEqual([
+      ["HrHead", "Approved"],
+      ["VicePresident", "Pending"],
+      ["President", "Waiting"],
+    ]);
+    const second = approve(first, both, now);
+    expect(second.step).toBe(3);
+    expect(roundOf(second).chain.slice(0, 2)).toEqual([
+      expect.objectContaining({ status: "Approved", decidedBy: both.userId }),
+      expect.objectContaining({ status: "Approved", decidedBy: both.userId }),
+    ]);
+    expect(approve(second, gregorio, now).status).toBe("Approved");
   });
 
   it("the Vice President's change waits for the President, the President's for the main account", () => {
@@ -1071,14 +1176,14 @@ describe("who may decide (rule 13)", () => {
   });
 });
 
-describe("the head step while a round runs", () => {
+describe("the HR head step while a round runs (PC4)", () => {
   const context = contextFor(angelica);
-  const afterSkip = (skipReason) => [
-    step("Head", "Skipped", skipReason),
-    step("VicePresident", "Pending"),
-  ];
+  const waitsForHrHead = refusal(
+    403,
+    "This pay change is waiting for the HR head.",
+  );
 
-  it("decision 1: a replaced head's waiting requests move to the new head", () => {
+  it("a replaced HR head's waiting requests move to the new one", () => {
     const request = sent(context);
     const dropdown = {
       ...DROPDOWN,
@@ -1087,7 +1192,7 @@ describe("the head step while a round runs", () => {
     const now = { ...context, dropdown, people: [...PEOPLE, liza] };
     expect(waitingStep(request, now)).toEqual({
       step: 1,
-      stage: "Head",
+      stage: "HrHead",
       holders: [liza],
       fields: null,
     });
@@ -1098,27 +1203,64 @@ describe("the head step while a round runs", () => {
   });
 
   it.each([
-    [
-      "no head",
-      "the head resigned",
-      { people: PEOPLE.filter((one) => one !== maricel) },
-    ],
-    [
-      "no head",
-      "the head was removed",
-      { dropdown: { ...DROPDOWN, departmentHeads: {} } },
-    ],
-    [
-      "own pay",
-      "the employee became the head",
-      {
-        dropdown: { ...DROPDOWN, departmentHeads: { HR: angelica.userId } },
+    ["resigned", { people: PEOPLE.filter((one) => one !== maricel) }],
+    ["was removed", { dropdown: { ...DROPDOWN, departmentHeads: {} } }],
+  ])("waits, and nobody decides it, while the HR head %s", (_, changes) => {
+    const request = sent(context);
+    const now = { ...context, ...changes };
+    expect(waitingStep(request, now)).toEqual({
+      step: 1,
+      stage: "HrHead",
+      holders: [],
+      fields: null,
+    });
+    for (const who of [maricel, celia, gregorio, arnel]) {
+      for (const act of [approveRequest, rejectRequest, returnRequest]) {
+        expect(
+          act(request, asCaller(who), { reason: "x", note: "x", amount: 1 }, now),
+        ).toEqual(waitsForHrHead);
+      }
+    }
+    // A new HR head picked later decides it
+    expect(actRefusal(request, asCaller(maricel), context)).toBeNull();
+  });
+
+  it("decision 4: waits while the HR head is on leave; her stand-in takes no pay step", () => {
+    const paolo = person("Paolo Garcia", "HR", "HR Staff");
+    const away = {
+      ...maricel,
+      standIn: {
+        userId: paolo.userId,
+        from: day("2026-11-30"),
+        to: day("2026-12-04"),
       },
-    ],
-  ])('is skipped ("%s") when %s, and the Vice President decides', (skipReason, _, changes) => {
+    };
+    const people = [
+      ...PEOPLE.filter((one) => one !== maricel),
+      away,
+      paolo,
+    ];
+    const leaves = [
+      {
+        userId: maricel.userId,
+        status: "Approved",
+        startDate: day("2026-11-30"),
+        endDate: day("2026-12-04"),
+      },
+    ];
+    const now = { ...context, people, leaves };
+    const request = sent(now);
+    expect(waitingStep(request, now).holders).toEqual([away]);
+    expect(actRefusal(request, asCaller(paolo), now)).toEqual(waitsForHrHead);
+  });
+
+  it('is skipped ("own pay") when the employee became the HR head, and the Vice President decides', () => {
     const request = sent(context);
     const before = JSON.stringify(request);
-    const now = { ...context, ...changes };
+    const now = {
+      ...context,
+      dropdown: { ...DROPDOWN, departmentHeads: { HR: angelica.userId } },
+    };
 
     const waiting = waitingStep(request, now);
     expect(waiting).toMatchObject({
@@ -1127,7 +1269,11 @@ describe("the head step while a round runs", () => {
       holders: [celia],
     });
     const saved = { ...request, ...waiting.fields };
-    expect(roundOf(saved).chain).toEqual(afterSkip(skipReason));
+    expect(roundOf(saved).chain).toEqual([
+      step("HrHead", "Skipped", "own pay"),
+      step("VicePresident", "Pending"),
+      step("President", "Waiting"),
+    ]);
     expect(saved.step).toBe(2);
     expect(waitingStep(saved, now).fields).toBeNull();
 
@@ -1138,23 +1284,28 @@ describe("the head step while a round runs", () => {
     // Saved first or not, the decision is the same
     for (const from of [request, saved]) {
       const result = approveRequest(from, asCaller(celia), {}, now);
-      expect(result.fields).toMatchObject({ status: "Approved", step: 2 });
+      expect(result.fields).toMatchObject({ step: 3 });
+      expect(result.nextStage).toBe("President");
       expect(result.fields.rounds[0].chain).toEqual([
-        step("Head", "Skipped", skipReason),
+        step("HrHead", "Skipped", "own pay"),
         {
           ...step("VicePresident", "Approved"),
           decidedBy: celia.userId,
           decidedAt: NOW,
         },
+        step("President", "Pending"),
       ]);
     }
     expect(JSON.stringify(request)).toBe(before);
   });
 
-  it("a saved skip stays skipped when a head is picked again", () => {
+  it("a saved skip stays skipped when someone else is the HR head again", () => {
     const request = sent(context);
-    const noHead = { ...context, dropdown: { departments: ["HR"] } };
-    const saved = { ...request, ...waitingStep(request, noHead).fields };
+    const madeHead = {
+      ...context,
+      dropdown: { ...DROPDOWN, departmentHeads: { HR: angelica.userId } },
+    };
+    const saved = { ...request, ...waitingStep(request, madeHead).fields };
     expect(waitingStep(saved, context)).toMatchObject({
       step: 2,
       stage: "VicePresident",
@@ -1181,7 +1332,7 @@ describe("the head step while a round runs", () => {
 describe("approving (rules 14 and 17)", () => {
   const context = contextFor(angelica);
 
-  it("the head's approval passes it on and writes no pay", () => {
+  it("the HR head's approval passes it on and writes no pay", () => {
     const request = sent(context);
     const before = JSON.stringify(request);
     const result = approveRequest(
@@ -1198,12 +1349,13 @@ describe("approving (rules 14 and 17)", () => {
             ...request.rounds[0],
             chain: [
               {
-                ...step("Head", "Approved"),
+                ...step("HrHead", "Approved"),
                 decidedBy: maricel.userId,
                 decidedAt: NOW,
                 note: "Good work",
               },
               step("VicePresident", "Pending"),
+              step("President", "Waiting"),
             ],
           },
         ],
@@ -1214,9 +1366,20 @@ describe("approving (rules 14 and 17)", () => {
     expect(JSON.stringify(request)).toBe(before);
   });
 
-  it("the last approval closes it and gives the records to write", () => {
-    const request = approve(sent(context), maricel, context);
-    const result = approveRequest(request, asCaller(celia), {}, context);
+  it("the Vice President's approval passes it on to the President", () => {
+    const result = approveRequest(
+      approve(sent(context), maricel, context),
+      asCaller(celia),
+      {},
+      context,
+    );
+    expect(result).toMatchObject({ nextStage: "President", records: null });
+    expect(result.fields.step).toBe(3);
+  });
+
+  it("the last approval, the President's, closes it and gives the records to write", () => {
+    const request = toPresident(sent(context), context);
+    const result = approveRequest(request, asCaller(gregorio), {}, context);
     expect(result.nextStage).toBeNull();
     expect(result.records).toEqual([
       { amount: 22000, effectiveFrom: "2025-09-01", source: "Baseline" },
@@ -1225,14 +1388,15 @@ describe("approving (rules 14 and 17)", () => {
     expect(result.fields).toMatchObject({
       status: "Approved",
       open: false,
-      step: 2,
+      step: 3,
       replacedAmount: null,
     });
     expect(result.fields).not.toHaveProperty("sentAndApprovedBySameAccount");
     expect(result.fields.rounds[0].outcome).toBe("Approved");
     expect(stepsOf(result.fields)).toEqual([
-      ["Head", "Approved"],
+      ["HrHead", "Approved"],
       ["VicePresident", "Approved"],
+      ["President", "Approved"],
     ]);
   });
 
@@ -1275,26 +1439,29 @@ describe("approving (rules 14 and 17)", () => {
       MESSAGES.kindChanged,
     ],
   ])("the last approval checks %s again", (_, changes, extra, message) => {
-    const request = approve(sent(context), maricel, context);
+    const request = toPresident(sent(context), context);
     const now = {
       ...context,
       employee: employeeOf(angelica, changes),
       ...extra,
     };
-    expect(approveRequest(request, asCaller(celia), {}, now)).toEqual(
+    expect(approveRequest(request, asCaller(gregorio), {}, now)).toEqual(
       refusal(400, `This change can't be approved: ${message}`),
     );
   });
 
   it("a first pay is refused when a pay was set, or the start date moved, meanwhile", () => {
     const first = contextFor(pia, { employee: signUp });
-    const request = sent(first, { amount: 20000, reason: "Hired" });
+    const request = toPresident(
+      sent(first, { amount: 20000, reason: "Hired" }),
+      first,
+    );
     const now = (job) => ({
       ...first,
       employee: { ...signUp, job: { ...signUp.job, ...job } },
     });
     const approveNow = (job) =>
-      approveRequest(request, asCaller(celia), {}, now(job));
+      approveRequest(request, asCaller(gregorio), {}, now(job));
     expect(approveNow({ basicPay: 19000, payNotSet: false })).toEqual(
       refusal(400, MESSAGES.cantApprove(MESSAGES.kindChanged)),
     );
@@ -1334,9 +1501,9 @@ describe("approving (rules 14 and 17)", () => {
     ).toBe(true);
 
     // Sent by the main account but approved by the usual people
-    const usual = approve(sent(context, EXAMPLE_A, main), maricel, context);
+    const usual = toPresident(sent(context, EXAMPLE_A, main), context);
     expect(
-      approveRequest(usual, asCaller(celia), {}, context).fields,
+      approveRequest(usual, asCaller(gregorio), {}, context).fields,
     ).not.toHaveProperty("sentAndApprovedBySameAccount");
   });
 });
@@ -1345,8 +1512,9 @@ describe("rejecting (rule 15)", () => {
   const context = contextFor(angelica);
 
   it.each([
-    ["head", maricel, (request) => request, 1],
-    ["last", celia, (request) => approve(request, maricel, context), 2],
+    ["HR head", maricel, (request) => request, 1],
+    ["Vice President", celia, (request) => approve(request, maricel, context), 2],
+    ["last", gregorio, (request) => toPresident(request, context), 3],
   ])("at the %s step ends it, with the reason", (_, who, until, at) => {
     const request = until(sent(context));
     const result = rejectRequest(
@@ -1416,7 +1584,7 @@ describe("change and return (rule 16)", () => {
       outcome: "Returned",
       returned: {
         by: maricel.userId,
-        stage: "Head",
+        stage: "HrHead",
         at: NOW,
         amount: 23500,
         effectiveFrom: day("2026-10-26"),
@@ -1517,7 +1685,7 @@ describe("change and return (rule 16)", () => {
     expect(
       giveBack(
         request,
-        celia,
+        maricel,
         { effectiveFrom: "2026-12-01", note: "x" },
         first,
       ).error,
@@ -1525,14 +1693,14 @@ describe("change and return (rule 16)", () => {
     expect(
       giveBack(
         request,
-        celia,
+        maricel,
         { effectiveFrom: "2026-11-16", note: "x" },
         first,
       ),
     ).toEqual(refusal(400, MESSAGES.returnNothing));
     const result = giveBack(
       request,
-      celia,
+      maricel,
       { amount: 19000, note: "x" },
       first,
     );
@@ -1560,9 +1728,10 @@ describe("the requester's answer", () => {
   const toVp = (request) => approve(request, maricel, context);
 
   it.each([
-    ["the head", maricel, undefined],
+    ["the HR head", maricel, undefined],
     ["the Vice President", celia, toVp],
-  ])("accept after %s returned it: round 2 starts again at the head", (_, who, until) => {
+    ["the President", gregorio, (request) => toPresident(request, context)],
+  ])("accept after %s returned it: round 2 starts again at the HR head", (_, who, until) => {
     const returned = returnedBy(who, until);
     const result = acceptChanges(returned, main, context);
     const request = after(returned, result);
@@ -1591,7 +1760,11 @@ describe("the requester's answer", () => {
       reason: "Yearly review",
       startedBy: main._id,
       startedAt: NOW,
-      chain: [step("Head", "Pending"), step("VicePresident", "Waiting")],
+      chain: [
+        step("HrHead", "Pending"),
+        step("VicePresident", "Waiting"),
+        step("President", "Waiting"),
+      ],
       outcome: null,
     });
     // The approver who returned it may decide it now
@@ -1643,7 +1816,7 @@ describe("the requester's answer", () => {
 
   it("accept and resend build the chain again from who everyone is now", () => {
     const returned = returnedBy(maricel);
-    const noHead = {
+    const noHrHead = {
       ...context,
       dropdown: { ...DROPDOWN, departmentHeads: {} },
     };
@@ -1660,13 +1833,14 @@ describe("the requester's answer", () => {
       (now) => resendRequest(returned, rhea, EXAMPLE_A, now),
     ];
     for (const answer of answers) {
-      expect(answer(noHead).fields.step).toBe(2);
-      expect(stepsOf(answer(noHead).fields)).toEqual([
-        ["Head", "Skipped"],
-        ["VicePresident", "Pending"],
-      ]);
+      expect(answer(noHrHead)).toEqual(
+        refusal(409, MESSAGES.noHrHead),
+      );
+      expect(answer(madeHead).fields.step).toBe(2);
       expect(stepsOf(answer(madeHead).fields)).toEqual([
+        ["HrHead", "Skipped"],
         ["VicePresident", "Pending"],
+        ["President", "Waiting"],
       ]);
       expect(answer(noVp).error).toMatch(/there is no Vice President/);
     }
@@ -1712,7 +1886,7 @@ describe("the requester's answer", () => {
       request,
       returnRequest(
         request,
-        asCaller(celia),
+        asCaller(maricel),
         { amount: 19000, note: "x" },
         first,
       ),
@@ -2020,7 +2194,8 @@ describe("the examples, from the send to the 13th month (refresh section 4)", ()
     expect(request.status).toBe("Approved");
     return saveRecords(context.history, result.records);
   };
-  const HR = [maricel, celia];
+  // Example rows 1, 3 and 12: the HR head, the Vice President, the President
+  const HR = [maricel, celia, gregorio];
 
   it("A: 22,000.00 becomes 22,446.97 with the Baseline, and would be 24,000.00 without it", () => {
     const context = contextFor(angelica);
@@ -2052,8 +2227,13 @@ describe("the examples, from the send to the 13th month (refresh section 4)", ()
       ),
     );
     const round2 = after(returned, acceptChanges(returned, rhea, context));
-    const atVp = approve(round2, maricel, context);
-    const { records } = approveRequest(atVp, asCaller(celia), {}, context);
+    const atPresident = toPresident(round2, context);
+    const { records } = approveRequest(
+      atPresident,
+      asCaller(gregorio),
+      {},
+      context,
+    );
     expect(total2026(context.employee, saveRecords([], records))).toBe(
       22272.73,
     );
@@ -2061,10 +2241,8 @@ describe("the examples, from the send to the 13th month (refresh section 4)", ()
 
   it("B: future-dated, 9,909.09 becomes 9,977.27; the pay in force changes on Dec 21", () => {
     const context = contextFor(carlo);
-    const history = runThrough(context, change(26000, "2026-12-21"), [
-      arnel,
-      celia,
-    ]);
+    // PC2: his department head, Arnel Reyes, takes no step
+    const history = runThrough(context, change(26000, "2026-12-21"), HR);
     expect(total2026(context.employee, [])).toBe(9909.09);
     expect(total2026(context.employee, history)).toBe(9977.27);
     expect(currentPay(history, 24000, "2026-12-20")).toBe(24000);
@@ -2095,12 +2273,11 @@ describe("the examples, from the send to the 13th month (refresh section 4)", ()
     const context = contextFor(angelica);
     const history = runThrough(context, EXAMPLE_A, HR);
     const again = { ...context, history };
-    const atVp = approve(
+    const atPresident = toPresident(
       sent(again, change(24500, "2026-10-11")),
-      maricel,
       again,
     );
-    const result = approveRequest(atVp, asCaller(celia), {}, again);
+    const result = approveRequest(atPresident, asCaller(gregorio), {}, again);
     expect(result.fields.replacedAmount).toBe(24000);
     expect(result.records).toEqual([
       { amount: 24500, effectiveFrom: "2026-10-11", source: "Approved" },
@@ -2165,9 +2342,14 @@ describe("the pay in force and the saved pay (rules 19 and 27, N10)", () => {
 
     const context = contextFor(pia, { employee: signUp });
     const request = sent(context, { amount: 20000, reason: "Hired" });
-    expect(
-      rejectRequest(request, asCaller(celia), { reason: "No" }, context),
-    ).not.toHaveProperty("records");
+    const rejected = rejectRequest(
+      request,
+      asCaller(maricel),
+      { reason: "No" },
+      context,
+    );
+    expect(rejected.fields.status).toBe("Rejected");
+    expect(rejected).not.toHaveProperty("records");
   });
 
   it("older records alone never bring back a pay that was cleared", () => {
@@ -2252,14 +2434,18 @@ describe("the saved records (in-memory database)", () => {
       request,
       approveRequest(request, asCaller(maricel), { note: longest }, context),
     );
-    const last = approveRequest(request, asCaller(celia), {}, context);
+    request = await save(
+      request,
+      approveRequest(request, asCaller(celia), {}, context),
+    );
+    const last = approveRequest(request, asCaller(gregorio), {}, context);
     request = await save(request, last);
     expect(request).toMatchObject({
       status: "Approved",
       open: false,
       amount: 23500,
       replacedAmount: null,
-      step: 2,
+      step: 3,
     });
     expect(request.rounds.map(({ outcome }) => outcome)).toEqual([
       "Returned",
@@ -2291,10 +2477,13 @@ describe("the saved records (in-memory database)", () => {
     expect(declined.rounds[0].response.note).toBe("No");
 
     const second = await create();
-    const noHead = { ...context, dropdown: { departments: ["HR"] } };
-    const skipped = await save(second, waitingStep(second, noHead));
+    const madeHead = {
+      ...context,
+      dropdown: { ...DROPDOWN, departmentHeads: { HR: angelica.userId } },
+    };
+    const skipped = await save(second, waitingStep(second, madeHead));
     expect(roundOf(skipped).chain[0]).toEqual(
-      step("Head", "Skipped", "no head"),
+      step("HrHead", "Skipped", "own pay"),
     );
     const cancelled = await save(
       skipped,
@@ -2421,6 +2610,11 @@ describe("the saved records (in-memory database)", () => {
       "an unknown outcome",
       { rounds: [{ ...round, outcome: "Lost" }] },
       "rounds.0.outcome",
+    ],
+    [
+      'the old "no head" skip (decided c)',
+      { rounds: [{ ...round, chain: [step("HrHead", "Skipped", "no head")] }] },
+      "rounds.0.chain.0.skipReason",
     ],
   ])("refuses %s", (_, extra, field) => {
     const error = new PayChangeRequest(newRequest(extra)).validateSync();
