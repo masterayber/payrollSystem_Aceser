@@ -7,14 +7,14 @@ const Dropdown = require("../models/dropdownOption");
 const {
   PRESIDENT,
   VICE_PRESIDENT,
-  ADMIN_DEPARTMENT,
+  BOARD_DEPARTMENT,
   ONE_OF_EACH,
 } = require("../config/approvals");
 const { isReservedDropdownValue } = require("../utils/logisticsAccess");
 const {
   MESSAGES,
   isApprovalValue,
-  isAdminDepartment,
+  isBoardDepartment,
   oneOfEachTitle,
   holdersOf,
   canStoreHead,
@@ -35,8 +35,8 @@ const person = (name, department, position, extra = {}) => ({
   ...extra,
 });
 
-const gregorio = person("Gregorio Esguerra", "Admin", "President");
-const celia = person("Celia Navarro", "Admin", "Vice President");
+const gregorio = person("Gregorio Esguerra", "Board", "President");
+const celia = person("Celia Navarro", "Board", "Vice President");
 const maricel = person("Maricel Santos", "HR", "HR Head");
 const angelica = person("Angelica Ramos", "HR", "HR Staff");
 const ramon = person("Ramon Domingo", "Operations", "Project In-Charge");
@@ -51,10 +51,10 @@ const shape = ({ userId, name, employeeId, position }) => ({
 
 describe("the titles and the protected values (decided j)", () => {
   it("spells the two titles and the department once", () => {
-    expect([VICE_PRESIDENT, PRESIDENT, ADMIN_DEPARTMENT]).toEqual([
+    expect([VICE_PRESIDENT, PRESIDENT, BOARD_DEPARTMENT]).toEqual([
       "Vice President",
       "President",
-      "Admin",
+      "Board",
     ]);
     expect(ONE_OF_EACH).toEqual(["Vice President", "President"]);
   });
@@ -65,10 +65,14 @@ describe("the titles and the protected values (decided j)", () => {
     ["positions", "President", true],
     ["positions", "Assistant Vice President", false],
     ["positions", "Admin", false],
-    ["departments", "Admin", true],
-    ["departments", " ADMIN ", true],
+    ["departments", "Board", true],
+    ["departments", " BOARD ", true],
+    // BD1: from R1 on, "Admin" is an ordinary department name
+    ["departments", "Admin", false],
+    ["departments", "Board of Directors", false],
     ["departments", "President", false],
     ["departments", "Administration", false],
+    ["positions", "Board", false],
     ["designations", "Admin", false],
     ["positions", "Procurement Head", false],
     ["departments", "Accounting", false],
@@ -78,6 +82,7 @@ describe("the titles and the protected values (decided j)", () => {
   });
 
   it("leaves the Logistics list as it is: it doesn't hold the new values", () => {
+    expect(isReservedDropdownValue("departments", "Board")).toBe(false);
     expect(isReservedDropdownValue("departments", "Admin")).toBe(false);
     expect(isReservedDropdownValue("positions", "President")).toBe(false);
     expect(isReservedDropdownValue("positions", "Vice President")).toBe(false);
@@ -86,9 +91,16 @@ describe("the titles and the protected values (decided j)", () => {
   });
 
   it("has its own message, with the value trimmed", () => {
-    expect(MESSAGES.protectedValue(" Admin ")).toBe(
-      '"Admin" is used for pay change approvals and can\'t be removed or renamed.',
+    expect(MESSAGES.protectedValue(" Board ")).toBe(
+      '"Board" is used for pay change approvals and can\'t be removed or renamed.',
     );
+  });
+
+  it("BD1's message for a head picked for the Board", () => {
+    expect(MESSAGES.boardDepartment).toBe(
+      "The Board is headed by the President.",
+    );
+    expect(MESSAGES.adminDepartment).toBeUndefined();
   });
 });
 
@@ -160,23 +172,34 @@ describe("who heads a department", () => {
     expect(headOf(dropdown, "HR", [respelled])).toBe(respelled);
   });
 
-  it("Admin is headed by the President, whatever is stored", () => {
-    expect(isAdminDepartment(" ADMIN ")).toBe(true);
-    expect(isAdminDepartment("HR")).toBe(false);
-    const dropdown = { departmentHeads: { Admin: celia.userId } };
-    expect(headOf(dropdown, "Admin", people)).toBe(gregorio);
-    expect(headOf(dropdown, "admin", people)).toBe(gregorio);
-    expect(headOf(dropdown, "Admin", [celia])).toBeNull();
+  it("BD1: the Board is headed by the President, whatever is stored", () => {
+    expect(isBoardDepartment(" BOARD ")).toBe(true);
+    expect(isBoardDepartment("HR")).toBe(false);
+    const dropdown = { departmentHeads: { Board: celia.userId } };
+    expect(headOf(dropdown, "Board", people)).toBe(gregorio);
+    expect(headOf(dropdown, "board", people)).toBe(gregorio);
+    expect(headOf(dropdown, "Board", [celia])).toBeNull();
     // The President is found by title only
     const moved = { ...gregorio, department: "Operations" };
-    expect(headOf({}, "Admin", [moved])).toBe(moved);
+    expect(headOf({}, "Board", [moved])).toBe(moved);
   });
 
-  it("only the department's people may be picked, and nobody for Admin", () => {
+  it("BD1: Admin is now an ordinary department, with a stored head", () => {
+    expect(isBoardDepartment("Admin")).toBe(false);
+    expect(isBoardDepartment(" ADMIN ")).toBe(false);
+    const clerk = person("Lorna Cruz", "Admin", "Admin Assistant");
+    const all = [...people, clerk];
+    expect(headOf({}, "Admin", all)).toBeNull();
+    const dropdown = { departmentHeads: { Admin: clerk.userId } };
+    expect(headOf(dropdown, "Admin", all)).toBe(clerk);
+    expect(candidatesFor("Admin", all)).toEqual([clerk]);
+  });
+
+  it("only the department's people may be picked, and nobody for the Board", () => {
     expect(candidatesFor("HR", people)).toEqual([maricel, angelica]);
     expect(candidatesFor(" hr ", people)).toEqual([maricel, angelica]);
     expect(candidatesFor("Marketing", people)).toEqual([]);
-    expect(candidatesFor("Admin", people)).toEqual([]);
+    expect(candidatesFor("Board", people)).toEqual([]);
   });
 
   it("a name that can't be part of the stored path can't hold a head", () => {
@@ -190,7 +213,7 @@ describe("who heads a department", () => {
 describe("the rows of Settings > Manage", () => {
   it("has one row per department, in the order of the list", () => {
     const dropdown = {
-      departments: ["HR", "Operations", "Marketing", "Admin"],
+      departments: ["HR", "Operations", "Marketing", "Board"],
       departmentHeads: { HR: maricel.userId },
     };
     expect(headRows(dropdown, people)).toEqual([
@@ -213,7 +236,7 @@ describe("the rows of Settings > Manage", () => {
         candidates: [],
       },
       {
-        department: "Admin",
+        department: "Board",
         headedByPresident: true,
         head: shape(gregorio),
         candidates: [],
@@ -256,9 +279,18 @@ describe("a renamed department keeps its head", () => {
     expect(empty.departmentHeads).toBeUndefined();
   });
 
-  it("a department renamed to Admin drops its head: Admin is never stored", () => {
+  it("a department renamed to Board drops its head: the Board is never stored", () => {
     const doc = dropdown();
-    moveHeadSlot(doc, "HR", " ADMIN ");
+    moveHeadSlot(doc, "HR", " BOARD ");
     expect(stored(doc)).toEqual({ Operations: String(ramon.userId) });
+  });
+
+  it("a department renamed to Admin keeps its head: Admin is ordinary", () => {
+    const doc = dropdown();
+    moveHeadSlot(doc, "HR", "Admin");
+    expect(stored(doc)).toEqual({
+      Operations: String(ramon.userId),
+      Admin: String(maricel.userId),
+    });
   });
 });

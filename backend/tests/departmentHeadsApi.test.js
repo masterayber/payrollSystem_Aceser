@@ -141,7 +141,7 @@ const DEPARTMENTS = [
   "Operations",
   "Logistics & Procurement",
   "Accounting",
-  "Admin",
+  "Board",
 ];
 
 beforeAll(async () => {
@@ -155,10 +155,10 @@ beforeEach(async () => {
   gregorio = await employee(
     "gesguerra",
     "Gregorio Esguerra",
-    "Admin",
+    "Board",
     "President",
   );
-  celia = await employee("cnavarro", "Celia Navarro", "Admin", "Vice President");
+  celia = await employee("cnavarro", "Celia Navarro", "Board", "Vice President");
   maricel = await employee("msantos", "Maricel Santos", "HR", "HR Head");
   angelica = await employee("aramos", "Angelica Ramos", "HR", "HR Staff");
   ramon = await employee(
@@ -177,7 +177,7 @@ beforeEach(async () => {
       Operations: ["Project In-charge", "Foreman"],
       "Logistics & Procurement": ["Logistics Head"],
       Accounting: ["Accounting Head"],
-      Admin: ["Vice President", "President", "Clerk"],
+      Board: ["Vice President", "President", "Clerk"],
     },
   });
 });
@@ -249,7 +249,7 @@ describe("GET /department-heads", () => {
     expect((await call("get", HEADS_URL)).status).toBe(401);
   });
 
-  it("gives each department's head and who may be picked; Admin shows the President", async () => {
+  it("gives each department's head and who may be picked; the Board shows the President", async () => {
     await setHead("HR", maricel);
     expectReply(await call("get", HEADS_URL, rhea), 200, {
       heads: [
@@ -278,7 +278,7 @@ describe("GET /department-heads", () => {
           candidates: [],
         },
         {
-          department: "Admin",
+          department: "Board",
           headedByPresident: true,
           head: gregorio.shape,
           candidates: [],
@@ -305,9 +305,9 @@ describe("GET /department-heads", () => {
     expect(heads[4].head).toEqual(gregorio.shape);
   });
 
-  it("Admin has no head while there is no President, and the list may be empty", async () => {
+  it("the Board has no head while there is no President, and the list may be empty", async () => {
     await User.updateOne({ _id: gregorio.id }, { status: "Resigned" });
-    expect(await headShown("Admin")).toBeNull();
+    expect(await headShown("Board")).toBeNull();
     await Dropdown.deleteMany({});
     expectReply(await call("get", HEADS_URL, boss), 200, { heads: [] });
   });
@@ -507,13 +507,13 @@ describe("PUT /department-heads/:department: refusals save and log nothing", () 
     await refused("constructor", { userId: maricel.id }, 404, reply);
   });
 
-  it("the Admin department, in any capitals, to set or to remove: 400", async () => {
+  it("BD1: the Board, in any capitals, to set or to remove: 400", async () => {
     const reply = {
-      message: "The Admin department is headed by the President.",
+      message: "The Board is headed by the President.",
     };
-    await refused("Admin", { userId: gregorio.id }, 400, reply);
-    await refused("admin", { userId: celia.id }, 400, reply);
-    await refused("Admin", { userId: null }, 400, reply);
+    await refused("Board", { userId: gregorio.id }, 400, reply);
+    await refused("board", { userId: celia.id }, 400, reply);
+    await refused("Board", { userId: null }, 400, reply);
   });
 
   it("no person picked: 400", async () => {
@@ -622,7 +622,7 @@ describe("a head's slot is emptied", () => {
       [maricel, { contactNumber: "09170000000" }, 200],
       [angelica, { department: "Operations" }, 200],
       [maricel, { department: "Operations", username: "rdomingo" }, 400],
-      [maricel, { department: "Admin", position: "President" }, 409],
+      [maricel, { department: "Board", position: "President" }, 409],
     ]) {
       const res = await call("put", EDIT(person.id), rhea, body);
       expect([body, res.status]).toEqual([body, status]);
@@ -775,9 +775,9 @@ describe("one Vice President and one President (rule 5)", () => {
 
       // A resigned holder, a sign-up not yet approved and an admin account don't count
       await User.updateOne({ _id: celia.id }, { status: "Resigned" });
-      await employee("pend", "Pia Pend", "Admin", "Vice President", "Pending");
-      await jobRecord(boss.id, "Admin", "Vice President");
-      await jobRecord(rhea.id, "Admin", "Vice President");
+      await employee("pend", "Pia Pend", "Board", "Vice President", "Pending");
+      await jobRecord(boss.id, "Board", "Vice President");
+      await jobRecord(rhea.id, "Board", "Vice President");
       expect((await add("Vice President")).status).toBe(201);
     });
   });
@@ -821,7 +821,7 @@ describe("one Vice President and one President (rule 5)", () => {
 
     it("the holder keeps the title through any other edit, in any capitals", async () => {
       for (const body of [
-        { position: "Vice President", department: "Admin" },
+        { position: "Vice President", department: "Board" },
         { position: "vice president" },
         { contactNumber: "09170000000" },
       ]) {
@@ -843,7 +843,7 @@ describe("one Vice President and one President (rule 5)", () => {
       const former = await employee(
         "former",
         "Fe Former",
-        "Admin",
+        "Board",
         "Vice President",
         "Resigned",
       );
@@ -927,7 +927,7 @@ describe("one Vice President and one President (rule 5)", () => {
       const waiting = await employee(
         "new",
         "Pia New",
-        "Admin",
+        "Board",
         "President",
         "Pending",
       );
@@ -958,7 +958,7 @@ describe("one Vice President and one President (rule 5)", () => {
       waiting = await employee(
         "new",
         "Pia New",
-        "Admin",
+        "Board",
         "PRESIDENT",
         "Pending",
       );
@@ -1009,36 +1009,36 @@ describe("protected values in Manage (decided j)", () => {
   const logistics = (value) => ({
     message: `"${value}" is used by the Logistics module and can't be removed or renamed.`,
   });
-  const ADMIN_POSITIONS = `${LISTS}/positions/Admin`;
+  const BOARD_POSITIONS = `${LISTS}/positions/Board`;
 
-  it("refuses removing or renaming Admin, Vice President and President, and saves nothing", async () => {
+  it("refuses removing or renaming the Board, Vice President and President, and saves nothing", async () => {
     const before = await Dropdown.findOne().lean();
     for (const who of [rhea, boss]) {
       expectReply(
         await call("delete", `${LISTS}/departments/delete`, who, {
-          option: "Admin",
+          option: "Board",
         }),
         409,
-        approvals("Admin"),
+        approvals("Board"),
       );
       expectReply(
         await call("put", `${LISTS}/departments/edit`, who, {
-          oldOption: "Admin",
+          oldOption: "Board",
           newOption: "Executive",
         }),
         409,
-        approvals("Admin"),
+        approvals("Board"),
       );
       for (const title of ["Vice President", "President"]) {
         expectReply(
-          await call("delete", `${ADMIN_POSITIONS}/delete`, who, {
+          await call("delete", `${BOARD_POSITIONS}/delete`, who, {
             option: title,
           }),
           409,
           approvals(title),
         );
         expectReply(
-          await call("put", `${ADMIN_POSITIONS}/edit`, who, {
+          await call("put", `${BOARD_POSITIONS}/edit`, who, {
             oldOption: title,
             newOption: "Chairperson",
           }),
@@ -1048,7 +1048,7 @@ describe("protected values in Manage (decided j)", () => {
       }
     }
     expect(await Dropdown.findOne().lean()).toEqual(before);
-    expect((await jobOf(celia)).department).toBe("Admin");
+    expect((await jobOf(celia)).department).toBe("Board");
     expect(await logEntries()).toEqual([]);
   });
 
@@ -1064,42 +1064,42 @@ describe("protected values in Manage (decided j)", () => {
     expect((await Dropdown.findOne().lean()).departments).toEqual(DEPARTMENTS);
   });
 
-  it("lets a rename in capitals only through, and the rest of the Admin department changes freely", async () => {
+  it("lets a rename in capitals only through, and the rest of the Board changes freely", async () => {
     for (const [method, url, body] of [
       [
         "put",
-        `${ADMIN_POSITIONS}/edit`,
+        `${BOARD_POSITIONS}/edit`,
         { oldOption: "President", newOption: " PRESIDENT " },
       ],
       [
         "put",
-        `${ADMIN_POSITIONS}/edit`,
+        `${BOARD_POSITIONS}/edit`,
         { oldOption: "Clerk", newOption: "Office Clerk" },
       ],
-      ["delete", `${ADMIN_POSITIONS}/delete`, { option: "Office Clerk" }],
+      ["delete", `${BOARD_POSITIONS}/delete`, { option: "Office Clerk" }],
       [
         "put",
         `${LISTS}/departments/edit`,
-        { oldOption: "Admin", newOption: "ADMIN" },
+        { oldOption: "Board", newOption: "BOARD" },
       ],
     ]) {
       const res = await call(method, url, rhea, body);
       expect([body, res.status]).toEqual([body, 200]);
     }
-    expect(await headShown("ADMIN")).toEqual(gregorio.shape);
-    expect((await jobOf(celia)).department).toBe("ADMIN");
+    expect(await headShown("BOARD")).toEqual(gregorio.shape);
+    expect((await jobOf(celia)).department).toBe("BOARD");
   });
 
-  it("protects the titles as positions and Admin as a department only", async () => {
+  it("protects the titles as positions and the Board as a department only", async () => {
     await Dropdown.updateOne(
       {},
-      { $push: { designations: "Admin", "positions.HR": "Admin" } },
+      { $push: { designations: "Board", "positions.HR": "Board" } },
     );
     for (const url of [
       `${LISTS}/designations/delete`,
       `${LISTS}/positions/HR/delete`,
     ]) {
-      const res = await call("delete", url, rhea, { option: "Admin" });
+      const res = await call("delete", url, rhea, { option: "Board" });
       expect([url, res.status]).toEqual([url, 200]);
     }
   });
@@ -1153,7 +1153,7 @@ describe("renaming a department (decided l)", () => {
     // Only the department changes on the employee's record
     expect(await jobOf(maricel)).toEqual({ ...before, department: "People" });
     expect((await jobOf(ramon)).department).toBe("Operations");
-    expect((await jobOf(celia)).department).toBe("Admin");
+    expect((await jobOf(celia)).department).toBe("Board");
 
     expect(await storedHeads()).toEqual({
       People: maricel.id,
@@ -1212,14 +1212,14 @@ describe("renaming a department (decided l)", () => {
     expect((await jobOf(rhea)).department).toBe("HR");
   });
 
-  it("a department renamed to Admin is headed by the President and stores no head", async () => {
+  it("a department renamed to Board is headed by the President and stores no head", async () => {
     await Dropdown.updateOne(
       {},
-      { $pull: { departments: "Admin" }, $unset: { "positions.Admin": "" } },
+      { $pull: { departments: "Board" }, $unset: { "positions.Board": "" } },
     );
-    expect((await rename("HR", "Admin")).status).toBe(200);
+    expect((await rename("HR", "Board")).status).toBe(200);
     expect(await storedHeads()).toEqual({ Operations: ramon.id });
-    expect(await headShown("Admin")).toEqual(gregorio.shape);
+    expect(await headShown("Board")).toEqual(gregorio.shape);
   });
 
   it("a refused rename changes no employee and no head", async () => {
@@ -1281,6 +1281,151 @@ describe("renaming a department (decided l)", () => {
   });
 });
 
+// R1 (BD1, plan 2.7): the saved data still has the President and the Vice President in a
+// department named "Admin". From R1 on that is an ordinary department, and renaming it
+// to "Board" in Settings > Manage carries the two titles and the people with it.
+describe("R1: the Admin department renamed to Board (BD1)", () => {
+  const rename = (oldOption, newOption, who = rhea) =>
+    call("put", `${LISTS}/departments/edit`, who, { oldOption, newOption });
+  const approvals = (value) => ({
+    message: `"${value}" is used for pay change approvals and can't be removed or renamed.`,
+  });
+  const rowOf = async (department) => {
+    const res = await call("get", HEADS_URL, boss);
+    return res.body.heads.find((row) => row.department === department);
+  };
+  const BEFORE = DEPARTMENTS.map((name) => (name === "Board" ? "Admin" : name));
+  let clerk;
+
+  // The data as it is before the rename
+  beforeEach(async () => {
+    await Dropdown.updateOne(
+      {},
+      {
+        $set: { departments: BEFORE },
+        $rename: { "positions.Board": "positions.Admin" },
+      },
+    );
+    await Settings.updateMany(
+      { "general.jobDescription.department": "Board" },
+      { $set: { "general.jobDescription.department": "Admin" } },
+    );
+    clerk = await employee("lclerk", "Lorna Clerk", "Admin", "Clerk");
+  });
+
+  it("before the rename, Admin is ordinary: not the President's, and it may have a head", async () => {
+    expect(await rowOf("Admin")).toEqual({
+      department: "Admin",
+      headedByPresident: false,
+      head: null,
+      candidates: [celia.shape, gregorio.shape, clerk.shape],
+    });
+    expectReply(
+      await call("put", headUrl("Admin"), rhea, { userId: clerk.id }),
+      200,
+      expect.objectContaining({
+        message: "Lorna Clerk is now the head of the Admin department.",
+      }),
+    );
+    expect(await storedHeads()).toEqual({ Admin: clerk.id });
+    // Removing it is still refused while it holds the two titles
+    expectReply(
+      await call("delete", `${LISTS}/departments/delete`, rhea, {
+        option: "Admin",
+      }),
+      409,
+      approvals("Vice President"),
+    );
+  });
+
+  it("the rename carries the positions, the President, the Vice President and everyone else; the Board stores no head", async () => {
+    await setHead("Admin", clerk);
+    const before = await jobOf(gregorio);
+
+    const res = await rename("Admin", "Board");
+    expect(res.status).toBe(200);
+    const doc = await Dropdown.findOne().lean();
+    expect(doc.departments).toEqual(DEPARTMENTS);
+    expect(doc.positions.Board).toEqual(["Vice President", "President", "Clerk"]);
+    expect(doc.positions).not.toHaveProperty("Admin");
+
+    expect(await jobOf(gregorio)).toEqual({ ...before, department: "Board" });
+    expect(await jobOf(celia)).toMatchObject({
+      department: "Board",
+      position: "Vice President",
+    });
+    expect((await jobOf(clerk)).department).toBe("Board");
+    expect((await jobOf(maricel)).department).toBe("HR");
+
+    // The head picked for Admin is dropped: the President heads the Board
+    expect(await storedHeads()).toEqual({});
+    expect(await rowOf("Board")).toEqual({
+      department: "Board",
+      headedByPresident: true,
+      head: gregorio.shape,
+      candidates: [],
+    });
+    expect(await logEntries()).toEqual([
+      {
+        action: "list.rename",
+        group: "lists",
+        targetName: "Departments list",
+        note: "Admin to Board",
+        changed: [],
+      },
+    ]);
+  });
+
+  it("only someone with the Manage tick may do the rename", async () => {
+    const noTick = await admin("hr.none", []);
+    for (const who of [noTick, maricel]) {
+      expect((await rename("Admin", "Board", who)).status).toBe(403);
+    }
+    expect((await Dropdown.findOne().lean()).departments).toEqual(BEFORE);
+    expect((await jobOf(gregorio)).department).toBe("Admin");
+  });
+
+  it("after it, the Board can't be renamed, removed or given a head, and saves nothing", async () => {
+    expect((await rename("Admin", "Board")).status).toBe(200);
+    const before = await Dropdown.findOne().lean();
+    await ActivityLog.deleteMany({});
+
+    for (const newOption of ["Admin", "Executive"]) {
+      expectReply(await rename("Board", newOption, boss), 409, approvals("Board"));
+    }
+    expectReply(
+      await call("delete", `${LISTS}/departments/delete`, rhea, {
+        option: "Board",
+      }),
+      409,
+      approvals("Board"),
+    );
+    expectReply(
+      await call("put", headUrl("Board"), boss, { userId: clerk.id }),
+      400,
+      { message: "The Board is headed by the President." },
+    );
+
+    expect(await Dropdown.findOne().lean()).toEqual(before);
+    expect((await jobOf(gregorio)).department).toBe("Board");
+    expect(await logEntries()).toEqual([]);
+  });
+
+  it("after it, a new Admin department is an ordinary one", async () => {
+    expect((await rename("Admin", "Board")).status).toBe(200);
+    const add = await call("post", `${LISTS}/departments/add`, rhea, {
+      option: "Admin",
+    });
+    expect(add.status).toBe(200);
+    expect((await rename("Admin", "Admin Office")).status).toBe(200);
+    const removed = await call("delete", `${LISTS}/departments/delete`, rhea, {
+      option: "Admin Office",
+    });
+    expect(removed.status).toBe(200);
+    expect((await Dropdown.findOne().lean()).departments).toEqual(DEPARTMENTS);
+  });
+});
+
 describe("scripts/seedDepartmentHeads.js", () => {
   let expected;
 
@@ -1309,7 +1454,7 @@ describe("scripts/seedDepartmentHeads.js", () => {
     };
   });
 
-  it("picks the six heads by username, Ramon Domingo for Operations, and never Admin", () => {
+  it("picks the six heads by username, Ramon Domingo for Operations, and never the Board", () => {
     expect(HEADS).toEqual([
       ["HR", "msantos"],
       ["Operations", "rdomingo"],
@@ -1352,7 +1497,7 @@ describe("scripts/seedDepartmentHeads.js", () => {
     expect(await storedHeads()).toEqual(expected);
     const { departmentHeads, ...rest } = await Dropdown.findOne().lean();
     expect(rest).toEqual(before);
-    expect(departmentHeads).not.toHaveProperty("Admin");
+    expect(departmentHeads).not.toHaveProperty("Board");
     expect(await Settings.find().sort({ _id: 1 }).lean()).toEqual(settings);
     expect(await User.find().sort({ _id: 1 }).lean()).toEqual(users);
 

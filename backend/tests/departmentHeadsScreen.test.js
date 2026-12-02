@@ -34,7 +34,7 @@ const PRESIDENT = person(
   "64b000000000000000000001",
   "Gregorio Aquino",
   "AC-001",
-  "Admin",
+  "Board",
   "President",
 );
 const RAMON = person(
@@ -61,7 +61,7 @@ const MARIA = person(
 const PEOPLE = [PRESIDENT, RAMON, PEDRO, MARIA];
 
 const DROPDOWN = {
-  departments: ["Admin", "Operations", "HR", "Finance"],
+  departments: ["Board", "Operations", "HR", "Finance"],
   departmentHeads: { Operations: RAMON.userId },
 };
 
@@ -142,9 +142,9 @@ describe("the Head column", () => {
   });
 });
 
-describe("the Admin department", () => {
+describe("the Board (BD1)", () => {
   test("shows The President and who that is, with no buttons", () => {
-    expect(headView(rowOf("Admin"), SUPER_ADMIN)).toEqual({
+    expect(headView(rowOf("Board"), SUPER_ADMIN)).toEqual({
       ...NOTHING,
       name: "The President",
       detail: "Gregorio Aquino · AC-001",
@@ -152,11 +152,25 @@ describe("the Admin department", () => {
   });
 
   test("with no Active President it is only The President: no flag, no note", () => {
-    const row = rowOf("Admin", { people: [RAMON, PEDRO, MARIA] });
+    const row = rowOf("Board", { people: [RAMON, PEDRO, MARIA] });
     expect(row.head).toBeNull();
     expect(headView(row, SUPER_ADMIN)).toEqual({
       ...NOTHING,
       name: "The President",
+    });
+  });
+
+  test("a department named Admin is an ordinary one: the flag and Set head", () => {
+    const clerk = { ...MARIA, department: "Admin", position: "Clerk" };
+    const row = rowOf("Admin", {
+      dropdown: { ...DROPDOWN, departments: ["Admin", "Board"] },
+      people: [PRESIDENT, clerk],
+    });
+    expect(row.headedByPresident).toBe(false);
+    expect(headView(row, SUPER_ADMIN)).toEqual({
+      ...NOTHING,
+      noHead: true,
+      pickText: "Set head",
     });
   });
 });
@@ -175,8 +189,8 @@ describe("who may be picked", () => {
     expect(ids(pickOptions(rowOf("HR"), SUPER_ADMIN))).toEqual([MARIA.userId]);
   });
 
-  test("nobody for Admin or an empty department", () => {
-    expect(pickOptions(rowOf("Admin"), SUPER_ADMIN)).toEqual([]);
+  test("nobody for the Board or an empty department", () => {
+    expect(pickOptions(rowOf("Board"), SUPER_ADMIN)).toEqual([]);
     expect(pickOptions(rowOf("Finance"), SUPER_ADMIN)).toEqual([]);
   });
 

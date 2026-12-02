@@ -6,7 +6,7 @@
 //      Employee, Settings, attendance, leave and overtime applications, basic pay
 //      history, and their seats on projects.
 //   2. Sets the one admin account's stored role (Auth and Employee) to "Super Admin".
-//   3. Adds department Admin (Vice President, President) and the head positions for
+//   3. Adds department Board (Vice President, President) and the head positions for
 //      Marketing, Accounting and Logistics & Procurement to the dropdowns.
 //   4. Creates one Employee-role person per position (12) plus one resigned person,
 //      the way Add Employee does (same records, same AC-xxx numbering, bcrypt via the
@@ -67,7 +67,7 @@ const EMAIL_DOMAIN = "aceserph.com";
 
 // Departments and positions to add (department -> positions)
 const DROPDOWN_ADDITIONS = [
-  ["Admin", ["Vice President", "President"]],
+  ["Board", ["Vice President", "President"]],
   ["Marketing", ["Marketing Head"]],
   ["Accounting", ["Accounting Head"]],
   ["Logistics & Procurement", ["Logistics Head"]],
@@ -120,7 +120,7 @@ const PEOPLE = [
     lastName: "Esguerra",
     gender: "Male",
     birthday: "1968-03-14",
-    department: "Admin",
+    department: "Board",
     position: "President",
     designation: "Head Office",
     employmentType: "Regular",
@@ -143,7 +143,7 @@ const PEOPLE = [
     lastName: "Navarro",
     gender: "Female",
     birthday: "1972-08-22",
-    department: "Admin",
+    department: "Board",
     position: "Vice President",
     designation: "Head Office",
     employmentType: "Regular",

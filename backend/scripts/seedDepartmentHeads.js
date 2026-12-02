@@ -1,5 +1,5 @@
 // Local sample data: picks the sample company's department heads, by username, and
-// changes nothing else. Admin is never stored: the President heads it.
+// changes nothing else. The Board is never stored: the President heads it.
 //
 // It stops without writing anything unless there is exactly one Vice President and one
 // President, and every pick is an Active employee of their department. A department
