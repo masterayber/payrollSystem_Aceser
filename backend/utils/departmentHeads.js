@@ -2,7 +2,8 @@
 // approvals (config/approvals.js):
 // - Every department has at most one head: an Active employee of that department, stored
 //   in `departmentHeads` on the Dropdown document (department -> account id).
-// - The Admin department is headed by the President. It is never stored.
+// - The Board is headed by the President. It is never stored. ("Admin" is an ordinary
+//   department name.)
 // - A stored head counts only while that person still qualifies, so everything reads the
 //   head through headOf(), never from the stored id.
 // - The Vice President and the President are found by position title only, among Active
@@ -15,7 +16,7 @@ const Employee = require("../models/employees");
 const Settings = require("../models/settings");
 const {
   PRESIDENT,
-  ADMIN_DEPARTMENT,
+  BOARD_DEPARTMENT,
   ONE_OF_EACH,
   PROTECTED_POSITIONS,
   PROTECTED_DEPARTMENTS,
@@ -28,7 +29,7 @@ const { normalize } = require("./logisticsAccess");
 const MESSAGES = {
   departmentNotFound: "Department not found.",
   employeeNotFound: "Employee not found.",
-  adminDepartment: "The Admin department is headed by the President.",
+  boardDepartment: "The Board is headed by the President.",
   pick: (department) =>
     `Pick an active employee of the ${department} department.`,
   alreadyHead: (name, department) =>
@@ -60,8 +61,8 @@ const isApprovalValue = (kind, value) => {
   return (lists[kind] || []).some((entry) => sameText(entry, value));
 };
 
-const isAdminDepartment = (department) =>
-  sameText(department, ADMIN_DEPARTMENT);
+const isBoardDepartment = (department) =>
+  sameText(department, BOARD_DEPARTMENT);
 
 // ---- One Vice President, one President ----
 
@@ -91,16 +92,16 @@ const storedHeadId = (dropdown, department) => {
   return Object.hasOwn(heads, department) ? heads[department] : null;
 };
 
-// The people who may head a department: its employees, or nobody for Admin
+// The people who may head a department: its employees, or nobody for the Board
 const candidatesFor = (department, people) =>
-  isAdminDepartment(department)
+  isBoardDepartment(department)
     ? []
     : people.filter((person) => sameText(person.department, department));
 
-// Who heads a department now, or null: the President for Admin, otherwise the stored
+// Who heads a department now, or null: the President for the Board, otherwise the stored
 // person while they are still one of its Active employees. `people`: activeEmployees().
 const headOf = (dropdown, department, people) => {
-  if (isAdminDepartment(department)) {
+  if (isBoardDepartment(department)) {
     return holdersOf(PRESIDENT, people)[0] ?? null;
   }
   const id = storedHeadId(dropdown, department);
@@ -124,19 +125,19 @@ const headRows = (dropdown, people) =>
     const head = headOf(dropdown, department, people);
     return {
       department,
-      headedByPresident: isAdminDepartment(department),
+      headedByPresident: isBoardDepartment(department),
       head: head && toReplyPerson(head),
       candidates: candidatesFor(department, people).map(toReplyPerson),
     };
   });
 
 // A renamed department keeps its head. `dropdown` is a Mongoose document, not yet saved.
-// Nothing is carried to a department renamed to "Admin" (the President heads it).
+// Nothing is carried to a department renamed to "Board" (the President heads it).
 const moveHeadSlot = (dropdown, oldName, newName) => {
   const id = storedHeadId(dropdown, oldName);
   if (id === null || oldName === newName) return;
   dropdown.departmentHeads.delete(oldName);
-  if (!isAdminDepartment(newName)) dropdown.departmentHeads.set(newName, id);
+  if (!isBoardDepartment(newName)) dropdown.departmentHeads.set(newName, id);
 };
 
 // ---- Database ----
@@ -241,7 +242,7 @@ const renameEmployeesDepartment = async (oldName, newName) => {
 module.exports = {
   MESSAGES,
   isApprovalValue,
-  isAdminDepartment,
+  isBoardDepartment,
   oneOfEachTitle,
   holdersOf,
   canStoreHead,

@@ -1,7 +1,8 @@
 // The rules behind the Head column of Settings > Manage > Departments. The rows come
 // from /api/dropdownOption/department-heads only (one per department: { department,
 // headedByPresident, head, candidates }), never from the ids in the dropdown document,
-// which may be out of date.
+// which may be out of date. `headedByPresident` is true for the Board only: the President
+// heads it and no head can be picked ("Admin" is an ordinary department).
 import { OWN_RECORD_NOTE, isOwnLinkedEmployee } from "./pageAccess";
 
 export const HEAD_TEXT = {

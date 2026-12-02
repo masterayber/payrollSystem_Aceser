@@ -44,7 +44,7 @@ const {
   payInForce,
   baselineToRecord,
 } = require("./basicPayHistory");
-const { headOf, holdersOf, isAdminDepartment } = require("./departmentHeads");
+const { headOf, holdersOf, isBoardDepartment } = require("./departmentHeads");
 const { findDuplicate } = require("./dropdownValues");
 const { toDateKey } = require("./leaveCredits");
 const { isOwnLinkedEmployee } = require("./linkedEmployee");
@@ -284,7 +284,7 @@ const stepHolders = (stage, { employee, dropdown, people }) => {
 
   const department = employee.job?.department;
   // headOf would pick the first of two Presidents
-  if (isAdminDepartment(department)) return holdersOf(PRESIDENT, people);
+  if (isBoardDepartment(department)) return holdersOf(PRESIDENT, people);
   // Heads are kept under the list's spelling, which may not be the employee's
   const listed = findDuplicate(dropdown?.departments, department);
   const head = listed === null ? null : headOf(dropdown, listed, people);
@@ -315,7 +315,7 @@ const buildChain = (context) => {
   let noHead = false;
   if (title === PRESIDENT) {
     stages = [STAGES.SUPER_ADMIN];
-  } else if (title === VICE_PRESIDENT || isAdminDepartment(department)) {
+  } else if (title === VICE_PRESIDENT || isBoardDepartment(department)) {
     stages = [STAGES.PRESIDENT];
   } else if (normalize(department) === "") {
     stages = [STAGES.VICE_PRESIDENT];

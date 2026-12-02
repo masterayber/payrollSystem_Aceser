@@ -13,7 +13,7 @@ const { findDuplicate, positionsIn } = require("../utils/dropdownValues");
 const {
   MESSAGES,
   isApprovalValue,
-  isAdminDepartment,
+  isBoardDepartment,
   canStoreHead,
   storedHeadId,
   candidatesFor,
@@ -81,7 +81,7 @@ const reservedMessage = (value) =>
   `"${String(value).trim()}" is used by the Logistics module and can't be removed or renamed.`;
 
 // Why a value can't be removed or renamed, or null: the Logistics module's values, then
-// the pay change approvals' own list ("Admin", "Vice President", "President")
+// the pay change approvals' own list ("Board", "Vice President", "President")
 const protectedRefusal = (kind, value) => {
   if (isReservedDropdownValue(kind, value)) return reservedMessage(value);
   if (isApprovalValue(kind, value)) return MESSAGES.protectedValue(value);
@@ -152,8 +152,8 @@ router.put(
       if (department === null) {
         return res.status(404).json({ message: MESSAGES.departmentNotFound });
       }
-      if (isAdminDepartment(department)) {
-        return res.status(400).json({ message: MESSAGES.adminDepartment });
+      if (isBoardDepartment(department)) {
+        return res.status(400).json({ message: MESSAGES.boardDepartment });
       }
       if (!canStoreHead(department)) {
         return res.status(400).json({ message: MESSAGES.badName(department) });

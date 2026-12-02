@@ -60,14 +60,14 @@ const person = (name, department, position) => ({
   department,
   position,
 });
-const gregorio = person("Gregorio Esguerra", "Admin", "President");
-const celia = person("Celia Navarro", "Admin", "Vice President");
+const gregorio = person("Gregorio Esguerra", "Board", "President");
+const celia = person("Celia Navarro", "Board", "Vice President");
 const maricel = person("Maricel Santos", "HR", "HR Head");
 const angelica = person("Angelica Ramos", "HR", "HR Staff");
 const arnel = person("Arnel Reyes", "Procurement", "Procurement Head");
 const carlo = person("Carlo Mercado", "Procurement", "Procurement Staff");
 const ramon = person("Ramon Domingo", "Operations", "Project In-Charge");
-const clerk = person("Cora Clerk", "Admin", "Clerk");
+const clerk = person("Cora Clerk", "Board", "Clerk");
 const PEOPLE = [
   gregorio,
   celia,
@@ -79,7 +79,7 @@ const PEOPLE = [
   clerk,
 ];
 const DROPDOWN = {
-  departments: ["HR", "Operations", "Procurement", "Marketing", "Admin"],
+  departments: ["HR", "Operations", "Procurement", "Marketing", "Board"],
   departmentHeads: {
     HR: maricel.userId,
     Operations: ramon.userId,
@@ -600,7 +600,7 @@ describe("the chain (plan section 4, refresh example E)", () => {
   it.each([
     ["the President", gregorio, [step(SUPER_ADMIN, "Pending")]],
     ["the Vice President", celia, presidentAlone],
-    ["anyone else in Admin", clerk, presidentAlone],
+    ["anyone else in the Board", clerk, presidentAlone],
     ["a department's head", maricel, vpAlone],
     ["someone with no department", pia, vpAlone],
     ["anyone else", angelica, headThenVp],
@@ -641,8 +641,28 @@ describe("the chain (plan section 4, refresh example E)", () => {
     expect(stepHolders(HEAD, contextFor(respelled))).toEqual([maricel]);
     const blank = person("Bea Blank", "   ", "Staff");
     expect(buildChain(contextFor(blank)).chain).toEqual(vpAlone);
-    const admin = person("Ada Admin", " ADMIN ", "Staff");
-    expect(buildChain(contextFor(admin)).chain).toEqual(presidentAlone);
+    const board = person("Bo Board", " BOARD ", "Staff");
+    expect(buildChain(contextFor(board)).chain).toEqual(presidentAlone);
+  });
+
+  it("BD1: a Board member's request goes to the President; Admin is an ordinary department", () => {
+    expect(stepHolders(HEAD, contextFor(clerk))).toEqual([gregorio]);
+    // Before Ayber renames it, "Admin" has a head like any department, or none
+    const lorna = person("Lorna Cruz", "Admin", "Admin Assistant");
+    const ana = person("Ana Admin", "Admin", "Admin Staff");
+    const people = [...PEOPLE, lorna, ana];
+    const listed = { ...DROPDOWN, departments: [...DROPDOWN.departments, "Admin"] };
+    expect(buildChain(contextFor(ana, { people, dropdown: listed }))).toEqual({
+      chain: [step(HEAD, "Skipped", "no head"), step(VICE_PRESIDENT, "Pending")],
+      step: 2,
+    });
+    const headed = {
+      ...listed,
+      departmentHeads: { ...DROPDOWN.departmentHeads, Admin: lorna.userId },
+    };
+    const context = contextFor(ana, { people, dropdown: headed });
+    expect(buildChain(context)).toEqual({ chain: headThenVp, step: 1 });
+    expect(stepHolders(HEAD, context)).toEqual([lorna]);
   });
 
   it("the title counts before the department, wherever the person works", () => {
@@ -685,7 +705,7 @@ describe("the chain (plan section 4, refresh example E)", () => {
 
   describe("two Vice Presidents or two Presidents: never picks one", () => {
     const secondVp = person("Nina Lopez", "HR", " vice PRESIDENT ");
-    const secondPresident = person("Sam Second", "Admin", "president");
+    const secondPresident = person("Sam Second", "Board", "president");
     const tooMany = (title, names) =>
       refusal(
         409,
@@ -754,12 +774,12 @@ describe("the chain (plan section 4, refresh example E)", () => {
       expect(actRefusal(request, asCaller(celia), context)).toBeNull();
     });
 
-    it("the head step of someone now in Admin doesn't pick a President either", () => {
+    it("the head step of someone now in the Board doesn't pick a President either", () => {
       const context = contextFor(angelica);
       const request = sent(context);
       const moved = {
         ...context,
-        employee: employeeOf(angelica, { job: { department: "Admin" } }),
+        employee: employeeOf(angelica, { job: { department: "Board" } }),
         people: [...PEOPLE, secondPresident],
       };
       expect(actRefusal(request, asCaller(gregorio), moved)).toEqual(

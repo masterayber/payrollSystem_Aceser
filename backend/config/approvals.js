@@ -3,10 +3,11 @@
 //
 // The Vice President and the President are read from the employee's position in
 // Settings (trimmed, in any case), and there is only one of each. Every department has
-// one head, picked in Settings > Manage, except Admin: the President heads it.
+// one head, picked in Settings > Manage, except the Board: the President heads it.
+// ("Admin" is an ordinary department name; Admin is also an account role.)
 const PRESIDENT = "President";
 const VICE_PRESIDENT = "Vice President";
-const ADMIN_DEPARTMENT = "Admin";
+const BOARD_DEPARTMENT = "Board";
 
 // Only one Active employee may hold each of these positions
 const ONE_OF_EACH = [VICE_PRESIDENT, PRESIDENT];
@@ -14,7 +15,7 @@ const ONE_OF_EACH = [VICE_PRESIDENT, PRESIDENT];
 // Dropdown values the approvals depend on; the dropdown route refuses to remove or
 // rename them. The Logistics module has its own list in config/logistics.js.
 const PROTECTED_POSITIONS = ONE_OF_EACH;
-const PROTECTED_DEPARTMENTS = [ADMIN_DEPARTMENT];
+const PROTECTED_DEPARTMENTS = [BOARD_DEPARTMENT];
 
 // The effectivity date can be up to this many months from today
 const MAX_FUTURE_MONTHS = 6;
@@ -90,7 +91,7 @@ const PAY_SOURCES = {
 module.exports = {
   PRESIDENT,
   VICE_PRESIDENT,
-  ADMIN_DEPARTMENT,
+  BOARD_DEPARTMENT,
   ONE_OF_EACH,
   PROTECTED_POSITIONS,
   PROTECTED_DEPARTMENTS,
