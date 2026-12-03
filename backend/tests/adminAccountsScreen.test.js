@@ -117,6 +117,7 @@ describe("the ticks (GET /api/access/pages)", () => {
       "settings-company",
       "settings-manage",
       "thirteenth-month",
+      "approvers",
     ]);
     expect(pages.some((page) => page.action)).toBe(false);
   });
@@ -148,6 +149,7 @@ describe("the ticks (GET /api/access/pages)", () => {
       "Settings: Company",
       "Settings: Manage",
       "13th month",
+      "Settings: Approvers",
     ]);
   });
 

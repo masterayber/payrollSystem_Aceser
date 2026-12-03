@@ -42,6 +42,8 @@ const {
   savedTitleRefusal,
   releaseHeadSlots,
 } = require("../utils/departmentHeads");
+const { releaseApproverLinks } = require("../utils/approverLinks");
+const { normalize } = require("../utils/logisticsAccess");
 const { ignoreCase } = require("../utils/ignoreCase");
 const { takenRefusal } = require("../utils/takenIdentifiers");
 const {
@@ -70,7 +72,8 @@ const router = express.Router();
 // Approvers (utils/departmentHeads.js): there is one Vice President and one President
 // among the Active employees, so Add, Edit and Reinstate refuse a second (409). A
 // department head who moves to another department, resigns or is deleted is no longer
-// its head.
+// its head. A move also clears the person's approver, default reliever and stand-in,
+// and every place they were someone else's (AP8, utils/approverLinks.js).
 const requireEmployeesPage = requireAdminPage("employees");
 const notOwnRecord = (param) =>
   refuseOwnLinkedEmployee((req) => req.params[param]);
@@ -770,6 +773,16 @@ router.put(
       // A head who moved to another department (or to none) no longer heads the old one
       if (department !== undefined) {
         await releaseHeadSlots(userId, { unlessIn: department });
+      }
+
+      // AP8: a move (not a change of case or spacing) clears the approver links both
+      // ways, since all of them must be from the same department
+      const savedDepartment = saved?.general?.jobDescription?.department;
+      if (
+        department !== undefined &&
+        normalize(department) !== normalize(savedDepartment)
+      ) {
+        await releaseApproverLinks(userId);
       }
 
       // A changed position or department changes the person's logistics roles

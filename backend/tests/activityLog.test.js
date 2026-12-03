@@ -16,6 +16,8 @@ const {
   decisionAction,
   detailsAction,
   countOf,
+  approversNote,
+  standInNote,
   listName,
   leaveNote,
   holidayName,
@@ -67,6 +69,9 @@ describe("the table of logged actions", () => {
       ["account.details", "Edited own details", "employees"],
       ["photo.set", "Changed photo", "employees"],
       ["photo.remove", "Removed photo", "employees"],
+      ["approvers.set", "Set approvers", "employees"],
+      ["standIn.set", "Set stand-in", "employees"],
+      ["standIn.clear", "Cleared stand-in", "employees"],
       ["signup.approve", "Approved sign-up", "signups"],
       ["access.set", "Changed page access", "access"],
       ["attendance.edit", "Edited attendance", "attendance"],
@@ -329,8 +334,42 @@ describe("the notes the routes build", () => {
     expect(clip(2026)).toBe("2026");
   });
 
+  // Approvers and roles plan, R3: Settings > Approvers and the Stand-ins list
+  it("approversNote: only the links sent, each by who was picked or none", () => {
+    expect(
+      approversNote({ approver: "Paolo Garcia", reliever: "Angelica Ramos" }),
+    ).toBe("Approver: Paolo Garcia; default reliever: Angelica Ramos");
+    expect(approversNote({ approver: "Paolo Garcia" })).toBe(
+      "Approver: Paolo Garcia",
+    );
+    expect(approversNote({ reliever: null })).toBe("default reliever: none");
+    expect(approversNote({ approver: null, reliever: "  " })).toBe(
+      "Approver: none; default reliever: none",
+    );
+    expect(approversNote({})).toBe("");
+    expect(approversNote()).toBe("");
+  });
+
+  it("standInNote: who, and the days from Dates or texts; one date for one day", () => {
+    expect(
+      standInNote(
+        "Paolo Garcia",
+        new Date("2026-12-07T00:00:00Z"),
+        new Date("2026-12-09T00:00:00Z"),
+      ),
+    ).toBe("Paolo Garcia, 2026-12-07 to 2026-12-09");
+    expect(standInNote("Paolo Garcia", "2026-12-07", "2026-12-07")).toBe(
+      "Paolo Garcia, 2026-12-07",
+    );
+    expect(standInNote("", "2026-12-07", "2026-12-08")).toBe(
+      "2026-12-07 to 2026-12-08",
+    );
+  });
+
   it("no note helper prints undefined for a missing record", () => {
     for (const note of [
+      standInNote(undefined, undefined, undefined),
+      approversNote({ approver: undefined }),
       leaveNote(undefined),
       holidayName(undefined),
       tableName(undefined),
@@ -575,6 +614,28 @@ describe("changedFields", () => {
     expect(
       changedFields(before, { ...before }, CHANGE_LABELS.attendance),
     ).toEqual([]);
+  });
+
+  it("an employee's approvers: which link changed, never who (R3)", () => {
+    const paolo = new mongoose.Types.ObjectId();
+    const angelica = new mongoose.Types.ObjectId();
+    const before = { job: { approverId: paolo, relieverId: null } };
+    expect(
+      changedFields(
+        before,
+        { job: { approverId: new mongoose.Types.ObjectId(String(paolo)), relieverId: angelica } },
+        CHANGE_LABELS.approvers,
+      ),
+    ).toEqual(["default reliever"]);
+    expect(
+      changedFields(
+        before,
+        { job: { approverId: null, relieverId: undefined } },
+        CHANGE_LABELS.approvers,
+      ),
+    ).toEqual(["approver"]);
+    expect(changedFields(before, before, CHANGE_LABELS.approvers)).toEqual([]);
+    expect(JSON.stringify(CHANGE_LABELS.approvers)).not.toContain(String(paolo));
   });
 
   describe("a draft deduction table (figures made up for the test, not official)", () => {
