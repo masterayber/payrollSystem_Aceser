@@ -30,6 +30,8 @@ export const canSeeThirteenthMonth = (userData) =>
 export const SETTINGS_COMPANY = "settings-company";
 export const SETTINGS_MANAGE = "settings-manage";
 export const EMPLOYEE_ACCESS = "employee-access";
+// Settings > Approvers (GET and PUT /api/approvers); not in the HR set
+export const APPROVERS = "approvers";
 
 export const GENERAL_TAB = "general";
 
@@ -41,6 +43,7 @@ const ADMIN_SETTINGS_TABS = [
   { name: "General", key: GENERAL_TAB },
   { name: "Company", key: "company", tick: SETTINGS_COMPANY },
   { name: "Manage", key: "manage", tick: SETTINGS_MANAGE },
+  { name: "Approvers", key: "approvers", tick: APPROVERS },
   { name: "Accessibility", key: "accessibility" },
   { name: "Security & Privacy", key: "security", mainOnly: true },
   { name: "Admins", key: "admins", mainOnly: true },

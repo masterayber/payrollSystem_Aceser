@@ -1,0 +1,280 @@
+/* Settings > Approvers: one row per active employee, grouped by department, with the
+   Employee, Approver and Default reliever columns. The table follows Settings > Admins'
+   look. */
+.approvers-settings .approvers-intro {
+  margin: -8px 0 0;
+  color: var(--neutral-color-80);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.approvers-settings .feedback-message {
+  margin: 0;
+}
+
+/* Each save's green or red box is drawn afresh, so a second save visibly shows its own */
+.approvers-settings .approvers-notice {
+  animation: approvers-notice-in 0.3s ease-out;
+}
+
+@keyframes approvers-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .approvers-settings .approvers-notice {
+    animation: none;
+  }
+}
+
+.approvers-settings .approvers-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ---- Filters ---- */
+.approvers-settings .approvers-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+
+.approvers-settings .approvers-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.approvers-settings .approvers-filter > span {
+  color: var(--neutral-color-80);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.approvers-settings .approvers-filter select,
+.approvers-settings .approvers-filter input {
+  box-sizing: border-box;
+  height: 36px;
+  min-height: 0;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--gray-300);
+  border-radius: 8px;
+  background: var(--neutral-color-0);
+  color: var(--neutral-color-90);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.approvers-settings .approvers-filter select {
+  max-width: 240px;
+}
+
+.approvers-settings .approvers-search {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+.approvers-settings .approvers-empty {
+  padding: 20px 14px;
+  border: 1px dashed var(--gray-300);
+  border-radius: var(--border-radius);
+  color: var(--neutral-color-70);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* ---- Table ---- */
+.approvers-settings .approvers-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--gray-200);
+  border-radius: 10px;
+  background: var(--neutral-color-0);
+}
+
+/* Fixed column widths: they don't move after a save, and a picker shows a full
+   "Angelica Ramos · AC-008" */
+.approvers-settings .approvers-table {
+  width: 100%;
+  min-width: 840px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.approvers-settings .approvers-col-employee {
+  width: 34%;
+}
+
+.approvers-settings .approvers-col-approver,
+.approvers-settings .approvers-col-reliever {
+  width: 33%;
+}
+
+.approvers-settings .approvers-table th,
+.approvers-settings .approvers-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--gray-200);
+  text-align: left;
+  vertical-align: top;
+}
+
+.approvers-settings .approvers-table thead th {
+  background: var(--neutral-color-20);
+  color: var(--neutral-color-90);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.approvers-settings .approvers-table td {
+  color: var(--neutral-color-90);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.approvers-settings .approvers-table tbody:last-child tr:last-child td {
+  border-bottom: 0;
+}
+
+.approvers-settings .approvers-table tbody tr:not(.approvers-group):hover {
+  background: var(--gray-100);
+}
+
+/* A department's heading row */
+.approvers-settings .approvers-group th {
+  padding: 8px 14px;
+  background: var(--gray-50);
+  color: var(--main-color-1);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.approvers-settings .approvers-count {
+  display: inline-block;
+  min-width: 24px;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--neutral-color-20);
+  color: var(--neutral-color-80);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.approvers-settings .approvers-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.approvers-settings .approvers-employee > span {
+  display: block;
+}
+
+.approvers-settings .approvers-name {
+  font-weight: 600;
+}
+
+.approvers-settings .approvers-detail,
+.approvers-settings .approvers-muted {
+  color: var(--neutral-color-70);
+  font-size: 13px;
+}
+
+/* The calling Admin's own linked employee: read-only, with its note */
+.approvers-settings .approvers-own-note {
+  margin-top: 2px;
+  color: var(--neutral-color-80);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.approvers-settings tr.own-record td {
+  background: var(--gray-50);
+}
+
+.approvers-settings .approvers-resigned {
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.approvers-settings .approvers-select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--gray-300);
+  border-radius: 8px;
+  background: var(--neutral-color-0);
+  color: var(--neutral-color-90);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.approvers-settings .approvers-select:disabled {
+  background: var(--gray-50);
+  color: var(--neutral-color-70);
+}
+
+.approvers-settings .approvers-action {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--gray-300);
+  border-radius: 8px;
+  background: var(--neutral-color-0);
+  color: var(--default-button-color);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.approvers-settings .approvers-action:hover:not(:disabled) {
+  background: var(--gray-100);
+}
+
+.approvers-settings .approvers-action:disabled {
+  color: var(--neutral-color-70);
+  cursor: not-allowed;
+}
+
+.approvers-settings .approvers-action:focus-visible,
+.approvers-settings .approvers-select:focus-visible,
+.approvers-settings .approvers-filter select:focus-visible,
+.approvers-settings .approvers-filter input:focus-visible {
+  outline: 2px solid var(--main-color-1);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .approvers-settings .approvers-filter {
+    flex: 1 1 140px;
+  }
+
+  .approvers-settings .approvers-filter select,
+  .approvers-settings .approvers-filter input {
+    width: 100%;
+    max-width: none;
+  }
+
+  .approvers-settings .approvers-search {
+    max-width: none;
+  }
+}

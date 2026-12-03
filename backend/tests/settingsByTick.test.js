@@ -8,9 +8,12 @@
 // tick (canLoad), and the buttons hidden on an Admin's own linked employee
 // (isOwnLinkedEmployee), each checked against the server's own rule function. The
 // routes' guards themselves are proved in adminPageAccess.test.js.
+// R4 (approvers and roles plan): the Approvers tab, after Manage, only with the
+// "approvers" tick (the main account always), as the server's guard on /api/approvers.
 import {
   ADMIN_FILING,
   ADMIN_LOAD_REQUESTS,
+  APPROVERS,
   EMPLOYEE_ACCESS,
   EMPLOYEES_PAGE,
   GENERAL_TAB,
@@ -36,7 +39,12 @@ import {
   toProfilePayload,
 } from "../../frontend/src/components/Profile/profileForm";
 
-const { PAGES, LOGISTICS_PAGE_KEYS, isLogisticsPage } = require("../config/pages");
+const {
+  PAGES,
+  ADMIN_DEFAULT_PAGE_KEYS,
+  LOGISTICS_PAGE_KEYS,
+  isLogisticsPage,
+} = require("../config/pages");
 const {
   getAllowedPages,
   canUseAdminPage,
@@ -67,6 +75,7 @@ describe("the tick names", () => {
         SETTINGS_COMPANY,
         SETTINGS_MANAGE,
         EMPLOYEE_ACCESS,
+        APPROVERS,
       ]),
     );
   });
@@ -78,6 +87,7 @@ describe("Settings tabs (rules 1 to 3)", () => {
       "General",
       "Company",
       "Manage",
+      "Approvers",
       "Accessibility",
       "Security & Privacy",
       "Admins",
@@ -113,6 +123,52 @@ describe("Settings tabs (rules 1 to 3)", () => {
       "Accessibility",
       "About",
     ]);
+  });
+
+  test("R4: Approvers only with the approvers tick, after Manage", () => {
+    expect(APPROVERS).toBe("approvers");
+    expect(names(adminSettingsTabs(admin([APPROVERS])))).toEqual([
+      "General",
+      "Approvers",
+      "Accessibility",
+      "About",
+    ]);
+    expect(
+      names(
+        adminSettingsTabs(admin([APPROVERS, SETTINGS_MANAGE, SETTINGS_COMPANY])),
+      ),
+    ).toEqual([
+      "General",
+      "Company",
+      "Manage",
+      "Approvers",
+      "Accessibility",
+      "About",
+    ]);
+    expect(names(adminSettingsTabs(admin([SETTINGS_MANAGE])))).not.toContain(
+      "Approvers",
+    );
+    expect(adminSettingsTabs(MAIN).find((tab) => tab.name === "Approvers")).toEqual(
+      { name: "Approvers", key: "approvers" },
+    );
+  });
+
+  test("R4: the Approvers tab shows exactly when the server lets the account read /api/approvers", () => {
+    for (const account of STORED_ADMINS) {
+      const shown = names(adminSettingsTabs(signedIn(account))).includes(
+        "Approvers",
+      );
+      expect({ account, shown }).toEqual({
+        account,
+        shown: canUseAdminPage(account, APPROVERS),
+      });
+    }
+    const ticked = { role: "Admin", pageAccess: [APPROVERS] };
+    expect(names(adminSettingsTabs(signedIn(ticked)))).toContain("Approvers");
+  });
+
+  test("R4: the Approvers tick is not in the HR set", () => {
+    expect(ADMIN_DEFAULT_PAGE_KEYS).not.toContain(APPROVERS);
   });
 
   test("rule 2: both ticks give both tabs, in order", () => {
@@ -173,6 +229,7 @@ describe("the selected tab (rule 4)", () => {
 
   test("a selected tab not in the list gives General", () => {
     expect(visibleSettingsTab(tabs, "manage")).toBe(GENERAL_TAB);
+    expect(visibleSettingsTab(tabs, "approvers")).toBe(GENERAL_TAB);
     expect(visibleSettingsTab(tabs, "admins")).toBe(GENERAL_TAB);
     expect(visibleSettingsTab(tabs, "employees")).toBe(GENERAL_TAB);
     expect(visibleSettingsTab(tabs, undefined)).toBe(GENERAL_TAB);

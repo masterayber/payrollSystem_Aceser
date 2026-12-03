@@ -9,6 +9,7 @@ import AdminAccessibilitySettings from "../../components/SettingsComponent/Admin
 import AdminSecuritySettings from "../../components/SettingsComponent/AdminSettingsComponent/AdminSecuritySettings";
 import AdminAboutSettings from "../../components/SettingsComponent/AdminSettingsComponent/AdminAboutSettings";
 import AdminAccountsSettings from "../../components/SettingsComponent/AdminSettingsComponent/AdminAccountsSettings";
+import AdminApproversSettings from "../../components/SettingsComponent/AdminSettingsComponent/AdminApproversSettings";
 import { UserContext } from "../../context/UserContext";
 import { adminSettingsTabs, visibleSettingsTab } from "../../utils/pageAccess";
 
@@ -20,6 +21,7 @@ const settingsContent = {
   general: <GeneralSettings showEmployment={false} showPassword />,
   company: <AdminCompanySettings />,
   manage: <AdminManageSettings />,
+  approvers: <AdminApproversSettings />,
   accessibility: <AdminAccessibilitySettings />,
   security: <AdminSecuritySettings />,
   admins: <AdminAccountsSettings />,
