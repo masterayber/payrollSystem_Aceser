@@ -72,8 +72,8 @@ const router = express.Router();
 // Approvers (utils/departmentHeads.js): there is one Vice President and one President
 // among the Active employees, so Add, Edit and Reinstate refuse a second (409). A
 // department head who moves to another department, resigns or is deleted is no longer
-// its head. A move also clears the person's approver, default reliever and stand-in,
-// and every place they were someone else's (AP8, utils/approverLinks.js).
+// its head. A move also clears the person's approver and default reliever, and every
+// place they were someone else's (AP8, utils/approverLinks.js).
 const requireEmployeesPage = requireAdminPage("employees");
 const notOwnRecord = (param) =>
   refuseOwnLinkedEmployee((req) => req.params[param]);

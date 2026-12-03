@@ -46,6 +46,7 @@ const {
   payUntil,
   currentPayUpdates,
 } = require("../utils/payChange");
+const { stepActor } = require("../utils/approvers");
 
 const TODAY = "2026-12-01";
 const NOW = new Date("2026-12-01T02:00:00Z");
@@ -1225,33 +1226,44 @@ describe("the HR head step while a round runs (PC4)", () => {
     expect(actRefusal(request, asCaller(maricel), context)).toBeNull();
   });
 
-  it("decision 4: waits while the HR head is on leave; her stand-in takes no pay step", () => {
+  it("RA6 (decision 4, Dec 3 answer 5): waits while the HR head is on leave; the reliever on her leave, or her default one, takes no pay step", () => {
     const paolo = person("Paolo Garcia", "HR", "HR Staff");
-    const away = {
-      ...maricel,
-      standIn: {
-        userId: paolo.userId,
-        from: day("2026-11-30"),
-        to: day("2026-12-04"),
-      },
-    };
+    const nina = person("Nina Lopez", "HR", "HR Staff");
+    // Her default reliever is Nina; her Approved leave names Paolo
+    const away = { ...maricel, relieverId: nina.userId };
     const people = [
       ...PEOPLE.filter((one) => one !== maricel),
       away,
       paolo,
+      nina,
     ];
-    const leaves = [
-      {
-        userId: maricel.userId,
-        status: "Approved",
-        startDate: day("2026-11-30"),
-        endDate: day("2026-12-04"),
-      },
-    ];
-    const now = { ...context, people, leaves };
-    const request = sent(now);
-    expect(waitingStep(request, now).holders).toEqual([away]);
-    expect(actRefusal(request, asCaller(paolo), now)).toEqual(waitsForHrHead);
+    const herLeave = (relieverId) => ({
+      userId: maricel.userId,
+      status: "Approved",
+      startDate: day("2026-11-30"),
+      endDate: day("2026-12-04"),
+      appliedAt: day("2026-11-20"),
+      relieverId,
+    });
+    for (const [relieverId, reliever] of [
+      [paolo.userId, paolo],
+      [null, nina],
+    ]) {
+      const now = { ...context, people, leaves: [herLeave(relieverId)] };
+      // On a filing, that reliever would act for her today
+      expect(stepActor(STAGES.HR_HEAD, { userId: angelica.userId }, now)).toMatchObject({
+        actor: reliever,
+        relieving: true,
+      });
+      const request = sent(now);
+      expect(waitingStep(request, now).holders).toEqual([away]);
+      for (const act of [approveRequest, rejectRequest, returnRequest]) {
+        expect(
+          act(request, asCaller(reliever), { reason: "x", note: "x", amount: 1 }, now),
+        ).toEqual(waitsForHrHead);
+      }
+      expect(actRefusal(request, asCaller(reliever), now)).toEqual(waitsForHrHead);
+    }
   });
 
   it('is skipped ("own pay") when the employee became the HR head, and the Vice President decides', () => {

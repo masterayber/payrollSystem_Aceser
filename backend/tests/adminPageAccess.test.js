@@ -174,11 +174,10 @@ const GUARDED = (id) => [
   ["logistics-setup", "put", `/api/logistics/projects/${id}`, {}],
   ["logistics-setup", "get", "/api/logistics/setup/health"],
   ["logistics-setup", "post", "/api/logistics/setup/seed-reserved"],
-  // Settings > Approvers (R3, AP1). PUT .../stand-in also lets a department head in, so
-  // its refusals are in approversApi.test.js (SI1).
+  // Settings > Approvers (R3, AP1). The stand-in routes went in R3b (404,
+  // approversApi.test.js).
   ["approvers", "get", "/api/approvers"],
   ["approvers", "put", `/api/approvers/${id}`, {}],
-  ["approvers", "get", "/api/approvers/stand-ins"],
 ];
 
 const guardedCases = GUARDED(":id").map(([key, method, url, body, also = []]) => [
