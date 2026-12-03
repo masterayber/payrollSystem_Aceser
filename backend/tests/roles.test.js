@@ -174,14 +174,42 @@ describe("pages for an Admin account", () => {
 });
 
 describe("admin page keys", () => {
-  it("has the four action ticks as Admin keys", () => {
+  it("has the five action ticks as Admin keys", () => {
     const actions = pagesForRole("Admin").filter((page) => page.action);
     expect(actions.map((page) => page.key)).toEqual([
       "employee-access",
       "settings-company",
       "settings-manage",
       "thirteenth-month",
+      "approvers",
     ]);
+  });
+
+  // Approvers and roles plan, R3 (AP1, SI1): Settings > Approvers has its own tick
+  it("has the Approvers tick as an Admin action, off for a new Admin and an Employee", () => {
+    expect(PAGES.find((page) => page.key === "approvers")).toEqual({
+      key: "approvers",
+      label: "Settings: Approvers",
+      role: "Admin",
+      action: true,
+    });
+    expect(ADMIN_DEFAULT_PAGE_KEYS).not.toContain("approvers");
+    expect(getAllowedPages({ role: "Super Admin" })).toContain("approvers");
+    expect(canUseAdminPage({ role: "Super Admin", pageAccess: [] }, "approvers")).toBe(
+      true,
+    );
+    expect(
+      canUseAdminPage({ role: "Admin", pageAccess: ["approvers"] }, "approvers"),
+    ).toBe(true);
+    expect(
+      canUseAdminPage({ role: "Admin", pageAccess: ["settings-manage"] }, "approvers"),
+    ).toBe(false);
+    expect(
+      canUseAdminPage({ role: "Employee", pageAccess: ["approvers"] }, "approvers"),
+    ).toBe(false);
+    expect(pagesForRole("Employee").map((page) => page.key)).not.toContain(
+      "approvers",
+    );
   });
 
   it("has the 13th month tick as an Admin action, off for a new Admin", () => {

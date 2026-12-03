@@ -104,6 +104,15 @@ const PAGES = [
     role: "Admin",
     action: true,
   },
+  // Settings > Approvers (routes/approvers.js): each employee's approver, default
+  // reliever and stand-in. Not in the HR set. A department head picks stand-ins for
+  // their own department without it.
+  {
+    key: "approvers",
+    label: "Settings: Approvers",
+    role: "Admin",
+    action: true,
+  },
 ];
 
 // Both admin roles (Admin, Super Admin) get the Admin pages

@@ -15,6 +15,7 @@ const thirteenthMonthRoutes = require("./routes/thirteenthMonth");
 const adminRoutes = require("./routes/admins");
 const holidayRoutes = require("./routes/holidays");
 const deductionRoutes = require("./routes/deductions");
+const approverRoutes = require("./routes/approvers");
 
 const { requireAuthenticated } = require("./middleware/accessMiddleware");
 
@@ -38,6 +39,7 @@ app.use("/api/thirteenth-month", thirteenthMonthRoutes);
 app.use("/api/admins", adminRoutes);
 app.use("/api/holidays", holidayRoutes);
 app.use("/api/deductions", deductionRoutes);
+app.use("/api/approvers", approverRoutes);
 
 app.get("/", (req, res) => {
   res.send("API is running...");

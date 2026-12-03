@@ -148,6 +148,21 @@ const ACTIONS = {
   },
   "photo.set": { label: "Changed photo", group: "employees", param: "id" },
   "photo.remove": { label: "Removed photo", group: "employees", param: "id" },
+  // Settings > Approvers and the Stand-ins list (routes/approvers.js). The record is the
+  // employee; the note names who was picked (approversNote, standInNote). A stand-in
+  // picked by a department head is an Employee's write, so it has no entry: the
+  // stand-in itself keeps who set it (`setBy`).
+  "approvers.set": {
+    label: "Set approvers",
+    group: "employees",
+    param: "userId",
+  },
+  "standIn.set": { label: "Set stand-in", group: "employees", param: "userId" },
+  "standIn.clear": {
+    label: "Cleared stand-in",
+    group: "employees",
+    param: "userId",
+  },
 
   "signup.approve": { label: "Approved sign-up", group: "signups", param: "id" },
 
@@ -270,6 +285,26 @@ const ACTIONS = {
   "payItem.delete": { label: "Deleted pay item", group: "deductions" },
 };
 
+// "Approver: Paolo Garcia; default reliever: none": the links a save sent, by the name
+// of who was picked (null when cleared). `names` holds only the sent ones: { approver,
+// reliever }.
+const approversNote = (names = {}) =>
+  [
+    ["approver" in names, "Approver", names.approver],
+    ["reliever" in names, "default reliever", names.reliever],
+  ]
+    .filter(([sentField]) => sentField)
+    .map(([, label, name]) => `${label}: ${text(name) || "none"}`)
+    .join("; ");
+
+// "Paolo Garcia, 2026-12-07 to 2026-12-09"; one date for a one-day stand-in
+const standInNote = (name, from, to) => {
+  const start = toDateKey(from);
+  const end = toDateKey(to);
+  const days = start === end || !end ? start : `${start} to ${end}`;
+  return [text(name), days].filter(Boolean).join(", ");
+};
+
 // The key for a leave or overtime decision ("leave" or "overtime", and the status sent)
 const decisionAction = (kind, status) =>
   `${kind}.${status === "Approved" ? "approve" : "disapprove"}`;
@@ -329,6 +364,12 @@ const CHANGE_LABELS = {
     { label: "ticks", paths: ["account.pageAccess"], as: "set" },
     { label: "pay list", paths: ["account.payAccess"], as: "set" },
     { label: "linked employee", paths: ["account.linkedEmployeeId"] },
+  ],
+  // { job }: an employee's approver and default reliever (Settings > Approvers). The
+  // route compares them itself, before and after the save; its note names who.
+  approvers: [
+    { label: "approver", paths: ["job.approverId"] },
+    { label: "default reliever", paths: ["job.relieverId"] },
   ],
   // The company record
   company: [
@@ -547,6 +588,8 @@ module.exports = {
   decisionAction,
   detailsAction,
   countOf,
+  approversNote,
+  standInNote,
   listName,
   leaveNote,
   holidayName,
