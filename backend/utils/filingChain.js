@@ -11,8 +11,9 @@
 //   filings, as today (decision 14 is open).
 // The chain ends at the Vice President. Pure functions, no database: the chain is built
 // when the filing is sent, as stages only, and who holds a stage is worked out each time
-// (utils/approvers.js), so a new head or stand-in takes over a waiting step at once. A
-// step nobody can act on waits; a filing is never refused for it (FC9).
+// (utils/approvers.js), so a new head or default reliever takes over a waiting step at
+// once. While a holder is on an Approved leave, their reliever acts for them (RA1 to
+// RA7). A step nobody can act on waits; a filing is never refused for it (FC9).
 //
 // `filer` and `context` are utils/approvers.js's; deciding also reads `context.now`.
 // A filing is { status, steps, step }: `step` is the place of the waiting step, from 1,
@@ -112,18 +113,18 @@ const buildFilingChain = (filer, context) => {
 // The step a Pending filing waits on, as things are now: { step, stage, holder, actor,
 // actingFor }, or null (decided, or no chain). `actor` is who may decide it today, null
 // when nobody can (it waits, FC9); `actingFor` is the holder when the actor is their
-// stand-in.
+// reliever (RA7).
 const waitingFilingStep = (filing, filer, context) => {
   if (filing?.status !== FILING_STATUS.PENDING) return null;
   const entry = (filing.steps || [])[filing.step - 1];
   if (!entry || entry.status !== FILING_STEP_STATUS.PENDING) return null;
-  const { holder, actor, standingIn } = stepActor(entry.stage, filer, context);
+  const { holder, actor, relieving } = stepActor(entry.stage, filer, context);
   return {
     step: filing.step,
     stage: entry.stage,
     holder,
     actor,
-    actingFor: standingIn ? holder : null,
+    actingFor: relieving ? holder : null,
   };
 };
 
@@ -132,8 +133,9 @@ const waitingFilingStep = (filing, filer, context) => {
 // (F1 answers that with FC5's refusal). `decider` is req.currentUser; `decision` is
 // "Approved" or "Disapproved".
 // - Disapproved ends the filing; the later steps stay Waiting ("not reached").
-// - Approved moves to the next step. While the decider also acts for the next one, it is
-//   approved in the same action, "same person" (FC4, decision 1). After the last step
+// - Approved moves to the next step. While the decider also acts for the next one (as
+//   its holder or its holder's reliever), it is approved in the same action, "same
+//   person" (FC4, decision 1, RA7). After the last step
 //   the filing is Approved (`done`); F1 re-checks the credits before saving that.
 const decideFilingStep = (filing, filer, decider, decision, context) => {
   const waiting = waitingFilingStep(filing, filer, context);
@@ -164,7 +166,7 @@ const decideFilingStep = (filing, filer, decider, decision, context) => {
 
   let next = at + 1;
   while (next < steps.length) {
-    const { holder, actor, standingIn } = stepActor(
+    const { holder, actor, relieving } = stepActor(
       steps[next].stage,
       filer,
       context,
@@ -173,7 +175,7 @@ const decideFilingStep = (filing, filer, decider, decision, context) => {
     steps[next] = decided(
       steps[next],
       FILING_STEP_STATUS.APPROVED,
-      standingIn ? holder : null,
+      relieving ? holder : null,
       { skipReason: FILING_SKIP_REASONS.SAME_PERSON },
     );
     next += 1;

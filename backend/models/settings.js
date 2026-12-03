@@ -75,28 +75,12 @@ const settingsSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: "Auth",
       },
-      // - relieverId: the default reliever, prefilled on the leave form
+      // - relieverId: the default reliever, prefilled on the leave form. While this
+      //   employee holds a filing step and is on an Approved leave that names no
+      //   reliever, this one acts for them (RA2); never at a pay change step.
       relieverId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Auth",
-      },
-      // - standIn: acts at this employee's filing steps from `from` to `to` (Manila
-      //   days, saved as that day at 00:00 UTC) while this employee can't; never at
-      //   a pay change step. One per employee: saving replaces it.
-      standIn: {
-        type: new mongoose.Schema(
-          {
-            userId: {
-              type: mongoose.Schema.Types.ObjectId,
-              ref: "Auth",
-              required: true,
-            },
-            from: { type: Date, required: true },
-            to: { type: Date, required: true },
-            setBy: { type: mongoose.Schema.Types.ObjectId, ref: "Auth" },
-          },
-          { _id: false },
-        ),
       },
     },
     createdAt: { type: Date, default: Date.now },

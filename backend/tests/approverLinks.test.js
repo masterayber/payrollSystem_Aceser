@@ -1,9 +1,11 @@
-// Each employee's approver, default reliever and stand-in (approvers and roles plan,
-// PR R3; utils/approverLinks.js): the approver and reliever checks AP2 to AP6, what
-// Settings > Approvers and the Stand-ins list show (the filing chain today, the fixed
-// rows, stand-in days), and AP8: a department move clears the links both ways, through
-// Edit Employee. The people are the plan's sample company (section 2.7). The routes are
-// in approversApi.test.js; R2's stand-in rules are in approvers.test.js.
+// Each employee's approver and default reliever (approvers and roles plan, PRs R3 and
+// R3b; utils/approverLinks.js): the approver and reliever checks AP2 to AP6, what
+// Settings > Approvers shows (the links, the fixed rows; no stand-in or filing chain
+// since revision 7), the loaders (the Approved leaves with the reliever each names, for
+// RA2), and AP8: a department move clears the links both ways, through Edit Employee,
+// and leaves the relievers named on leaves alone (decided ee). The people are the plan's
+// sample company (section 2.7). The routes are in approversApi.test.js; who acts for a
+// step (RA1 to RA7) is in approvers.test.js and filingChain.test.js.
 jest.mock("../utils/nodemailer", () => jest.fn().mockResolvedValue());
 
 const request = require("supertest");
@@ -17,18 +19,16 @@ const Employee = require("../models/employees");
 const Settings = require("../models/settings");
 const Dropdown = require("../models/dropdownOption");
 const LeaveApplication = require("../models/leaveApplication");
+const { STAGES } = require("../config/approvals");
+const { stepActor } = require("../utils/approvers");
 const {
   MESSAGES,
   checkApprovers,
   linkUpdate,
   shortPerson,
-  standInView,
   fixedOf,
-  chainView,
   approverRow,
   candidateRows,
-  standInRows,
-  standInCandidates,
   peopleWithLinks,
   loadApprovalContext,
   linkedPeople,
@@ -49,7 +49,6 @@ const person = (name, department, position, extra = {}) => ({
   position,
   approverId: null,
   relieverId: null,
-  standIn: null,
   ...extra,
 });
 const gregorio = person("Gregorio Esguerra", "Board", "President");
@@ -259,10 +258,12 @@ describe("AP2 to AP6: an approver and a default reliever", () => {
       $set: { "general.jobDescription.approverId": paolo.userId },
       $unset: { "general.jobDescription.relieverId": "" },
     });
-    expect(linkUpdate({ standIn: null })).toEqual({
-      $unset: { "general.jobDescription.standIn": "" },
+    expect(linkUpdate({ approverId: null })).toEqual({
+      $unset: { "general.jobDescription.approverId": "" },
     });
     expect(MESSAGES.saved).toBe("Approvers saved.");
+    // Revision 7: no stand-in messages are left
+    expect(Object.keys(MESSAGES).join(" ")).not.toMatch(/standIn/);
   });
 });
 
@@ -287,110 +288,6 @@ describe("what Settings > Approvers shows", () => {
     ]);
   });
 
-  const steps = (who, context) =>
-    chainView(who, context).map((step) => [
-      step.stage,
-      step.holder?.name ?? null,
-      step.actor?.name ?? null,
-      step.standingIn,
-      step.samePerson,
-    ]);
-
-  it("example 1: a regular employee, head, HR head, VP", () => {
-    expect(steps(rowena, contextFor())).toEqual([
-      ["Head", "Ramon Domingo", "Ramon Domingo", false, false],
-      ["HrHead", "Maricel Santos", "Maricel Santos", false, false],
-      ["VicePresident", "Celia Navarro", "Celia Navarro", false, false],
-    ]);
-    expect(chainView(rowena, contextFor())[0]).toEqual({
-      stage: "Head",
-      label: "Department head",
-      holder: short(ramon),
-      actor: short(ramon),
-      standingIn: false,
-      samePerson: false,
-    });
-  });
-
-  it("examples 3 to 5: HR staff, with no approver, Paolo, or Maricel (asked once)", () => {
-    expect(steps(angelica, contextFor())).toEqual([
-      ["HrHead", "Maricel Santos", "Maricel Santos", false, false],
-      ["VicePresident", "Celia Navarro", "Celia Navarro", false, false],
-    ]);
-    const withPaolo = { ...angelica, approverId: paolo.userId };
-    expect(steps(withPaolo, contextFor())).toEqual([
-      ["Approver", "Paolo Garcia", "Paolo Garcia", false, false],
-      ["HrHead", "Maricel Santos", "Maricel Santos", false, false],
-      ["VicePresident", "Celia Navarro", "Celia Navarro", false, false],
-    ]);
-    const withMaricel = { ...angelica, approverId: maricel.userId };
-    expect(steps(withMaricel, contextFor())).toEqual([
-      ["Approver", "Maricel Santos", "Maricel Santos", false, false],
-      ["HrHead", "Maricel Santos", "Maricel Santos", false, true],
-      ["VicePresident", "Celia Navarro", "Celia Navarro", false, false],
-    ]);
-  });
-
-  it("examples 6 and 7: the HR head away, with and without a stand-in", () => {
-    const away = [
-      {
-        userId: maricel.userId,
-        status: "Approved",
-        startDate: day("2026-12-07"),
-        endDate: day("2026-12-09"),
-      },
-    ];
-    const covered = {
-      ...maricel,
-      standIn: {
-        userId: paolo.userId,
-        from: day("2026-12-07"),
-        to: day("2026-12-09"),
-      },
-    };
-    expect(
-      steps(
-        rowena,
-        contextFor({ leaves: away, people: replace(PEOPLE, covered) }),
-      )[1],
-    ).toEqual(["HrHead", "Maricel Santos", "Paolo Garcia", true, false]);
-    expect(steps(rowena, contextFor({ leaves: away }))[1]).toEqual([
-      "HrHead",
-      "Maricel Santos",
-      null,
-      false,
-      false,
-    ]);
-  });
-
-  it("examples 9, 10 and 14: a head and the HR head go to the VP; the VP and President have none", () => {
-    expect(steps(ramon, contextFor())).toEqual([
-      ["VicePresident", "Celia Navarro", "Celia Navarro", false, false],
-    ]);
-    expect(steps(maricel, contextFor())).toEqual([
-      ["VicePresident", "Celia Navarro", "Celia Navarro", false, false],
-    ]);
-    expect(chainView(celia, contextFor())).toEqual([]);
-    expect(chainView(gregorio, contextFor())).toEqual([]);
-    expect(steps(clara, contextFor())).toEqual([
-      ["President", "Gregorio Esguerra", "Gregorio Esguerra", false, false],
-    ]);
-  });
-
-  it("a new head shows in the chain at once (decided g)", () => {
-    const dropdown = {
-      ...DROPDOWN,
-      departmentHeads: { ...DROPDOWN.departmentHeads, Operations: oscar.userId },
-    };
-    expect(steps(rowena, contextFor({ dropdown }))[0]).toEqual([
-      "Head",
-      "Oscar Lim",
-      "Oscar Lim",
-      false,
-      false,
-    ]);
-  });
-
   it("names a stored person who is no longer Active, and drops an unknown id", () => {
     const others = new Map([
       [String(liza.userId), { name: "Liza Fernandez", employeeId: "AC-013" }],
@@ -407,65 +304,28 @@ describe("what Settings > Approvers shows", () => {
     expect(shortPerson(paolo.userId, context)).toEqual(short(paolo));
   });
 
-  it("a stand-in by its days: current, still to come, or ended", () => {
-    const context = contextFor();
-    const view = (from, to) =>
-      standInView({ userId: paolo.userId, from: day(from), to: day(to) }, context);
-    expect(view("2026-12-07", "2026-12-09")).toEqual({
-      ...short(paolo),
-      from: "2026-12-07",
-      to: "2026-12-09",
-      current: true,
-      ended: false,
-    });
-    expect(view("2026-12-08", "2026-12-08")).toMatchObject({
-      current: true,
-      ended: false,
-    });
-    expect(view("2026-12-09", "2026-12-11")).toMatchObject({
-      current: false,
-      ended: false,
-    });
-    expect(view("2026-12-01", "2026-12-07")).toMatchObject({
-      current: false,
-      ended: true,
-    });
-    expect(standInView(null, context)).toBeNull();
-    // A stand-in who has since resigned and isn't known
-    expect(
-      standInView(
-        { userId: liza.userId, from: day(TODAY), to: day(TODAY) },
-        context,
-      ),
-    ).toMatchObject({ userId: String(liza.userId), name: "", active: false });
-  });
-
-  it("a row: links, stand-in, fixed, chain, and the calling Admin's own employee", () => {
+  it("a row: links, fixed, and the calling Admin's own employee; no stand-in or filing chain (decided w)", () => {
     const linked = {
       ...angelica,
       approverId: paolo.userId,
       relieverId: paolo.userId,
+      // A stand-in left in an old record is not shown
       standIn: { userId: paolo.userId, from: day(TODAY), to: day(TODAY) },
     };
     const context = contextFor({ people: replace(PEOPLE, linked) });
     const rhea = { _id: id(), role: "Admin", linkedEmployeeId: angelica.userId };
     const row = approverRow(linked, context, rhea);
-    expect(row).toMatchObject({
+    expect(row).toEqual({
       userId: String(angelica.userId),
       name: "Angelica Ramos",
+      employeeId: angelica.employeeId,
       department: "HR",
       position: "HR Staff",
       approver: short(paolo),
       reliever: short(paolo),
-      standIn: { ...short(paolo), from: TODAY, to: TODAY, current: true },
       fixed: null,
       ownRecord: true,
     });
-    expect(row.chain.map((step) => step.stage)).toEqual([
-      "Approver",
-      "HrHead",
-      "VicePresident",
-    ]);
     expect(approverRow(linked, context, { _id: id(), role: "Super Admin" }).ownRecord).toBe(
       false,
     );
@@ -473,7 +333,6 @@ describe("what Settings > Approvers shows", () => {
     expect(Object.keys(row).sort()).toEqual(
       [
         "approver",
-        "chain",
         "department",
         "employeeId",
         "fixed",
@@ -481,7 +340,6 @@ describe("what Settings > Approvers shows", () => {
         "ownRecord",
         "position",
         "reliever",
-        "standIn",
         "userId",
       ].sort(),
     );
@@ -502,57 +360,6 @@ describe("what Settings > Approvers shows", () => {
         department: "Operations",
       },
     ]);
-  });
-});
-
-describe("the Stand-ins list (SI1, SI4, AP7)", () => {
-  const names = (rows) => rows.map((row) => row.name);
-  const main = { _id: id(), role: "Super Admin" };
-  const rhea = { _id: id(), role: "Admin" };
-  const asCaller = (who) => ({ _id: who.userId, role: "Employee" });
-
-  it("the main account and an Admin with the tick: everyone but the Board", () => {
-    const all = names(
-      PEOPLE.filter((who) => who.department !== "Board"),
-    );
-    expect(names(standInRows(main, contextFor()))).toEqual(all);
-    expect(
-      names(standInRows(rhea, contextFor({ canManageApprovers: true }))),
-    ).toEqual(all);
-  });
-
-  it("not an Admin's own linked employee, and nobody for an Admin without the tick", () => {
-    const linked = { ...rhea, linkedEmployeeId: rowena.userId };
-    expect(
-      names(standInRows(linked, contextFor({ canManageApprovers: true }))),
-    ).not.toContain("Rowena Aquino");
-    expect(standInRows(rhea, contextFor())).toEqual([]);
-  });
-
-  it("a head: their own department's people, themselves included; anyone else: nobody", () => {
-    expect(names(standInRows(asCaller(ramon), contextFor()))).toEqual([
-      "Ramon Domingo",
-      "Rowena Aquino",
-      "Oscar Lim",
-    ]);
-    expect(names(standInRows(asCaller(maricel), contextFor()))).toEqual([
-      "Maricel Santos",
-      "Angelica Ramos",
-      "Paolo Garcia",
-    ]);
-    for (const who of [rowena, paolo, celia, gregorio, nora]) {
-      expect(standInRows(asCaller(who), contextFor())).toEqual([]);
-    }
-  });
-
-  it("the colleagues who may be picked: the departments listed, nobody else", () => {
-    const rows = standInRows(asCaller(ramon), contextFor());
-    expect(standInCandidates(rows, PEOPLE).map((row) => row.name)).toEqual([
-      "Ramon Domingo",
-      "Rowena Aquino",
-      "Oscar Lim",
-    ]);
-    expect(standInCandidates([], PEOPLE)).toEqual([]);
   });
 });
 
@@ -626,12 +433,20 @@ describe("the database", () => {
         ),
       },
     );
-  const standIn = (who, from = "2026-12-07", to = "2099-12-31") => ({
-    userId: who.id,
-    from: day(from),
-    to: day(to),
-  });
-  // Each person's stored links, by name: [approver, reliever, stand-in]
+  // A leave stored straight in the collection, so it can name a reliever before F1 adds
+  // `relieverId` to the leave model
+  const storedLeave = (who, from, to, extra = {}) =>
+    LeaveApplication.collection.insertOne({
+      userId: new mongoose.Types.ObjectId(who.id),
+      leaveType: "Vacation Leave",
+      leaveDetails: "Away",
+      startDate: day(from),
+      endDate: day(to),
+      status: "Approved",
+      appliedAt: new Date("2026-12-01T01:00:00Z"),
+      ...extra,
+    });
+  // Each person's stored links, by name: [approver, default reliever]
   const storedLinks = async () => {
     const names = new Map(
       Object.values(db).map((who) => [who.id, who.name.split(" ")[0]]),
@@ -644,7 +459,6 @@ describe("the database", () => {
       out[names.get(String(doc.userId))] = [
         of(job.approverId),
         of(job.relieverId),
-        of(job.standIn?.userId),
       ];
     }
     return out;
@@ -682,18 +496,14 @@ describe("the database", () => {
       departments: ["HR", "Operations", "Marketing", "Board"],
       departmentHeads: { HR: db.maricel.id, Operations: db.ramon.id },
     });
-    // Rowena: approver, reliever and stand-in Oscar. Oscar: approver and reliever
-    // Rowena. Ramon's stand-in Rowena. In HR, Angelica's approver Paolo and reliever
-    // Liza (resigned), Maricel's stand-in Paolo.
-    await link(db.rowena, {
-      approverId: db.oscar.id,
-      relieverId: db.oscar.id,
-      standIn: standIn(db.oscar),
-    });
+    // Rowena: approver and reliever Oscar. Oscar: approver and reliever Rowena. Ramon's
+    // reliever Rowena. In HR, Angelica's approver Paolo and reliever Liza (resigned),
+    // Maricel's reliever Paolo.
+    await link(db.rowena, { approverId: db.oscar.id, relieverId: db.oscar.id });
     await link(db.oscar, { approverId: db.rowena.id, relieverId: db.rowena.id });
-    await link(db.ramon, { standIn: standIn(db.rowena) });
+    await link(db.ramon, { relieverId: db.rowena.id });
     await link(db.angelica, { approverId: db.paolo.id, relieverId: db.liza.id });
-    await link(db.maricel, { standIn: standIn(db.paolo) });
+    await link(db.maricel, { relieverId: db.paolo.id });
   });
 
   afterEach(async () => {
@@ -710,24 +520,37 @@ describe("the database", () => {
   });
 
   const BEFORE = {
-    Celia: [null, null, null],
-    Maricel: [null, null, "Paolo"],
-    Angelica: ["Paolo", "Liza", null],
-    Paolo: [null, null, null],
-    Ramon: [null, null, "Rowena"],
-    Rowena: ["Oscar", "Oscar", "Oscar"],
-    Oscar: ["Rowena", "Rowena", null],
-    Liza: [null, null, null],
+    Celia: [null, null],
+    Maricel: [null, "Paolo"],
+    Angelica: ["Paolo", "Liza"],
+    Paolo: [null, null],
+    Ramon: [null, "Rowena"],
+    Rowena: ["Oscar", "Oscar"],
+    Oscar: ["Rowena", "Rowena"],
+    Liza: [null, null],
   };
 
-  it("peopleWithLinks: the Active employees with their stored links", async () => {
+  it("peopleWithLinks: the Active employees with their stored links; a stand-in left in an old record is not read", async () => {
+    // A stand-in stored before R3b (the model no longer has the field)
+    await Settings.collection.updateOne(
+      { userId: new mongoose.Types.ObjectId(db.rowena.id) },
+      {
+        $set: {
+          "general.jobDescription.standIn": {
+            userId: new mongoose.Types.ObjectId(db.oscar.id),
+            from: day("2026-12-07"),
+            to: day("2026-12-09"),
+          },
+        },
+      },
+    );
     const people = await peopleWithLinks();
     const rowena = people.find((who) => who.name === "Rowena Aquino");
     expect(String(rowena.approverId)).toBe(db.oscar.id);
     expect(String(rowena.relieverId)).toBe(db.oscar.id);
-    expect(String(rowena.standIn.userId)).toBe(db.oscar.id);
+    expect(rowena).not.toHaveProperty("standIn");
     const paolo = people.find((who) => who.name === "Paolo Garcia");
-    expect(paolo).toMatchObject({ approverId: null, relieverId: null, standIn: null });
+    expect(paolo).toMatchObject({ approverId: null, relieverId: null });
     expect(people.map((who) => who.name)).not.toContain("Liza Fernandez");
   });
 
@@ -750,8 +573,39 @@ describe("the database", () => {
     expect(context.leaves.map((one) => String(one.userId))).toEqual([
       db.maricel.id,
     ]);
+    // Filed before F1: no reliever named, and when it was filed
+    expect(context.leaves[0].relieverId).toBeUndefined();
+    expect(context.leaves[0].appliedAt).toBeInstanceOf(Date);
     expect(context.dropdown.departments).toContain("Operations");
     expect(context.people).toHaveLength(7);
+  });
+
+  it("RA2: loadApprovalContext gives each leave's reliever, and the leave's reliever acts for the HR head before her default one", async () => {
+    // Maricel's default reliever is Paolo; her leave names Angelica
+    await storedLeave(db.maricel, "2026-12-07", "2026-12-09", {
+      relieverId: new mongoose.Types.ObjectId(db.angelica.id),
+    });
+    const context = await loadApprovalContext("2026-12-08");
+    expect(context.leaves).toHaveLength(1);
+    expect(String(context.leaves[0].relieverId)).toBe(db.angelica.id);
+    expect(context.leaves[0].appliedAt).toEqual(new Date("2026-12-01T01:00:00Z"));
+    const rowena = context.people.find((who) => who.name === "Rowena Aquino");
+    const { holder, actor, relieving } = stepActor(STAGES.HR_HEAD, rowena, context);
+    expect([holder.name, actor.name, relieving]).toEqual([
+      "Maricel Santos",
+      "Angelica Ramos",
+      true,
+    ]);
+    // On Dec 10 she is back
+    const back = await loadApprovalContext("2026-12-10");
+    expect(stepActor(STAGES.HR_HEAD, rowena, back).actor.name).toBe("Maricel Santos");
+  });
+
+  it("RA2: a stored leave naming none falls to the default reliever read from Settings", async () => {
+    await storedLeave(db.maricel, "2026-12-07", "2026-12-09", { relieverId: null });
+    const context = await loadApprovalContext("2026-12-08");
+    const rowena = context.people.find((who) => who.name === "Rowena Aquino");
+    expect(stepActor(STAGES.HR_HEAD, rowena, context).actor.name).toBe("Paolo Garcia");
   });
 
   it("linkedPeople: names the stored people who are no longer Active", async () => {
@@ -766,9 +620,9 @@ describe("the database", () => {
     await releaseApproverLinks(db.rowena.id);
     expect(await storedLinks()).toEqual({
       ...BEFORE,
-      Ramon: [null, null, null],
-      Rowena: [null, null, null],
-      Oscar: [null, null, null],
+      Ramon: [null, null],
+      Rowena: [null, null],
+      Oscar: [null, null],
     });
   });
 
@@ -777,19 +631,31 @@ describe("the database", () => {
     expect(res.status).toBe(200);
     expect(await storedLinks()).toEqual({
       ...BEFORE,
-      Ramon: [null, null, null],
-      Rowena: [null, null, null],
-      Oscar: [null, null, null],
+      Ramon: [null, null],
+      Rowena: [null, null],
+      Oscar: [null, null],
     });
   });
 
-  it("AP8: an Admin with the Employees tick moving Paolo clears only Paolo's places", async () => {
+  it("AP8 (decided ee, RA3): moving Paolo clears only Paolo's places; the reliever named on a leave stays, and acts for nobody", async () => {
+    await storedLeave(db.maricel, "2026-12-07", "2026-12-09", {
+      relieverId: new mongoose.Types.ObjectId(db.paolo.id),
+    });
     const res = await edit(db.paolo, { department: "Operations" }, rhea);
     expect(res.status).toBe(200);
     expect(await storedLinks()).toEqual({
       ...BEFORE,
-      Maricel: [null, null, null],
-      Angelica: [null, "Liza", null],
+      Maricel: [null, null],
+      Angelica: [null, "Liza"],
+    });
+    const [herLeave] = await LeaveApplication.collection.find({}).toArray();
+    expect(String(herLeave.relieverId)).toBe(db.paolo.id);
+    // Paolo is in Operations now: Maricel's step waits
+    const context = await loadApprovalContext("2026-12-08");
+    const rowena = context.people.find((who) => who.name === "Rowena Aquino");
+    expect(stepActor(STAGES.HR_HEAD, rowena, context)).toMatchObject({
+      holder: { name: "Maricel Santos" },
+      actor: null,
     });
   });
 
@@ -798,8 +664,8 @@ describe("the database", () => {
     expect(res.status).toBe(200);
     expect(await storedLinks()).toEqual({
       ...BEFORE,
-      Rowena: [null, null, null],
-      Oscar: [null, null, null],
+      Rowena: [null, null],
+      Oscar: [null, null],
     });
   });
 

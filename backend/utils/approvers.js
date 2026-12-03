@@ -2,13 +2,16 @@
 // refresh", sections 2.2 to 2.4). Filings (utils/filingChain.js) and pay changes
 // (utils/payChange.js) share these lookups; each has its own chain. Pure functions, no
 // database: the caller loads what they read. Nothing here is stored: who holds a step is
-// worked out each time, so a new head, HR head, approver or stand-in takes over at once.
+// worked out each time, so a new head, HR head, approver or default reliever takes over
+// at once.
 //
 // `context` holds:
 // - people: activeEmployees() (utils/departmentHeads.js). For filings each row also
-//   carries the person's `approverId` and `standIn` from their job description.
+//   carries the person's `approverId` and default `relieverId` from their job
+//   description.
 // - dropdown: the Dropdown document (the stored heads)
-// - leaves: Approved leaves that may cover todayKey, anyone's (only for "can act")
+// - leaves: Approved leaves that may cover todayKey, anyone's, each with its
+//   `relieverId` (if it names one) and `appliedAt` (for "can act" and who relieves)
 // - todayKey: manilaToday(), the day of the action
 // `filer` is whose filing it is: { userId, department, position, approverId }, from
 // their own record (they may have resigned since they filed).
@@ -18,44 +21,31 @@
 //   employee's department.
 // - The HR head is the head of the department named "HR"; the Vice President and the
 //   President are found by position title (two of one title: nobody is picked).
-// - A stand-in acts for a holder who can't act today, only on the days picked, and only
-//   at filing steps: pay change steps never use one (decision 4).
-// Every rule answers { error, status } when it refuses (status is the reply's).
+// - A holder on an Approved leave covering today is acted for by their reliever (RA1 to
+//   RA7, revision 7): the one named on that leave, else their default reliever. Only at
+//   filing steps below the Vice President, never for a Board member, and never at a pay
+//   change step (decision 4). Nothing passes on to the reliever's own reliever.
 const {
   PRESIDENT,
   VICE_PRESIDENT,
   HR_DEPARTMENT,
   STAGES,
 } = require("../config/approvals");
-const { isSuperAdmin } = require("../config/roles");
 const { headOf, holdersOf, isBoardDepartment } = require("./departmentHeads");
 const { findDuplicate } = require("./dropdownValues");
-const { toDateKey, onLeaveOn } = require("./leaveCredits");
-const { isOwnLinkedEmployee } = require("./linkedEmployee");
+const { leaveCovers, onLeaveOn } = require("./leaveCredits");
 const { normalize } = require("./logisticsAccess");
 
 const MESSAGES = {
   employeeNotFound: "Employee not found.",
   board: "Board members' requests are decided by the President.",
-  pickStandIn: (department) =>
-    `Pick an active employee of the ${department} department as the stand-in.`,
-  ownStandIn: "An employee can't be their own stand-in.",
-  standInDays:
-    "Enter the stand-in's first and last day, ending today or later.",
-  notYourStandIn: "You can't pick a stand-in for this employee.",
-  ownRecord: "You can't act on your own employee record.",
 };
 
-const refuse = (status, error) => ({ status, error });
+// RA5 (decided dd): no reliever acts at these stages, whatever the holder's department
+const NO_RELIEVER_STAGES = [STAGES.VICE_PRESIDENT, STAGES.PRESIDENT];
 
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 const sameText = (a, b) => normalize(a) === normalize(b);
-
-// A real calendar day: "2026-02-30" would roll over to March 2
-const isDayKey = (value) =>
-  typeof value === "string" &&
-  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-  toDateKey(`${value}T00:00:00Z`) === value;
 
 const isHrDepartment = (department) => sameText(department, HR_DEPARTMENT);
 
@@ -111,100 +101,74 @@ const stageHolders = (stage, filer, context) => {
   return holder ? [holder] : [];
 };
 
-// ---- Who may act today (FC1, FC2) ----
+// ---- Who may act today (FC1, FC2, RA1 to RA7) ----
 
 // The account ids (as text) of the people on an Approved leave today
 const awayToday = (context) => onLeaveOn(context.leaves, context.todayKey);
 
-// The holder's stand-in when one may act today: picked for a range that includes today,
-// still an Active employee of the holder's department, and not the holder. Else null.
-const standInOf = (holder, context) => {
-  const standIn = holder?.standIn;
-  if (!standIn?.userId || isBoardDepartment(holder.department)) return null;
-  const from = toDateKey(standIn.from);
-  const to = toDateKey(standIn.to);
-  const { todayKey, people } = context;
-  if (!from || !to || todayKey < from || todayKey > to) return null;
-  const person = findPerson(standIn.userId, people);
+// When a leave was filed, as a number to compare (0 when unknown)
+const filedAt = (leave) => new Date(leave.appliedAt ?? 0).getTime() || 0;
+
+// RA1, RA2: the holder's Approved leave covering today, or null. Two of them: the one
+// filed last (decided z); on a tie, the later one in the list.
+const leaveCoveringToday = (holder, { leaves, todayKey }) =>
+  (leaves || [])
+    .filter(
+      (leave) =>
+        sameId(leave.userId, holder.userId) && leaveCovers(leave, todayKey),
+    )
+    .reduce(
+      (last, leave) =>
+        last === null || filedAt(leave) >= filedAt(last) ? leave : last,
+      null,
+    );
+
+// The holder's reliever today (RA1 to RA3, RA5), or null. Only while the holder is on an
+// Approved leave covering today (a Pending or Disapproved one doesn't count). The
+// reliever named on that leave; when it names none (or was filed before leaves named
+// one), the holder's default reliever as it is now (decided bb). Either must still be an
+// Active employee of the holder's department and not the holder: a named reliever who no
+// longer qualifies is nobody, with no fallback to the default one (RA3). Never for a
+// holder in the Board (RA5). Whether the reliever can act today (RA4) is stepActor's.
+const relieverOf = (holder, context) => {
+  if (!holder || normalize(holder.department) === "") return null;
+  if (isBoardDepartment(holder.department)) return null;
+  const leave = leaveCoveringToday(holder, context);
+  if (!leave) return null;
+  const named = leave.relieverId ?? holder.relieverId;
+  const reliever = findPerson(named, context.people);
   const qualifies =
-    person !== null &&
-    !sameId(person.userId, holder.userId) &&
-    sameText(person.department, holder.department);
-  return qualifies ? person : null;
+    reliever !== null &&
+    !sameId(reliever.userId, holder.userId) &&
+    sameText(reliever.department, holder.department);
+  return qualifies ? reliever : null;
 };
 
-// Who acts for a filing stage today: { holder, actor, standingIn }.
+// Who acts for a filing stage today: { holder, actor, relieving }.
 // - holder: who holds it (null with nobody, or with two of one title)
 // - actor: who may decide it today, or null when nobody can (FC9: the step waits). FC1:
-//   an Active employee, not on an Approved leave covering today, not the filer. FC2: the
-//   holder when they can, else their stand-in when the stand-in can.
-// - standingIn: true when the actor is the holder's stand-in
+//   an Active employee, not on an Approved leave covering today, not the filer. FC2:
+//   the holder when they can, else their reliever (relieverOf) when the reliever can
+//   (RA4: not on an Approved leave today, not the filer; nothing passes on to the
+//   reliever's own reliever). No reliever at the Vice President or President stage
+//   (RA5). Pay changes never call this, so no reliever takes a pay step (RA6).
+// - relieving: true when the actor is the holder's reliever (RA7: the step records the
+//   holder as `actingFor`)
 const stepActor = (stage, filer, context) => {
   const holders = stageHolders(stage, filer, context);
   const holder = holders.length === 1 ? holders[0] : null;
-  const nobody = { holder, actor: null, standingIn: false };
+  const nobody = { holder, actor: null, relieving: false };
   if (!holder) return nobody;
 
   const away = awayToday(context);
   const canAct = (person) =>
     !away.has(String(person.userId)) && !sameId(person.userId, filer.userId);
-  if (canAct(holder)) return { holder, actor: holder, standingIn: false };
-  const standIn = standInOf(holder, context);
-  return standIn && canAct(standIn)
-    ? { holder, actor: standIn, standingIn: true }
+  if (canAct(holder)) return { holder, actor: holder, relieving: false };
+  if (NO_RELIEVER_STAGES.includes(stage)) return nobody;
+  const reliever = relieverOf(holder, context);
+  return reliever && canAct(reliever)
+    ? { holder, actor: reliever, relieving: true }
     : nobody;
-};
-
-// ---- Picking a stand-in (SI) ----
-
-// SI1 and AP7: why the caller can't set or clear `person`'s stand-in, or null. The main
-// account may; so may an Admin with the Approvers tick (`context.canManageApprovers`),
-// except for its own linked employee; so may the head of the person's department,
-// for anyone in it, the head's own record included (decision 5).
-const standInPickerRefusal = (caller, person, context) => {
-  if (isSuperAdmin(caller?.role)) return null;
-  if (isOwnLinkedEmployee(caller, person.userId)) {
-    return refuse(403, MESSAGES.ownRecord);
-  }
-  if (context.canManageApprovers) return null;
-  const head = departmentHeadOf(person.department, context);
-  return head && sameId(head.userId, caller?._id)
-    ? null
-    : refuse(403, MESSAGES.notYourStandIn);
-};
-
-// SI2 to SI5: checks a stand-in sent for the employee `userId` ({ userId, from, to },
-// days as "YYYY-MM-DD", or { userId: null } to clear it). A refusal, or { standIn } to
-// save in place of the old one: null, or { userId, from, to, setBy } with the days as
-// Dates at 00:00 UTC. AP2: the employee must be Active.
-const checkStandIn = (userId, body, caller, context) => {
-  const { people, todayKey } = context;
-  const person = findPerson(userId, people);
-  if (!person) return refuse(404, MESSAGES.employeeNotFound);
-  if (isBoardDepartment(person.department)) return refuse(400, MESSAGES.board);
-  if (body?.userId === null) return { standIn: null };
-  if (sameId(body?.userId, person.userId)) {
-    return refuse(400, MESSAGES.ownStandIn);
-  }
-
-  const department = String(person.department ?? "").trim();
-  const standIn = findPerson(body?.userId, people);
-  if (!department || !standIn || !sameText(standIn.department, department)) {
-    return refuse(400, MESSAGES.pickStandIn(department || "same"));
-  }
-
-  const { from, to } = body;
-  if (!isDayKey(from) || !isDayKey(to) || from > to || to < todayKey) {
-    return refuse(400, MESSAGES.standInDays);
-  }
-  return {
-    standIn: {
-      userId: standIn.userId,
-      from: new Date(`${from}T00:00:00Z`),
-      to: new Date(`${to}T00:00:00Z`),
-      setBy: caller._id,
-    },
-  };
 };
 
 module.exports = {
@@ -214,8 +178,6 @@ module.exports = {
   hrHeadOf,
   approverOf,
   stageHolders,
-  standInOf,
+  relieverOf,
   stepActor,
-  standInPickerRefusal,
-  checkStandIn,
 };

@@ -1,30 +1,25 @@
-// Each employee's approver, default reliever and stand-in (plan "approvers and roles
-// refresh", R3: AP1 to AP8, SI1 to SI5), for routes/approvers.js and the department move
-// in routes/employee.js. The people lookups and the stand-in checks are R2's
-// (utils/approvers.js) and the chain is utils/filingChain.js; this file adds:
+// Each employee's approver and default reliever (plan "approvers and roles refresh", R3:
+// AP1 to AP8; revision 7 removed the stand-in), for routes/approvers.js and the
+// department move in routes/employee.js. The people lookups and who acts for a step
+// (the holder, or their reliever while on leave) are utils/approvers.js and the chain is
+// utils/filingChain.js; this file adds:
 // - the approver and default reliever checks (AP2 to AP6), pure
-// - what Settings > Approvers and the Stand-ins list show for a person, pure
+// - what Settings > Approvers shows for a person, pure
 // - the reads and writes under "Database": the people with their links, everything the
-//   approvals read for today, and AP8's clearing after a department move
-// Who holds a step is worked out each time, never stored, so a new head, approver or
-// stand-in shows in `chain` at once. Every check answers { status, error } when it
-// refuses (status is the reply's).
+//   approvals read for today (the Approved leaves with their reliever), and AP8's
+//   clearing after a department move
+// Every check answers { status, error } when it refuses (status is the reply's).
 const LeaveApplication = require("../models/leaveApplication");
 const Dropdown = require("../models/dropdownOption");
 const User = require("../models/authUsers");
 const Employee = require("../models/employees");
 const Settings = require("../models/settings");
-const { STAGE_LABELS } = require("../config/approvals");
-const {
-  MESSAGES: APPROVER_MESSAGES,
-  stepActor,
-  standInPickerRefusal,
-} = require("./approvers");
-const { CHAIN_KINDS, chainKind, buildFilingChain } = require("./filingChain");
+const { MESSAGES: APPROVER_MESSAGES } = require("./approvers");
+const { CHAIN_KINDS, chainKind } = require("./filingChain");
 const { activeEmployees, isBoardDepartment } = require("./departmentHeads");
 const { VISIBLE_ROLE } = require("./hiddenAccounts");
 const { personName } = require("./activityLog");
-const { toDateKey, manilaToday } = require("./leaveCredits");
+const { manilaToday } = require("./leaveCredits");
 const { isOwnLinkedEmployee } = require("./linkedEmployee");
 const { normalize } = require("./logisticsAccess");
 
@@ -40,8 +35,6 @@ const MESSAGES = {
   ownReliever: "An employee can't be their own reliever.",
   nothingToSave: "Pick an approver or a default reliever to save.",
   saved: "Approvers saved.",
-  standInSaved: "Stand-in saved.",
-  standInCleared: "Stand-in cleared.",
 };
 
 // The two links PUT /api/approvers/:userId sets, by the field the request sends
@@ -118,8 +111,8 @@ const checkApprovers = (userId, body, context) => {
   return { changes };
 };
 
-// The update that saves checked `changes` (or a stand-in) on the job description: a set
-// for an id, an unset for null, so a cleared link reads as never set
+// The update that saves checked `changes` on the job description: a set for an id, an
+// unset for null, so a cleared link reads as never set
 const linkUpdate = (changes) => {
   const $set = {};
   const $unset = {};
@@ -161,28 +154,6 @@ const shortPerson = (userId, context) => {
     : null;
 };
 
-// A stored stand-in as the screens show it: who, the days as "YYYY-MM-DD", `current`
-// while today is in the range and `ended` once it is past (an ended range is ignored,
-// not deleted, decided o). Null when none is stored.
-const standInView = (standIn, context) => {
-  if (!standIn?.userId) return null;
-  const from = toDateKey(standIn.from);
-  const to = toDateKey(standIn.to);
-  const { todayKey } = context;
-  return {
-    ...(shortPerson(standIn.userId, context) ?? {
-      userId: String(standIn.userId),
-      name: "",
-      employeeId: "",
-      active: false,
-    }),
-    from,
-    to,
-    current: from <= todayKey && todayKey <= to,
-    ended: to < todayKey,
-  };
-};
-
 // Why a row has no approver picker, or null: "president", "vice-president" (their
 // filings stay on the Filing page, decision 14), "board" (decided by the President),
 // "head" (a department head or the HR head: the VP decides)
@@ -196,31 +167,9 @@ const FIXED = {
 const fixedOf = (person, context) =>
   FIXED[chainKind(person, context)] ?? null;
 
-// The person's filing chain as it stands today (FC3): each stage with who holds it
-// (`holder`) and who may decide it today (`actor`: the holder, their stand-in with
-// `standingIn`, or null when nobody can and the step would wait). `samePerson` marks a
-// step the same actor as the step before decides in one approval (FC4, decision 1).
-// Empty for the Vice President and the President.
-const chainView = (person, context) => {
-  const { steps } = buildFilingChain(person, context);
-  let before = null;
-  return steps.map(({ stage }) => {
-    const { holder, actor, standingIn } = stepActor(stage, person, context);
-    const samePerson = actor !== null && sameId(actor.userId, before);
-    before = actor?.userId ?? null;
-    return {
-      stage,
-      label: STAGE_LABELS[stage],
-      holder: holder && shortPerson(holder.userId, context),
-      actor: actor && shortPerson(actor.userId, context),
-      standingIn,
-      samePerson,
-    };
-  });
-};
-
 // One row of Settings > Approvers. `ownRecord` marks the calling Admin's own linked
-// employee, whose links it can't set (AP7).
+// employee, whose links it can't set (AP7). No stand-in and no filing chain since
+// revision 7 (decided w).
 const approverRow = (person, context, caller) => ({
   userId: String(person.userId),
   name: person.name,
@@ -229,9 +178,7 @@ const approverRow = (person, context, caller) => ({
   position: person.position,
   approver: shortPerson(person.approverId, context),
   reliever: shortPerson(person.relieverId, context),
-  standIn: standInView(person.standIn, context),
   fixed: fixedOf(person, context),
-  chain: chainView(person, context),
   ownRecord: isOwnLinkedEmployee(caller, person.userId),
 });
 
@@ -245,45 +192,17 @@ const candidateRows = (people) =>
     department: person.department,
   }));
 
-// GET /api/approvers/stand-ins: the people whose stand-in `caller` may set (SI1, SI4,
-// AP7): not in the Board, and standInPickerRefusal passes. `context.canManageApprovers`
-// is set for the main account and an Admin with the Approvers tick.
-const standInRows = (caller, context) =>
-  context.people
-    .filter(
-      (person) =>
-        !isBoardDepartment(person.department) &&
-        standInPickerRefusal(caller, person, context) === null,
-    )
-    .map((person) => ({
-      userId: String(person.userId),
-      name: person.name,
-      employeeId: person.employeeId,
-      department: person.department,
-      position: person.position,
-      standIn: standInView(person.standIn, context),
-    }));
-
-// The colleagues who may stand in for the people in `rows`: the Active employees of
-// their departments
-const standInCandidates = (rows, people) =>
-  candidateRows(
-    people.filter((person) =>
-      rows.some((row) => sameText(row.department, person.department)),
-    ),
-  );
-
 // ---- Database ----
 
-// Every Active employee (activeEmployees) with their stored approverId, relieverId and
-// standIn, as utils/approvers.js reads them
+// Every Active employee (activeEmployees) with their stored approverId and (default)
+// relieverId, as utils/approvers.js reads them
 const peopleWithLinks = async () => {
   const people = await activeEmployees();
   const jobs = await Settings.find({
     userId: { $in: people.map((person) => person.userId) },
   })
     .select(
-      "userId general.jobDescription.approverId general.jobDescription.relieverId general.jobDescription.standIn",
+      "userId general.jobDescription.approverId general.jobDescription.relieverId",
     )
     .lean();
   const jobOf = new Map(
@@ -295,19 +214,20 @@ const peopleWithLinks = async () => {
       ...person,
       approverId: job.approverId ?? null,
       relieverId: job.relieverId ?? null,
-      standIn: job.standIn ?? null,
     };
   });
 };
 
-// The Approved leaves that may cover `todayKey` (stored as days at 00:00 UTC)
+// The Approved leaves that may cover `todayKey` (stored as days at 00:00 UTC), with the
+// reliever each names (RA2; leaves filed before F1 name none) and when it was filed
+// (decided z: of two covering one day, the one filed last names the reliever)
 const leavesCovering = (todayKey) =>
   LeaveApplication.find({
     status: "Approved",
     startDate: { $lte: new Date(`${todayKey}T23:59:59.999Z`) },
     endDate: { $gte: new Date(`${todayKey}T00:00:00.000Z`) },
   })
-    .select("userId status startDate endDate")
+    .select("userId status startDate endDate relieverId appliedAt")
     .lean();
 
 // Everything utils/approvers.js and utils/filingChain.js read, as of today in Manila:
@@ -321,18 +241,14 @@ const loadApprovalContext = async (todayKey = manilaToday()) => {
   return { people, dropdown, leaves, todayKey };
 };
 
-// The stored approvers, relievers and stand-ins that are not Active employees now
+// The stored approvers and default relievers that are not Active employees now
 // (resigned, inactive): account id (text) -> { name, employeeId }. Super Admin and Admin
 // accounts are never read.
 const linkedPeople = async (people) => {
   const active = new Set(people.map((person) => String(person.userId)));
   const ids = new Set();
   for (const person of people) {
-    for (const id of [
-      person.approverId,
-      person.relieverId,
-      person.standIn?.userId,
-    ]) {
+    for (const id of [person.approverId, person.relieverId]) {
       if (id != null && !active.has(String(id))) ids.add(String(id));
     }
   }
@@ -363,8 +279,9 @@ const linkedPeople = async (people) => {
   );
 };
 
-// AP8 (decision 6): after a department move, the person's own approver, default
-// reliever and stand-in are cleared, and so is every place they were someone else's
+// AP8 (decision 6): after a department move, the person's own approver and default
+// reliever are cleared, and so is every place they were someone else's. A reliever
+// named on a leave stays on that leave (decided ee); relieverOf stops them acting (RA3).
 const releaseApproverLinks = async (userId) => {
   const job = "general.jobDescription";
   await Settings.updateOne(
@@ -373,14 +290,12 @@ const releaseApproverLinks = async (userId) => {
       $unset: {
         [`${job}.approverId`]: "",
         [`${job}.relieverId`]: "",
-        [`${job}.standIn`]: "",
       },
     },
   );
-  for (const path of ["approverId", "relieverId", "standIn.userId"]) {
-    const field = path.split(".")[0];
+  for (const field of LINK_FIELDS) {
     await Settings.updateMany(
-      { [`${job}.${path}`]: userId },
+      { [`${job}.${field}`]: userId },
       { $unset: { [`${job}.${field}`]: "" } },
     );
   }
@@ -392,13 +307,9 @@ module.exports = {
   checkApprovers,
   linkUpdate,
   shortPerson,
-  standInView,
   fixedOf,
-  chainView,
   approverRow,
   candidateRows,
-  standInRows,
-  standInCandidates,
   peopleWithLinks,
   loadApprovalContext,
   linkedPeople,

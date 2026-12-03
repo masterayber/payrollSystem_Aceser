@@ -1,7 +1,9 @@
-// The filing chain (approvers and roles plan, PR R2; utils/filingChain.js): every row of
-// the chain table (2.2) and the filing column of the worked examples (2.7, rows 1 to 12
-// and 14) as pure data, FC1 to FC4 (asked once, at build and at a decision) and FC9 (a
-// step nobody can act on waits; a filing is never refused for it). Leave and overtime
+// The filing chain (approvers and roles plan, PRs R2 and R3b; utils/filingChain.js):
+// every row of the chain table (2.2) and the filing column of the worked examples (2.7,
+// rows 1 to 14 and 16 to 19) as pure data, FC1 to FC4 (asked once, at build and at a
+// decision), FC9 (a step nobody can act on waits; a filing is never refused for it) and
+// RA1 to RA7 (revision 7: the reliever on the holder's Approved leave, else their
+// default reliever, acts for them, and the step records for whom). Leave and overtime
 // take the same chain. Nothing calls these yet: the routes come in F1, the switch in F2.
 const mongoose = require("mongoose");
 
@@ -81,15 +83,19 @@ const replace = (people, ...changed) =>
   people.map(
     (one) => changed.find((other) => other.userId === one.userId) ?? one,
   );
-const approvedLeave = (who, from, to) => ({
+// A leave of `who`: Approved unless `status` says otherwise, naming `reliever` when
+// given (null: names none; no key: no field, as before F1)
+const approvedLeave = (who, from, to, { status = "Approved", ...rest } = {}) => ({
   userId: who.userId,
-  status: "Approved",
+  status,
   startDate: day(from),
   endDate: day(to),
+  ...("reliever" in rest ? { relieverId: rest.reliever?.userId ?? null } : {}),
 });
-const withStandIn = (holder, standIn, from = "2026-12-07", to = "2026-12-09") => ({
+// The holder with a default reliever (Settings > Approvers)
+const withDefault = (holder, reliever) => ({
   ...holder,
-  standIn: { userId: standIn.userId, from: day(from), to: day(to) },
+  relieverId: reliever.userId,
 });
 
 // A filing just sent, as F1 will save it
@@ -315,13 +321,13 @@ describe("the worked examples (2.7, filing column)", () => {
     expect(waitingFor(filing, filer)).toBe("Celia Navarro");
   });
 
-  describe("6 to 8: Maricel on an Approved leave Dec 7 to 9", () => {
-    const leaves = [approvedLeave(maricel, "2026-12-07", "2026-12-09")];
-    const withPaolo = replace(PEOPLE, withStandIn(maricel, paolo));
-    const on = (todayKey, people = withPaolo) =>
+  describe("6 to 8 and 16 to 19: Maricel on an Approved leave Dec 7 to 9 (RA1 to RA7)", () => {
+    const herLeave = (extra = { reliever: paolo }) =>
+      approvedLeave(maricel, "2026-12-07", "2026-12-09", extra);
+    const on = (todayKey, { people = PEOPLE, leaves = [herLeave()] } = {}) =>
       contextFor({ people, leaves, todayKey, now: day(todayKey) });
 
-    it("6: with Paolo as her stand-in: Ramon (Dec 7), Paolo for Maricel (Dec 8), Celia", () => {
+    it("6: her leave names Paolo: Ramon (Dec 7), Paolo for Maricel (Dec 8), Celia", () => {
       const filer = filerOf(rowena);
       let filing = approve(filed(filer, on("2026-12-07")), filer, ramon, on("2026-12-07"));
       expect(waitingFilingStep(filing, filer, on("2026-12-08"))).toMatchObject({
@@ -336,6 +342,7 @@ describe("the worked examples (2.7, filing column)", () => {
         decideFilingStep(filing, filer, asCaller(maricel), "Approved", on("2026-12-08")),
       ).toBeNull();
       filing = approve(filing, filer, paolo, on("2026-12-08"));
+      // RA7: the reliever decided, for the holder
       expect(filing.steps[1]).toEqual({
         stage: HR_HEAD,
         status: "Approved",
@@ -348,44 +355,70 @@ describe("the worked examples (2.7, filing column)", () => {
       expect(approve(filing, filer, celia, on("2026-12-08")).status).toBe("Approved");
     });
 
-    it("7: with no stand-in, step 2 waits until she is back on Dec 10 (FC9)", () => {
+    it("6b: her leave names none and her default reliever is Angelica: Ramon, Angelica for Maricel, Celia", () => {
+      const people = replace(PEOPLE, withDefault(maricel, angelica));
+      const leaves = [herLeave({ reliever: null })];
       const filer = filerOf(rowena);
-      const filing = approve(filed(filer, on("2026-12-07", PEOPLE)), filer, ramon, on("2026-12-07", PEOPLE));
+      const atStep2 = approve(filed(filer), filer, ramon);
+      const context = on("2026-12-08", { people, leaves });
+      expect(waitingFilingStep(atStep2, filer, context)).toMatchObject({
+        actor: { name: "Angelica Ramos" },
+        actingFor: { name: "Maricel Santos" },
+      });
+      // Paolo, named on no leave, can't
+      expect(decideFilingStep(atStep2, filer, asCaller(paolo), "Approved", context)).toBeNull();
+      const filing = approve(atStep2, filer, angelica, context);
+      expect(filing.steps[1]).toMatchObject({
+        decidedBy: angelica.userId,
+        actingFor: maricel.userId,
+      });
+      expect(waitingFor(filing, filer, context)).toBe("Celia Navarro");
+      // A leave with no field at all (filed before F1) reads the same
+      expect(
+        waitingFor(atStep2, filer, on("2026-12-08", { people, leaves: [herLeave({})] })),
+      ).toBe("Angelica Ramos");
+    });
+
+    it("7: her leave names none and she has no default reliever: step 2 waits until she is back on Dec 10 (FC9)", () => {
+      const leaves = [herLeave({ reliever: null })];
+      const filer = filerOf(rowena);
+      const filing = approve(filed(filer), filer, ramon);
       for (const key of ["2026-12-07", "2026-12-08", "2026-12-09"]) {
-        expect(waitingFilingStep(filing, filer, on(key, PEOPLE))).toMatchObject({
+        expect(waitingFilingStep(filing, filer, on(key, { leaves }))).toMatchObject({
           step: 2,
           holder: { name: "Maricel Santos" },
           actor: null,
           actingFor: null,
         });
-        for (const who of [maricel, paolo, ramon, celia]) {
+        for (const who of [maricel, paolo, angelica, ramon, celia]) {
           expect(
-            decideFilingStep(filing, filer, asCaller(who), "Approved", on(key, PEOPLE)),
+            decideFilingStep(filing, filer, asCaller(who), "Approved", on(key, { leaves })),
           ).toBeNull();
         }
       }
-      expect(waitingFor(filing, filer, on("2026-12-10", PEOPLE))).toBe("Maricel Santos");
+      expect(waitingFor(filing, filer, on("2026-12-10", { leaves }))).toBe("Maricel Santos");
     });
 
-    it("FC2: the stand-in acts only inside the range", () => {
+    it("RA1: the reliever acts only on her leave days", () => {
       const filer = filerOf(rowena);
       const filing = approve(filed(filer), filer, ramon);
-      // Her leave runs to Dec 11, the stand-in only to Dec 9
-      const longer = [approvedLeave(maricel, "2026-12-07", "2026-12-11")];
-      const at = (todayKey) =>
-        contextFor({ people: withPaolo, leaves: longer, todayKey });
-      expect(waitingFor(filing, filer, at("2026-12-09"))).toBe("Paolo Garcia");
-      expect(waitingFor(filing, filer, at("2026-12-10"))).toBeNull();
+      expect(waitingFor(filing, filer, on("2026-12-06"))).toBe("Maricel Santos");
+      expect(waitingFor(filing, filer, on("2026-12-07"))).toBe("Paolo Garcia");
+      expect(waitingFor(filing, filer, on("2026-12-09"))).toBe("Paolo Garcia");
+      expect(waitingFor(filing, filer, on("2026-12-10"))).toBe("Maricel Santos");
+      expect(
+        decideFilingStep(filing, filer, asCaller(paolo), "Approved", on("2026-12-10")),
+      ).toBeNull();
     });
 
-    it("decision 3: the stand-in takes step 1 of the HR staff's filings too", () => {
+    it("decision 3: the reliever takes step 1 of the HR staff's filings too", () => {
       const filer = filerOf(angelica);
       const filing = approve(filed(filer, on("2026-12-08")), filer, paolo, on("2026-12-08"));
       expect(filing.steps[0]).toMatchObject({ decidedBy: paolo.userId, actingFor: maricel.userId });
       expect(waitingFor(filing, filer, on("2026-12-08"))).toBe("Celia Navarro");
     });
 
-    it("8: Paolo files while he stands in for her: nobody can act on step 1, it waits", () => {
+    it("8: Paolo files while he is the reliever on her leave: nobody can act on step 1, it waits", () => {
       const filer = filerOf(paolo);
       const filing = filed(filer, on("2026-12-08"));
       expect(stagesOf(filing)).toEqual([HR_HEAD, VICE_PRESIDENT]);
@@ -398,17 +431,73 @@ describe("the worked examples (2.7, filing column)", () => {
       ).toBeNull();
     });
 
-    it("FC4 with a stand-in: Angelica's approver Paolo, also Maricel's stand-in, is asked once", () => {
+    it("16: Paolo's own VL on Dec 8, approved later, naming Angelica: Dec 8 waits (nothing passes on), Dec 9 Paolo acts", () => {
+      const leaves = [
+        herLeave(),
+        approvedLeave(paolo, "2026-12-08", "2026-12-08", { reliever: angelica }),
+      ];
+      const people = replace(PEOPLE, withDefault(paolo, angelica));
+      const filer = filerOf(rowena);
+      const filing = approve(filed(filer), filer, ramon);
+      expect(waitingFilingStep(filing, filer, on("2026-12-08", { people, leaves }))).toMatchObject({
+        holder: { name: "Maricel Santos" },
+        actor: null,
+      });
+      for (const who of [angelica, paolo, maricel]) {
+        expect(
+          decideFilingStep(filing, filer, asCaller(who), "Approved", on("2026-12-08", { people, leaves })),
+        ).toBeNull();
+      }
+      expect(waitingFor(filing, filer, on("2026-12-09", { people, leaves }))).toBe("Paolo Garcia");
+    });
+
+    it("17: her leave still Pending on Dec 8: Maricel holds step 2 herself; Paolo can't act", () => {
+      const leaves = [herLeave({ status: "Pending", reliever: paolo })];
+      const filer = filerOf(rowena);
+      const filing = approve(filed(filer), filer, ramon);
+      const context = on("2026-12-08", { leaves });
+      expect(waitingFilingStep(filing, filer, context)).toMatchObject({
+        actor: { name: "Maricel Santos" },
+        actingFor: null,
+      });
+      expect(decideFilingStep(filing, filer, asCaller(paolo), "Approved", context)).toBeNull();
+      expect(approve(filing, filer, maricel, context).steps[1]).not.toHaveProperty("actingFor");
+    });
+
+    it("18 (FC4, RA7): Angelica's approver Paolo, also the reliever on Maricel's leave, approves both steps in one action", () => {
       const filer = filerOf(angelica, { approverId: paolo.userId });
       const filing = approve(filed(filer, on("2026-12-08")), filer, paolo, on("2026-12-08"));
       expect(filing.step).toBe(3);
       expect(filing.steps[0]).not.toHaveProperty("actingFor");
       expect(filing.steps[1]).toMatchObject({
+        stage: HR_HEAD,
         status: "Approved",
         skipReason: "same person",
         decidedBy: paolo.userId,
         actingFor: maricel.userId,
       });
+      expect(waitingFor(filing, filer, on("2026-12-08"))).toBe("Celia Navarro");
+    });
+
+    it("19 (RA3, Dec 3 question 1): Paolo resigns or moves department during her leave: step 2 waits, no fallback to her default reliever", () => {
+      const filer = filerOf(rowena);
+      const filing = approve(filed(filer), filer, ramon);
+      const movedPaolo = { ...paolo, department: "Operations" };
+      for (const people of [
+        // Resigned Dec 7: no longer among the Active people
+        replace(PEOPLE, withDefault(maricel, angelica)).filter((one) => one !== paolo),
+        replace(PEOPLE, withDefault(maricel, angelica), movedPaolo),
+      ]) {
+        const context = on("2026-12-08", { people });
+        expect(waitingFilingStep(filing, filer, context)).toMatchObject({
+          holder: { name: "Maricel Santos" },
+          actor: null,
+          actingFor: null,
+        });
+        for (const who of [angelica, movedPaolo, maricel]) {
+          expect(decideFilingStep(filing, filer, asCaller(who), "Approved", context)).toBeNull();
+        }
+      }
     });
   });
 
@@ -426,19 +515,23 @@ describe("the worked examples (2.7, filing column)", () => {
     expect(waitingFor(filing, filer)).toBe("Celia Navarro");
   });
 
-  it("11: Celia away when Rowena's step 3 comes up: it waits (no stand-ins in the Board)", () => {
+  it("11 (RA5): Celia away on a leave naming a reliever when Rowena's step 3 comes up: it waits (a Board member's reliever doesn't approve)", () => {
     const filer = filerOf(rowena);
     const atStep3 = approve(approve(filed(filer), filer, ramon), filer, maricel);
-    const people = replace([...PEOPLE], withStandIn(celia, clerk));
+    const people = replace([...PEOPLE], withDefault(celia, clerk));
     const context = contextFor({
       people,
-      leaves: [approvedLeave(celia, "2026-12-08", "2026-12-08")],
+      leaves: [approvedLeave(celia, "2026-12-08", "2026-12-08", { reliever: clerk })],
     });
     expect(waitingFilingStep(atStep3, filer, context)).toMatchObject({
       step: 3,
       holder: { name: "Celia Navarro" },
       actor: null,
+      actingFor: null,
     });
+    for (const who of [clerk, gregorio, celia]) {
+      expect(decideFilingStep(atStep3, filer, asCaller(who), "Approved", context)).toBeNull();
+    }
   });
 
   it("12: Carlo (probationary, Procurement): Arnel, then Maricel, then Celia", () => {
@@ -505,10 +598,15 @@ describe("who acts, worked out at each decision (FC1, FC3)", () => {
     expect(waitingFor(withApprover, filerOf(rowena), context)).toBe("Ramon Domingo");
   });
 
-  it("FC1: a holder who resigned can't act, and nobody stands in", () => {
+  it("FC1: a holder who resigned can't act, and no reliever acts for them", () => {
     const filer = filerOf(rowena);
     const filing = filed(filer);
-    const context = contextFor({ people: PEOPLE.filter((one) => one !== ramon) });
+    // Ramon resigned during his Approved leave, which named Tomas
+    const tomas = person("Tomas Lim", "Operations", "Foreman");
+    const context = contextFor({
+      people: [...PEOPLE.filter((one) => one !== ramon), tomas],
+      leaves: [approvedLeave(ramon, "2026-12-07", "2026-12-09", { reliever: tomas })],
+    });
     expect(waitingFilingStep(filing, filer, context)).toMatchObject({ holder: null, actor: null });
   });
 

@@ -5,7 +5,7 @@
 // - The chain is built at the start of each round (buildChain): the HR head, then the
 //   Vice President, then the President, for everyone but those two. Who holds a step is
 //   worked out each time (stepHolders, from utils/approvers.js), never stored, so a new
-//   HR head takes over the requests waiting on the old one. No stand-in takes a step.
+//   HR head takes over the requests waiting on the old one. No reliever takes a step.
 // - Nobody decides their own pay. The sender doesn't approve either, not even through the
 //   employee an Admin is linked to. The one exception, marked on the request, is the main
 //   account on the President's change.

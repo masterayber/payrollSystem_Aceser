@@ -1,22 +1,20 @@
 // Who holds each approval step, and who may act for it today (approvers and roles plan,
-// PR R2; utils/approvers.js): the people lookups shared by filings and pay changes, FC1
-// and FC2 (can act, stand-ins in and out of their range) and SI1 to SI5 (picking a
-// stand-in). The people are the plan's sample company (section 2.7). Rule numbers are
-// the plan's. Nothing calls these yet: the routes come in R3 and F1.
+// PRs R2 and R3b; utils/approvers.js): the people lookups shared by filings and pay
+// changes, FC1 (can act) and RA1 to RA5 (revision 7: while a holder is on an Approved
+// leave, the reliever named on it, else their default reliever, acts for them). The
+// people are the plan's sample company (section 2.7). Rule numbers are the plan's.
+// Nothing calls these yet: the routes come in F1.
 const mongoose = require("mongoose");
 
 const { STAGES } = require("../config/approvals");
 const {
-  MESSAGES,
   isHrDepartment,
   departmentHeadOf,
   hrHeadOf,
   approverOf,
   stageHolders,
-  standInOf,
+  relieverOf,
   stepActor,
-  standInPickerRefusal,
-  checkStandIn,
 } = require("../utils/approvers");
 
 const id = () => new mongoose.Types.ObjectId();
@@ -63,21 +61,24 @@ const DROPDOWN = {
   },
 };
 
-// Maricel away Dec 7 to 9, with Paolo picked as her stand-in for those days (example 6)
-const AWAY = { from: "2026-12-07", to: "2026-12-09" };
-const approvedLeave = (who, from, to, status = "Approved") => ({
+// A leave of `who`, as the loader gives it: Approved unless `status` says otherwise. It
+// names `reliever` when given one (null: names none); with no `reliever` key at all it
+// has no field, as every leave filed before F1.
+const leaveOf = (who, from, to, { status = "Approved", appliedAt, ...rest } = {}) => ({
   userId: who.userId,
   status,
   startDate: day(from),
   endDate: day(to),
+  ...(appliedAt ? { appliedAt: new Date(appliedAt) } : {}),
+  ...("reliever" in rest ? { relieverId: rest.reliever?.userId ?? null } : {}),
 });
-const withStandIn = (holder, standIn, range = AWAY) => ({
+// Maricel's Approved VL Dec 7 to 9 naming Paolo (example 6)
+const maricelAway = (extra = { reliever: paolo }) =>
+  leaveOf(maricel, "2026-12-07", "2026-12-09", extra);
+// The holder with a default reliever (Settings > Approvers)
+const withDefault = (holder, reliever) => ({
   ...holder,
-  standIn: {
-    userId: standIn.userId,
-    from: day(range.from),
-    to: day(range.to),
-  },
+  relieverId: reliever.userId,
 });
 const replace = (people, ...changed) =>
   people.map(
@@ -98,8 +99,6 @@ const filerOf = (who, extra = {}) => ({
   position: who.position,
   ...extra,
 });
-
-const refusal = (status, error) => ({ status, error });
 
 describe("the HR department (BD2)", () => {
   it.each([
@@ -246,9 +245,9 @@ describe("stageHolders: who holds a stage now (FC3: worked out each time)", () =
   });
 });
 
-describe("standInOf (FC2: only inside the stand-in's range)", () => {
-  const away = withStandIn(maricel, paolo);
-  const people = replace(PEOPLE, away);
+describe("relieverOf (RA1 to RA3, RA5: who acts for a holder on leave)", () => {
+  const names = (holder, extra) =>
+    relieverOf(holder, contextFor(extra))?.name ?? null;
 
   it.each([
     ["2026-12-06", null],
@@ -256,122 +255,207 @@ describe("standInOf (FC2: only inside the stand-in's range)", () => {
     ["2026-12-08", "Paolo Garcia"],
     ["2026-12-09", "Paolo Garcia"],
     ["2026-12-10", null],
-  ])("on %s: %p", (todayKey, name) => {
-    const standIn = standInOf(away, contextFor({ people, todayKey }));
-    expect(standIn?.name ?? null).toBe(name);
+  ])("RA1: only on the days of her Approved leave: on %s, %p", (todayKey, name) => {
+    expect(names(maricel, { leaves: [maricelAway()], todayKey })).toBe(name);
   });
 
-  it("reads days sent as text too, and a one-day range", () => {
-    const oneDay = {
-      ...maricel,
-      standIn: { userId: paolo.userId, from: "2026-12-08", to: "2026-12-08" },
-    };
-    expect(standInOf(oneDay, contextFor())).toBe(paolo);
-    expect(standInOf(oneDay, contextFor({ todayKey: "2026-12-09" }))).toBeNull();
+  it("RA1 (example 17): a Pending or Disapproved leave doesn't count, nor being away without one", () => {
+    const holder = withDefault(maricel, angelica);
+    for (const status of ["Pending", "Disapproved"]) {
+      expect(names(holder, { leaves: [maricelAway({ status, reliever: paolo })] })).toBeNull();
+    }
+    // Away with no leave at all: the default reliever doesn't act either
+    expect(names(holder, {})).toBeNull();
+    // Someone else's leave naming Paolo doesn't make him hers
+    expect(names(holder, { leaves: [leaveOf(arnel, "2026-12-08", "2026-12-08", { reliever: paolo })] })).toBeNull();
   });
 
-  it("none when not set, resigned, moved to another department, the holder themself, or in the Board", () => {
-    const context = contextFor();
-    expect(standInOf(maricel, context)).toBeNull();
-    expect(standInOf({ ...maricel, standIn: null }, context)).toBeNull();
-    expect(standInOf(withStandIn(maricel, liza), context)).toBeNull();
-    expect(standInOf(withStandIn(maricel, ramon), context)).toBeNull();
-    expect(standInOf(withStandIn(maricel, maricel), context)).toBeNull();
+  it("RA2: the reliever named on the leave comes first, even with a default reliever set", () => {
+    const holder = withDefault(maricel, angelica);
+    expect(names(holder, { leaves: [maricelAway()] })).toBe("Paolo Garcia");
+    // The id as text, as a lean read may give it
+    const asText = { ...maricelAway(), relieverId: String(paolo.userId) };
+    expect(names(holder, { leaves: [asText] })).toBe("Paolo Garcia");
+  });
+
+  it("RA2 (example 6b, decided bb): a leave naming none, or with no field (before F1), falls to the default reliever as set now", () => {
+    for (const leave of [maricelAway({ reliever: null }), maricelAway({})]) {
+      expect(names(withDefault(maricel, angelica), { leaves: [leave] })).toBe("Angelica Ramos");
+      // A default reliever changed during the leave takes over at once
+      expect(names(withDefault(maricel, paolo), { leaves: [leave] })).toBe("Paolo Garcia");
+      // Example 7: none named, none set
+      expect(names(maricel, { leaves: [leave] })).toBeNull();
+    }
+  });
+
+  it("RA2 (decided z): two Approved leaves covering the day: the one filed last names the reliever", () => {
+    const first = maricelAway({ reliever: paolo, appliedAt: "2026-12-01T01:00:00Z" });
+    const last = leaveOf(maricel, "2026-12-08", "2026-12-08", {
+      reliever: angelica,
+      appliedAt: "2026-12-02T01:00:00Z",
+    });
+    expect(names(maricel, { leaves: [first, last] })).toBe("Angelica Ramos");
+    expect(names(maricel, { leaves: [last, first] })).toBe("Angelica Ramos");
+    // The last one names none: the default reliever, not the earlier leave's
+    const lastNamesNone = { ...last, relieverId: null };
+    expect(
+      names(withDefault(maricel, paolo), { leaves: [first, lastNamesNone] }),
+    ).toBe("Paolo Garcia");
+    expect(names(maricel, { leaves: [first, lastNamesNone] })).toBeNull();
+    // On Dec 9 only the first covers the day
+    expect(names(maricel, { leaves: [first, last], todayKey: "2026-12-09" })).toBe(
+      "Paolo Garcia",
+    );
+  });
+
+  it("RA3 (example 19, Dec 3 question 1): a named reliever who resigned or moved department is nobody; no fallback to the default reliever", () => {
+    const holder = withDefault(maricel, angelica);
+    // Resigned: not among the Active people
+    expect(names(holder, { leaves: [maricelAway({ reliever: liza })] })).toBeNull();
+    expect(
+      names(holder, {
+        leaves: [maricelAway()],
+        people: PEOPLE.filter((one) => one !== paolo),
+      }),
+    ).toBeNull();
+    // Moved to Operations during her leave
     const movedPaolo = { ...paolo, department: "Operations" };
     expect(
-      standInOf(away, contextFor({ people: replace(PEOPLE, movedPaolo) })),
+      names(holder, { leaves: [maricelAway()], people: replace(PEOPLE, movedPaolo) }),
     ).toBeNull();
-    // Answer 9: no stand-ins in the Board, even one stored
+    // Another department's employee named on the leave
+    expect(names(holder, { leaves: [maricelAway({ reliever: ramon })] })).toBeNull();
+  });
+
+  it("RA3: the default reliever must qualify too; the holder named as their own reliever is nobody", () => {
+    const leaves = [maricelAway({ reliever: null })];
+    expect(names(withDefault(maricel, liza), { leaves })).toBeNull();
+    expect(names(withDefault(maricel, ramon), { leaves })).toBeNull();
+    expect(names(withDefault(maricel, maricel), { leaves })).toBeNull();
+    expect(names(maricel, { leaves: [maricelAway({ reliever: maricel })] })).toBeNull();
+    // Spelled differently, still the same department
+    const respelled = { ...paolo, department: " hr " };
+    expect(
+      names(maricel, { leaves: [maricelAway()], people: replace(PEOPLE, respelled) }),
+    ).toBe("Paolo Garcia");
+  });
+
+  it("RA5 (decided dd): never for a holder in the Board, whoever the leave or the default names", () => {
     const clerk = person("Cora Clerk", "Board", "Clerk");
-    expect(
-      standInOf(withStandIn(celia, clerk), contextFor({ people: [...PEOPLE, clerk] })),
-    ).toBeNull();
-    // A range with a missing day
-    expect(
-      standInOf({ ...maricel, standIn: { userId: paolo.userId, from: day("2026-12-07") } }, context),
-    ).toBeNull();
+    const people = [...PEOPLE, clerk];
+    for (const holder of [celia, gregorio]) {
+      const leaves = [leaveOf(holder, "2026-12-08", "2026-12-08", { reliever: clerk })];
+      expect(names(withDefault(holder, clerk), { people, leaves })).toBeNull();
+    }
+    expect(relieverOf(null, contextFor())).toBeNull();
   });
 });
 
-describe("stepActor: who acts for a stage today (FC1, FC2, FC9)", () => {
-  const away = withStandIn(maricel, paolo);
-  const leaves = [approvedLeave(maricel, "2026-12-07", "2026-12-09")];
-  const people = replace(PEOPLE, away);
+describe("stepActor: who acts for a stage today (FC1, FC9, RA1 to RA5)", () => {
+  const leaves = [maricelAway()];
   const actor = (stage, filer, extra) => {
-    const { holder, actor: who, standingIn } = stepActor(
+    const { holder, actor: who, relieving } = stepActor(
       stage,
       filer,
       contextFor(extra),
     );
-    return [holder?.name ?? null, who?.name ?? null, standingIn];
+    return [holder?.name ?? null, who?.name ?? null, relieving];
   };
 
   it("the holder, when they can act", () => {
-    expect(actor(STAGES.HR_HEAD, filerOf(rowena), { people })).toEqual([
+    expect(actor(STAGES.HR_HEAD, filerOf(rowena), {})).toEqual([
       "Maricel Santos",
       "Maricel Santos",
       false,
     ]);
   });
 
-  it("example 6: the holder on an Approved leave today, and the stand-in in range acts for them", () => {
+  it("example 6: the holder on an Approved leave today, and the reliever named on it acts for them", () => {
     for (const todayKey of ["2026-12-07", "2026-12-08", "2026-12-09"]) {
-      expect(
-        actor(STAGES.HR_HEAD, filerOf(rowena), { people, leaves, todayKey }),
-      ).toEqual(["Maricel Santos", "Paolo Garcia", true]);
+      expect(actor(STAGES.HR_HEAD, filerOf(rowena), { leaves, todayKey })).toEqual([
+        "Maricel Santos",
+        "Paolo Garcia",
+        true,
+      ]);
     }
     // Back on Dec 10
     expect(
-      actor(STAGES.HR_HEAD, filerOf(rowena), {
-        people,
-        leaves,
-        todayKey: "2026-12-10",
-      }),
+      actor(STAGES.HR_HEAD, filerOf(rowena), { leaves, todayKey: "2026-12-10" }),
     ).toEqual(["Maricel Santos", "Maricel Santos", false]);
   });
 
-  it("decision 3: the stand-in takes every filing step the holder has, step 1 for HR staff included", () => {
+  it("example 6b: her leave names none, and her default reliever acts", () => {
     expect(
-      actor(STAGES.HEAD, filerOf(angelica), { people, leaves }),
-    ).toEqual(["Maricel Santos", "Paolo Garcia", true]);
+      actor(STAGES.HR_HEAD, filerOf(rowena), {
+        people: replace(PEOPLE, withDefault(maricel, angelica)),
+        leaves: [maricelAway({ reliever: null })],
+      }),
+    ).toEqual(["Maricel Santos", "Angelica Ramos", true]);
   });
 
-  it("example 7: nobody, and the step waits, with no stand-in or one out of range", () => {
-    expect(actor(STAGES.HR_HEAD, filerOf(rowena), { leaves })).toEqual([
+  it("RA1 reach (decision 3, decided cc): every filing step the holder has; an approver's reliever takes step 1", () => {
+    // The HR head's reliever: step 1 of HR staff too
+    expect(actor(STAGES.HEAD, filerOf(angelica), { leaves })).toEqual([
+      "Maricel Santos",
+      "Paolo Garcia",
+      true,
+    ]);
+    // Rowena's approver Tomas on leave, naming Ramon
+    const tomas = person("Tomas Lim", "Operations", "Foreman");
+    expect(
+      actor(STAGES.APPROVER, filerOf(rowena, { approverId: tomas.userId }), {
+        people: [...PEOPLE, tomas],
+        leaves: [leaveOf(tomas, "2026-12-08", "2026-12-08", { reliever: ramon })],
+      }),
+    ).toEqual(["Tomas Lim", "Ramon Domingo", true]);
+  });
+
+  it("example 7: nobody, and the step waits, when her leave names none and she has no default reliever", () => {
+    expect(
+      actor(STAGES.HR_HEAD, filerOf(rowena), {
+        leaves: [maricelAway({ reliever: null })],
+      }),
+    ).toEqual(["Maricel Santos", null, false]);
+  });
+
+  it("RA4 (Dec 3 answer 6, example 16): nobody when the reliever is on leave too; nothing passes on to their own reliever", () => {
+    const both = [
+      ...leaves,
+      leaveOf(paolo, "2026-12-08", "2026-12-08", { reliever: angelica }),
+    ];
+    const people = replace(PEOPLE, withDefault(paolo, angelica));
+    expect(actor(STAGES.HR_HEAD, filerOf(rowena), { people, leaves: both })).toEqual([
       "Maricel Santos",
       null,
       false,
     ]);
-    const later = withStandIn(maricel, paolo, { from: "2026-12-09", to: "2026-12-11" });
+    // Dec 9: Paolo is back and acts again
     expect(
       actor(STAGES.HR_HEAD, filerOf(rowena), {
-        people: replace(PEOPLE, later),
-        leaves,
+        people,
+        leaves: both,
+        todayKey: "2026-12-09",
       }),
-    ).toEqual(["Maricel Santos", null, false]);
+    ).toEqual(["Maricel Santos", "Paolo Garcia", true]);
   });
 
-  it("nobody when the stand-in is on leave too", () => {
-    const both = [...leaves, approvedLeave(paolo, "2026-12-08", "2026-12-08")];
-    expect(
-      actor(STAGES.HR_HEAD, filerOf(rowena), { people, leaves: both }),
-    ).toEqual(["Maricel Santos", null, false]);
-  });
-
-  it("a Pending or Disapproved leave doesn't keep anyone from acting", () => {
+  it("RA1 (example 17): a Pending or Disapproved leave doesn't keep anyone from acting", () => {
     for (const status of ["Pending", "Disapproved"]) {
-      const asked = [approvedLeave(maricel, "2026-12-07", "2026-12-09", status)];
       expect(
-        actor(STAGES.HR_HEAD, filerOf(rowena), { people, leaves: asked }),
+        actor(STAGES.HR_HEAD, filerOf(rowena), {
+          leaves: [maricelAway({ status, reliever: paolo })],
+        }),
       ).toEqual(["Maricel Santos", "Maricel Santos", false]);
     }
   });
 
-  it("FC1: never the filer; example 8, the stand-in who filed, leaves nobody", () => {
-    // Paolo files while he stands in for Maricel, who is away
-    expect(
-      actor(STAGES.HR_HEAD, filerOf(paolo), { people, leaves }),
-    ).toEqual(["Maricel Santos", null, false]);
+  it("FC1, RA4: never the filer; example 8, the reliever who filed, leaves nobody", () => {
+    // Paolo files while he is the reliever on Maricel's leave
+    expect(actor(STAGES.HR_HEAD, filerOf(paolo), { leaves })).toEqual([
+      "Maricel Santos",
+      null,
+      false,
+    ]);
     // A holder who is the filer (made the head after filing) can't act on it either
     expect(actor(STAGES.HEAD, filerOf(ramon), {})).toEqual([
       "Ramon Domingo",
@@ -393,164 +477,28 @@ describe("stepActor: who acts for a stage today (FC1, FC2, FC9)", () => {
     ).toEqual([null, null, false]);
   });
 
-  it("example 11: the Vice President away has no stand-in (answer 9)", () => {
+  it("example 11, RA5 (Dec 3 answer 4): the Vice President or the President away: the step waits, whoever is named", () => {
     const clerk = person("Cora Clerk", "Board", "Clerk");
-    const vpAway = withStandIn(celia, clerk);
+    for (const [stage, holder] of [
+      [STAGES.VICE_PRESIDENT, celia],
+      [STAGES.PRESIDENT, gregorio],
+    ]) {
+      expect(
+        actor(stage, filerOf(rowena), {
+          people: [...replace(PEOPLE, withDefault(holder, clerk)), clerk],
+          leaves: [leaveOf(holder, "2026-12-08", "2026-12-08", { reliever: clerk })],
+        }),
+      ).toEqual([holder.name, null, false]);
+    }
+  });
+
+  it("RA5 (decided dd): checked by stage, so a Vice President recorded under HR gets no reliever either", () => {
+    const hrVp = { ...celia, department: "HR" };
     expect(
       actor(STAGES.VICE_PRESIDENT, filerOf(rowena), {
-        people: [...replace(PEOPLE, vpAway), clerk],
-        leaves: [approvedLeave(celia, "2026-12-08", "2026-12-08")],
+        people: replace(PEOPLE, withDefault(hrVp, angelica)),
+        leaves: [leaveOf(celia, "2026-12-08", "2026-12-08", { reliever: paolo })],
       }),
     ).toEqual(["Celia Navarro", null, false]);
-  });
-});
-
-describe("who may pick a stand-in (SI1, AP7)", () => {
-  const context = contextFor();
-  const main = { _id: id(), role: "Super Admin" };
-  const rhea = { _id: id(), role: "Admin" };
-  const asCaller = ({ userId }) => ({ _id: userId, role: "Employee" });
-  const notYours = refusal(403, "You can't pick a stand-in for this employee.");
-
-  it("the main account, and an Admin with the Approvers tick", () => {
-    expect(standInPickerRefusal(main, rowena, context)).toBeNull();
-    expect(
-      standInPickerRefusal(rhea, rowena, { ...context, canManageApprovers: true }),
-    ).toBeNull();
-  });
-
-  it("AP7: not that Admin for its own linked employee", () => {
-    const linked = { ...rhea, linkedEmployeeId: rowena.userId };
-    expect(
-      standInPickerRefusal(linked, rowena, { ...context, canManageApprovers: true }),
-    ).toEqual(refusal(403, "You can't act on your own employee record."));
-    // The main account has no linked employee
-    expect(
-      standInPickerRefusal({ ...main, linkedEmployeeId: rowena.userId }, rowena, context),
-    ).toBeNull();
-  });
-
-  it("decision 5: the head of the person's department, for anyone in it, the head included", () => {
-    expect(standInPickerRefusal(asCaller(ramon), rowena, context)).toBeNull();
-    expect(standInPickerRefusal(asCaller(ramon), ramon, context)).toBeNull();
-    expect(standInPickerRefusal(asCaller(maricel), paolo, context)).toBeNull();
-  });
-
-  it("nobody else: an Admin without the tick, another department's head, the HR head outside HR, a colleague", () => {
-    for (const [caller, who] of [
-      [rhea, rowena],
-      [asCaller(arnel), rowena],
-      [asCaller(maricel), rowena],
-      [asCaller(rowena), ramon],
-      [asCaller(rowena), rowena],
-      [asCaller(celia), mia],
-      [asCaller(gregorio), celia],
-    ]) {
-      expect(standInPickerRefusal(caller, who, context)).toEqual(notYours);
-    }
-    // A head who has since left the department
-    const moved = { ...ramon, department: "Marketing" };
-    expect(
-      standInPickerRefusal(asCaller(moved), rowena, {
-        ...context,
-        people: replace(PEOPLE, moved),
-      }),
-    ).toEqual(notYours);
-  });
-});
-
-describe("checkStandIn (SI2 to SI5)", () => {
-  const ramonCaller = { _id: ramon.userId, role: "Employee" };
-  const context = contextFor();
-  const check = (who, body, extra = {}) =>
-    checkStandIn(who.userId, body, ramonCaller, { ...context, ...extra });
-  const days = refusal(
-    400,
-    "Enter the stand-in's first and last day, ending today or later.",
-  );
-
-  it("gives what to save: the stand-in, the days as Dates at 00:00 UTC, and who set it", () => {
-    expect(
-      check(ramon, { userId: String(rowena.userId), from: "2026-12-07", to: "2026-12-09" }),
-    ).toEqual({
-      standIn: {
-        userId: rowena.userId,
-        from: day("2026-12-07"),
-        to: day("2026-12-09"),
-        setBy: ramon.userId,
-      },
-    });
-  });
-
-  it("SI3: a range that started earlier is fine while it ends today or later; one day is fine", () => {
-    for (const [from, to] of [
-      ["2026-12-01", "2026-12-08"],
-      ["2026-12-08", "2026-12-08"],
-      ["2027-01-04", "2027-01-08"],
-    ]) {
-      expect(check(paolo, { userId: angelica.userId, from, to }).error).toBeUndefined();
-    }
-  });
-
-  it("SI5: null clears it", () => {
-    expect(check(maricel, { userId: null })).toEqual({ standIn: null });
-  });
-
-  it("AP2: the person must be an Active employee", () => {
-    for (const userId of [liza.userId, id(), null, undefined]) {
-      expect(
-        checkStandIn(userId, { userId: paolo.userId, ...AWAY }, ramonCaller, context),
-      ).toEqual(refusal(404, "Employee not found."));
-    }
-  });
-
-  it("SI4: no stand-ins in the Board, to set or to clear", () => {
-    for (const body of [{ userId: gregorio.userId, ...AWAY }, { userId: null }]) {
-      expect(check(celia, body)).toEqual(
-        refusal(400, "Board members' requests are decided by the President."),
-      );
-    }
-  });
-
-  it("SI2: not the person; an Active colleague of the same department", () => {
-    expect(check(maricel, { userId: maricel.userId, ...AWAY })).toEqual(
-      refusal(400, "An employee can't be their own stand-in."),
-    );
-    const pickHr = refusal(
-      400,
-      "Pick an active employee of the HR department as the stand-in.",
-    );
-    for (const userId of [ramon.userId, liza.userId, id(), undefined, "x"]) {
-      expect(check(maricel, { userId, ...AWAY })).toEqual(pickHr);
-    }
-    expect(check(maricel, undefined)).toEqual(pickHr);
-    const loner = person("Lou Loner", "", "Staff");
-    const other = person("Oli Other", "", "Staff");
-    expect(
-      check(loner, { userId: other.userId, ...AWAY }, { people: [...PEOPLE, loner, other] }),
-    ).toEqual(
-      refusal(400, "Pick an active employee of the same department as the stand-in."),
-    );
-  });
-
-  it("SI3: real days, the first on or before the last, the last today or later", () => {
-    for (const [from, to] of [
-      [undefined, undefined],
-      ["2026-12-07", undefined],
-      ["2026-02-30", "2026-03-02"],
-      ["Dec 7", "Dec 9"],
-      ["2026-12-09", "2026-12-07"],
-      ["2026-12-01", "2026-12-07"],
-      [20261207, 20261209],
-    ]) {
-      expect(check(maricel, { userId: paolo.userId, from, to })).toEqual(days);
-    }
-  });
-
-  it("messages say nothing of \"her\" or \"his\"", () => {
-    const texts = Object.values(MESSAGES).map((message) =>
-      typeof message === "function" ? message("HR") : message,
-    );
-    expect(texts.join("\n")).not.toMatch(/\b(her|his|him|she|he)\b/i);
   });
 });
