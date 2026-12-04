@@ -166,6 +166,30 @@
   outline-offset: 2px;
 }
 
+/* A value the server always refuses to rename or remove: a muted lock, centred where
+   the pencil and bin would be (two 34px buttons and their 4px gap) */
+.manage-settings .manage-row-locked {
+  justify-content: center;
+  width: 72px;
+}
+
+.manage-settings .manage-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  color: var(--neutral-color-70);
+  cursor: help;
+}
+
+/* A refused list change, above the cards. Scrolled into view, it stops 16px below the
+   80px header (index.css). */
+.manage-settings .manage-list-error {
+  margin: 0;
+  scroll-margin: 96px 0 16px;
+}
+
 .manage-settings .manage-empty {
   padding: 20px 14px;
   border: 1px dashed var(--gray-300);
@@ -370,7 +394,8 @@
 
 /* Here the menu is a fixed 64px bar under a 68px header (index.css) */
 @media (max-width: 768px) {
-  .manage-settings .manage-heads-alerts {
+  .manage-settings .manage-heads-alerts,
+  .manage-settings .manage-list-error {
     scroll-margin-top: 148px;
   }
 }

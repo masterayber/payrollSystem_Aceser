@@ -11,6 +11,14 @@ const {
 } = require("../utils/logisticsAccess");
 const { findDuplicate, positionsIn } = require("../utils/dropdownValues");
 const {
+  PROTECTED_DEPARTMENTS,
+  PROTECTED_POSITIONS,
+} = require("../config/approvals");
+const {
+  RESERVED_DEPARTMENTS,
+  RESERVED_POSITIONS,
+} = require("../config/logistics");
+const {
   MESSAGES,
   isApprovalValue,
   isBoardDepartment,
@@ -105,11 +113,36 @@ const heldPositionRefusal = (dropdown, department) => {
   return held === undefined ? null : protectedRefusal("positions", held);
 };
 
-// Route for fetching dropdown options
+// `lists` joined in order, without a value that repeats one before it (ignoring capitals
+// and outer spaces, like normalize)
+const joinLists = (...lists) => {
+  const seen = new Set();
+  return lists.flat().filter((value) => {
+    const key = normalize(value);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+// The values protectedRefusal always refuses to remove or rename: the pay change
+// approvals' own (config/approvals.js), then the Logistics module's (config/logistics.js).
+// Settings > Manage shows these rows with a lock in place of the pencil and bin.
+const LOCKED = {
+  departments: joinLists(PROTECTED_DEPARTMENTS, RESERVED_DEPARTMENTS),
+  positions: joinLists(PROTECTED_POSITIONS, RESERVED_POSITIONS),
+};
+
+// Route for fetching dropdown options: the Dropdown document as stored, plus `locked`
+// ({ departments, positions }). No document answers null, as before.
 router.get("/", requireAdmin, async (req, res) => {
   try {
     const dropdownOptions = await Dropdown.findOne();
-    res.json(dropdownOptions);
+    res.json(
+      dropdownOptions
+        ? { ...dropdownOptions.toJSON(), locked: LOCKED }
+        : dropdownOptions,
+    );
   } catch (error) {
     res.status(500).json({ message: "Failed to fetch dropdown options" });
   }
@@ -379,7 +412,7 @@ router.delete("/:field/delete", changesList("list.remove"), async (req, res) => 
   }
 
   if (!option) {
-    return res.status(400).json({ error: "Option is required for deletion." });
+    return res.status(400).json({ message: "Option is required for deletion." });
   }
 
   try {
@@ -407,7 +440,7 @@ router.delete("/:field/delete", changesList("list.remove"), async (req, res) => 
     });
 
     if (!updatedDoc) {
-      return res.status(404).json({ error: "Dropdown option not found" });
+      return res.status(404).json({ message: "Dropdown option not found" });
     }
 
     res.status(200).json({
@@ -415,7 +448,8 @@ router.delete("/:field/delete", changesList("list.remove"), async (req, res) => 
       updatedList: updatedDoc[field],
     });
   } catch (error) {
-    res.status(500).json({ error: "Internal Server Error" });
+    console.error("Error deleting dropdown option:", error);
+    res.status(500).json({ message: "Internal Server Error" });
   }
 });
 

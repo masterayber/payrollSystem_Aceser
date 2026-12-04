@@ -440,4 +440,24 @@ describe("the saves", () => {
     );
     expect(savedText({}, "reliever")).toBe("Default reliever saved.");
   });
+
+  test("set back to None, the green message says cleared", () => {
+    const row = { name: "Angelica Ramos" };
+    expect(savedText(row, "approver", { cleared: true })).toBe(
+      "Approver cleared for Angelica Ramos.",
+    );
+    expect(savedText(row, "reliever", { cleared: true })).toBe(
+      "Default reliever cleared for Angelica Ramos.",
+    );
+    expect(savedText({}, "approver", { cleared: true })).toBe(
+      "Approver cleared.",
+    );
+    expect(savedText(null, "reliever", { cleared: true })).toBe(
+      "Default reliever cleared.",
+    );
+    // A person picked still says saved
+    expect(savedText(row, "approver", { cleared: false })).toBe(
+      "Approver saved for Angelica Ramos.",
+    );
+  });
 });

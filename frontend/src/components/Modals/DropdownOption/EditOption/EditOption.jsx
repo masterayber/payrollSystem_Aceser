@@ -2,7 +2,10 @@ import { useState, useEffect } from "react";
 import ReactDOM from "react-dom";
 import "../../Modal.css";
 import PropTypes from "prop-types";
+import { EMPTY_INPUT_TEXT } from "../AddOption/AddOption";
 
+// Like the Add box: the typed text stays until the page closes the box after the save
+// works, and `error` is the page's red line for a refused save.
 const EditOptionModal = ({
   title,
   message,
@@ -11,8 +14,10 @@ const EditOptionModal = ({
   confirmText,
   cancelText,
   currentOption,
+  error = "",
 }) => {
   const [option, setOption] = useState(currentOption || "");
+  const [inputError, setInputError] = useState("");
 
   useEffect(() => {
     document.documentElement.style.overflow = "hidden";
@@ -27,12 +32,15 @@ const EditOptionModal = ({
 
   const handleEditClick = () => {
     if (option.trim() === "") {
-      alert("Input cannot be empty");
+      setInputError(EMPTY_INPUT_TEXT);
       return;
     }
+    setInputError("");
     onEditOption(option);
-    setOption("");
   };
+
+  const redLine = inputError || error;
+
   return ReactDOM.createPortal(
     <div className="modal">
       <div className="modal-content">
@@ -46,9 +54,15 @@ const EditOptionModal = ({
             name="option"
             placeholder="Edit Option"
             value={option}
+            aria-invalid={redLine ? "true" : undefined}
             onChange={(e) => setOption(e.target.value)}
           />
         </div>
+        {redLine && (
+          <p className="feedback-message error" role="alert">
+            {redLine}
+          </p>
+        )}
         <div className="modal-buttons">
           <button onClick={onClose} className="btn modal-button">
             {cancelText}
@@ -71,6 +85,7 @@ EditOptionModal.propTypes = {
   confirmText: PropTypes.string,
   cancelText: PropTypes.string,
   currentOption: PropTypes.string,
+  error: PropTypes.string,
 };
 
 export default EditOptionModal;

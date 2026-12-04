@@ -128,13 +128,24 @@ const AdminApproversSettings = () => {
     setSaveCount((count) => count + 1);
     try {
       await API.put(`/api/approvers/${row.userId}`, linkBody(field, value));
-      setSuccess(savedText(row, field));
+      setSuccess(savedText(row, field, { cleared: !value }));
       await loadRows();
     } catch (error) {
       setActionError(refusalText(error, APPROVERS_TEXT.saveFailed));
     } finally {
       setBusyId("");
     }
+  };
+
+  // A green line about a row that may now be filtered away goes with the change
+  const handleDepartmentChange = (event) => {
+    setDepartment(event.target.value);
+    setSuccess("");
+  };
+
+  const handleSearchChange = (event) => {
+    setSearch(event.target.value);
+    setSuccess("");
   };
 
   const filtered = Boolean(departmentValue || search.trim());
@@ -152,7 +163,7 @@ const AdminApproversSettings = () => {
             <span>Department</span>
             <select
               value={departmentValue}
-              onChange={(event) => setDepartment(event.target.value)}
+              onChange={handleDepartmentChange}
             >
               {departments.map((option) => (
                 <option key={option.value || "all"} value={option.value}>
@@ -167,7 +178,7 @@ const AdminApproversSettings = () => {
               type="search"
               value={search}
               placeholder="Name or employee ID"
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={handleSearchChange}
             />
           </label>
         </div>
@@ -186,25 +197,29 @@ const AdminApproversSettings = () => {
           </div>
         )}
 
-        {actionError && (
-          <p
-            key={`error-${saveCount}`}
-            className="feedback-message error approvers-notice"
-            role="alert"
-          >
-            {actionError}
-          </p>
-        )}
+        {/* The space for a save's green or red box is kept, so the table doesn't move
+            down when one appears */}
+        <div className="approvers-notice-slot">
+          {actionError && (
+            <p
+              key={`error-${saveCount}`}
+              className="feedback-message error approvers-notice"
+              role="alert"
+            >
+              {actionError}
+            </p>
+          )}
 
-        {success && (
-          <p
-            key={`success-${saveCount}`}
-            className="feedback-message success approvers-notice"
-            role="status"
-          >
-            {success}
-          </p>
-        )}
+          {success && (
+            <p
+              key={`success-${saveCount}`}
+              className="feedback-message success approvers-notice"
+              role="status"
+            >
+              {success}
+            </p>
+          )}
+        </div>
 
         {loading && rows.length === 0 && (
           <p className="approvers-empty">{APPROVERS_TEXT.loading}</p>

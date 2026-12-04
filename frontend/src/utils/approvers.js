@@ -237,8 +237,10 @@ export const linkBody = (field, value) => ({
 });
 
 // The green message after a save names the field and the employee, so a save on
-// another row reads differently: "Default reliever saved for Angelica Ramos."
-export const savedText = (row, field) => {
+// another row reads differently: "Default reliever saved for Angelica Ramos." Set back
+// to None (`cleared`), it says so: "Approver cleared for Angelica Ramos."
+export const savedText = (row, field, { cleared = false } = {}) => {
   const label = LINK_LABELS[field] ?? LINK_LABELS.approver;
-  return row?.name ? `${label} saved for ${row.name}.` : `${label} saved.`;
+  const verb = cleared ? "cleared" : "saved";
+  return row?.name ? `${label} ${verb} for ${row.name}.` : `${label} ${verb}.`;
 };
