@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const filingStepSchema = require("./filingStep");
 
 const overtimeApplicationSchema = new mongoose.Schema({
   userId: {
@@ -21,6 +22,10 @@ const overtimeApplicationSchema = new mongoose.Schema({
     default: "Pending",
   },
   appliedAt: { type: Date, default: Date.now },
+  // The approval chain built when it was filed (FC3), and the place of the waiting step
+  // from 1. Requests from before F1 have neither.
+  steps: { type: [filingStepSchema], default: undefined },
+  step: { type: Number },
 });
 
 module.exports = mongoose.model(

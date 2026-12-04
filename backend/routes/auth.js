@@ -28,6 +28,15 @@ const { ignoreCase } = require("../utils/ignoreCase");
 const { manilaToday } = require("../utils/leaveCredits");
 const { ownSettings } = require("../utils/payVisibility");
 const { logActivity } = require("../middleware/activityLog");
+const { loadApproves } = require("../utils/filingApproval");
+
+// Decision 10: whether the Approvals page shows. A failed read hides it rather than
+// failing the sign-in.
+const approvesOf = (user) =>
+  loadApproves(user).catch((err) => {
+    console.error("Approvals flag error:", err);
+    return false;
+  });
 
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
 
@@ -111,14 +120,21 @@ router.post("/login", async (req, res) => {
       },
     );
 
-    const [employee, settings, attendance, leaveRequests, overtimeRequests] =
-      await Promise.all([
-        Employee.findOne({ userId: user._id }).lean(),
-        Settings.findOne({ userId: user._id }).lean(),
-        Attendance.find({ userId: user._id }).lean(),
-        LeaveApplication.find({ userId: user._id }).lean(),
-        OvertimeApplication.find({ userId: user._id }).lean(),
-      ]);
+    const [
+      employee,
+      settings,
+      attendance,
+      leaveRequests,
+      overtimeRequests,
+      approves,
+    ] = await Promise.all([
+      Employee.findOne({ userId: user._id }).lean(),
+      Settings.findOne({ userId: user._id }).lean(),
+      Attendance.find({ userId: user._id }).lean(),
+      LeaveApplication.find({ userId: user._id }).lean(),
+      OvertimeApplication.find({ userId: user._id }).lean(),
+      approvesOf(user),
+    ]);
 
     const userObj = stripPrivateFields(user.toObject());
 
@@ -131,6 +147,7 @@ router.post("/login", async (req, res) => {
       attendance: (attendance || []).map(toClientAttendance),
       leaveRequests: leaveRequests || [],
       overtimeRequests: overtimeRequests || [],
+      approves,
     };
 
     res.status(200).json({
@@ -461,14 +478,21 @@ router.get("/me", requireAuthenticatedBeforePasswordChange, async (req, res) => 
       return res.status(404).json({ message: "User not found" });
     }
 
-    const [employee, settings, attendance, leaveRequests, overtimeRequests] =
-      await Promise.all([
-        Employee.findOne({ userId: user._id }).lean(),
-        Settings.findOne({ userId: user._id }).lean(),
-        Attendance.find({ userId: user._id }).lean(),
-        LeaveApplication.find({ userId: user._id }).lean(),
-        OvertimeApplication.find({ userId: user._id }).lean(),
-      ]);
+    const [
+      employee,
+      settings,
+      attendance,
+      leaveRequests,
+      overtimeRequests,
+      approves,
+    ] = await Promise.all([
+      Employee.findOne({ userId: user._id }).lean(),
+      Settings.findOne({ userId: user._id }).lean(),
+      Attendance.find({ userId: user._id }).lean(),
+      LeaveApplication.find({ userId: user._id }).lean(),
+      OvertimeApplication.find({ userId: user._id }).lean(),
+      approvesOf(user),
+    ]);
 
     stripPrivateFields(user);
 
@@ -482,6 +506,7 @@ router.get("/me", requireAuthenticatedBeforePasswordChange, async (req, res) => 
         attendance: (attendance || []).map(toClientAttendance),
         leaveRequests: leaveRequests || [],
         overtimeRequests: overtimeRequests || [],
+        approves,
       },
     });
   } catch (err) {
