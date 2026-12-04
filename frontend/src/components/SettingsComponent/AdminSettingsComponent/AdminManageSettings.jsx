@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import PropTypes from "prop-types";
-import { IconEdit, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconEdit, IconLock, IconPlus, IconTrash } from "@tabler/icons-react";
 import API from "../../../api";
 import AddModal from "../../Modals/DropdownOption/AddOption/AddOption";
 import EditModal from "../../Modals/DropdownOption/EditOption/EditOption";
@@ -10,6 +10,7 @@ import ConfirmedMessageModal from "../../Modals/Confirmed/ConfirmedMessageModal"
 import Dropdown from "../../Dropdown/Dropdown";
 import { UserContext } from "../../../context/UserContext";
 import { refusalText } from "../../../utils/feedback";
+import { LOCK_TITLE, isLocked } from "../../../utils/manageLocks";
 import {
   HEAD_TEXT,
   candidateLabel,
@@ -47,14 +48,31 @@ const DROPDOWN_TYPES = [
   // Add dropdowns here when needed
 ];
 
+// The console gets only faults: no reply at all, or the server failed (5xx). A refusal
+// (4xx) is expected and shows on screen.
+const logFault = (label, error) => {
+  const status = error?.response?.status;
+  if (!status || status >= 500) console.error(label, error);
+};
+
+const ACTION_FAILED = "An error occurred while processing request.";
+
 const singularOf = (type) =>
   type === "positions"
     ? "Position"
     : DROPDOWN_TYPES.find((d) => d.key === type)?.singular || "";
 
 // The rows of one card; Edit and Delete are icon buttons labelled for screen readers.
-// `renderHead` adds the Head column (Departments only).
-const OptionList = ({ options, emptyText, onEdit, onDelete, renderHead }) => {
+// `renderHead` adds the Head column (Departments only). A row `isRowLocked` says the
+// server always refuses shows a lock instead of the two icons.
+const OptionList = ({
+  options,
+  emptyText,
+  onEdit,
+  onDelete,
+  renderHead,
+  isRowLocked,
+}) => {
   if (options.length === 0) {
     return <p className="manage-empty">{emptyText}</p>;
   }
@@ -73,26 +91,39 @@ const OptionList = ({ options, emptyText, onEdit, onDelete, renderHead }) => {
             {option}
           </span>
           {renderHead?.(option)}
-          <div className="manage-row-actions">
-            <button
-              type="button"
-              className="manage-icon-button"
-              title="Edit"
-              aria-label={`Edit ${option}`}
-              onClick={() => onEdit(option)}
-            >
-              <IconEdit size={18} stroke={2} />
-            </button>
-            <button
-              type="button"
-              className="manage-icon-button danger"
-              title="Delete"
-              aria-label={`Delete ${option}`}
-              onClick={() => onDelete(option)}
-            >
-              <IconTrash size={18} stroke={2} />
-            </button>
-          </div>
+          {isRowLocked?.(option) ? (
+            <div className="manage-row-actions manage-row-locked">
+              <span
+                className="manage-lock"
+                role="img"
+                title={LOCK_TITLE}
+                aria-label={`${option}: ${LOCK_TITLE}`}
+              >
+                <IconLock size={18} stroke={2} aria-hidden="true" />
+              </span>
+            </div>
+          ) : (
+            <div className="manage-row-actions">
+              <button
+                type="button"
+                className="manage-icon-button"
+                title="Edit"
+                aria-label={`Edit ${option}`}
+                onClick={() => onEdit(option)}
+              >
+                <IconEdit size={18} stroke={2} />
+              </button>
+              <button
+                type="button"
+                className="manage-icon-button danger"
+                title="Delete"
+                aria-label={`Delete ${option}`}
+                onClick={() => onDelete(option)}
+              >
+                <IconTrash size={18} stroke={2} />
+              </button>
+            </div>
+          )}
         </li>
       ))}
     </ul>
@@ -105,6 +136,7 @@ OptionList.propTypes = {
   onEdit: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,
   renderHead: PropTypes.func,
+  isRowLocked: PropTypes.func,
 };
 
 // One department's head. `row` is null while the heads load or when they can't be shown.
@@ -318,6 +350,9 @@ const AdminManageSettings = () => {
     employmentTypes: [],
     positions: {},
   });
+  // The values the server always refuses to rename or remove: { departments, positions },
+  // or null when the reply had none (then every row shows its icons)
+  const [locked, setLocked] = useState(null);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -335,6 +370,10 @@ const AdminManageSettings = () => {
 
   // A list change is being saved: another click on Confirm does nothing
   const [isSaving, setIsSaving] = useState(false);
+  // A refused add or edit: the red line inside the Add or Edit box
+  const [boxError, setBoxError] = useState("");
+  // A refused delete: the red box above the lists
+  const [listError, setListError] = useState("");
 
   // Department heads: the server's rows, or null while they load or can't be shown
   const [heads, setHeads] = useState(null);
@@ -367,6 +406,21 @@ const AdminManageSettings = () => {
     }
   }, [alertsScroll]);
 
+  // The same for the red box above the lists
+  const listAlert = useRef(null);
+  const [listErrorScroll, setListErrorScroll] = useState(0);
+
+  useEffect(() => {
+    if (listErrorScroll > 0) {
+      listAlert.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [listErrorScroll]);
+
+  const showListError = (text) => {
+    setListError(text);
+    setListErrorScroll((count) => count + 1);
+  };
+
   // `scroll`: bring a failure into view. Not when Manage opens, so the page doesn't jump.
   const loadHeads = useCallback(async ({ scroll = true } = {}) => {
     const request = ++headsRequest.current;
@@ -383,7 +437,7 @@ const AdminManageSettings = () => {
       }
     } catch (error) {
       if (request !== headsRequest.current) return;
-      console.error("Error loading department heads:", error);
+      logFault("Error loading department heads:", error);
       // Heads that may be old are not left on screen, nor a picker that lists them
       setHeads(null);
       setPickDepartment("");
@@ -426,13 +480,14 @@ const AdminManageSettings = () => {
       };
 
       setDropdownOptions(safeData);
+      setLocked(data?.locked || null);
       // Clear the picked department once it's renamed or deleted
       setSelectedDepartment((prev) =>
         safeData.departments.includes(prev) ? prev : "",
       );
     } catch (error) {
       if (request !== dropdownsRequest.current) return;
-      console.error("Error fetching dropdowns:", error);
+      logFault("Error fetching dropdowns:", error);
       // Set Default empty state on error
       setDropdownOptions({
         designations: [],
@@ -443,18 +498,27 @@ const AdminManageSettings = () => {
     }
   };
 
+  // A new action starts without the last refusal's words
+  const clearRefusals = () => {
+    setBoxError("");
+    setListError("");
+  };
+
   const handleAddClick = (type) => {
+    clearRefusals();
     setCurrentDropdownType(type);
     setIsAddModalOpen(true);
   };
 
   const handleEditClick = (type, option) => {
+    clearRefusals();
     setCurrentDropdownType(type);
     setSelectedOption(option);
     setIsEditModalOpen(true);
   };
 
   const handleDeleteClick = (type, option) => {
+    clearRefusals();
     setCurrentDropdownType(type);
     setSelectedOption(option);
     setConfirmAction("delete");
@@ -462,12 +526,14 @@ const AdminManageSettings = () => {
   };
 
   const handleConfirmAdd = (newOption) => {
+    setBoxError("");
     setOptionToAdd(newOption);
     setConfirmAction("add");
     setIsConfirmModalOpen(true);
   };
 
   const handleConfirmEdit = (newOption) => {
+    setBoxError("");
     setOptionToAdd(newOption);
     setConfirmAction("edit");
     setIsConfirmModalOpen(true);
@@ -477,17 +543,25 @@ const AdminManageSettings = () => {
     if (isSaving) return;
     const isDepartments = currentDropdownType === "departments";
 
+    // An add or edit refusal goes back into its box, which keeps the typed text; a
+    // delete refusal goes to the red box above the lists
+    const showRefusal = (text) => {
+      setIsConfirmModalOpen(false);
+      if (confirmAction === "delete") showListError(text);
+      else setBoxError(text);
+    };
+
     setIsSaving(true);
     try {
       if (confirmAction === "add" && !optionToAdd?.trim()) {
-        alert("Please enter a valid option.");
+        showRefusal("Please enter a valid option.");
         return;
       }
 
       const isPositions = currentDropdownType === "positions";
 
       if (isPositions && !selectedDepartment) {
-        alert("Please select a department");
+        showRefusal("Please select a department");
         return;
       }
 
@@ -525,7 +599,7 @@ const AdminManageSettings = () => {
       const body = bodyMap[confirmAction];
 
       if (!method || !body) {
-        alert("Invalid Action.");
+        showRefusal("Invalid Action.");
         return;
       }
 
@@ -539,16 +613,14 @@ const AdminManageSettings = () => {
       setIsConfirmModalOpen(false);
       setIsAddModalOpen(false);
       setIsEditModalOpen(false);
+      clearRefusals();
 
       setTimeout(() => setIsConfirmedMessageModalOpen(true), 300);
     } catch (error) {
-      console.error(`Error during ${confirmAction}:`, error);
+      logFault(`Error during ${confirmAction}:`, error);
       // The change may still have been saved (its reply was lost)
       if (isDepartments) loadHeads();
-      alert(
-        error.response?.data?.message ||
-          "An error occurred while processing request.",
-      );
+      showRefusal(refusalText(error, ACTION_FAILED));
     } finally {
       setIsSaving(false);
     }
@@ -602,7 +674,7 @@ const AdminManageSettings = () => {
       }
       setHeadSuccess(data?.message || HEAD_TEXT.saved);
     } catch (error) {
-      console.error("Error saving department head:", error);
+      logFault("Error saving department head:", error);
       // The screen may be out of date; 404: the department or the employee is gone. The
       // lists come first, so the page doesn't move after the scroll to the red box.
       if (error.response?.status === 404) await fetchDropdowns();
@@ -639,6 +711,16 @@ const AdminManageSettings = () => {
         <div className="setting-tab-title">
           <p>Manage Employment Configuration</p>
         </div>
+
+        {listError && (
+          <p
+            className="feedback-message error manage-list-error"
+            role="alert"
+            ref={listAlert}
+          >
+            {listError}
+          </p>
+        )}
 
         <div className="manage-grid">
           {DROPDOWN_TYPES.map((dropdown) => {
@@ -697,6 +779,11 @@ const AdminManageSettings = () => {
                   emptyText={`No ${dropdown.label.toLowerCase()} yet.`}
                   onEdit={(option) => handleEditClick(dropdown.key, option)}
                   onDelete={(option) => handleDeleteClick(dropdown.key, option)}
+                  isRowLocked={
+                    isDepartments
+                      ? (option) => isLocked(locked, "departments", option)
+                      : undefined
+                  }
                   renderHead={
                     isDepartments
                       ? (department) => (
@@ -749,6 +836,7 @@ const AdminManageSettings = () => {
               emptyText={positionsEmptyText}
               onEdit={(option) => handleEditClick("positions", option)}
               onDelete={(option) => handleDeleteClick("positions", option)}
+              isRowLocked={(option) => isLocked(locked, "positions", option)}
             />
           </section>
         </div>
@@ -762,8 +850,12 @@ const AdminManageSettings = () => {
               ? `Add a new position for ${selectedDepartment}:`
               : `Add a new ${singularOf(currentDropdownType)} option:`
           }
-          onClose={() => setIsAddModalOpen(false)}
+          onClose={() => {
+            setIsAddModalOpen(false);
+            setBoxError("");
+          }}
           onAddOption={handleConfirmAdd}
+          error={boxError}
           disabled={currentDropdownType === "positions" && !selectedDepartment}
         />
       )}
@@ -776,8 +868,12 @@ const AdminManageSettings = () => {
               ? `Edit the position in ${selectedDepartment}:`
               : `Edit the ${singularOf(currentDropdownType)} option:`
           }
-          onClose={() => setIsEditModalOpen(false)}
+          onClose={() => {
+            setIsEditModalOpen(false);
+            setBoxError("");
+          }}
           onEditOption={handleConfirmEdit}
+          error={boxError}
           confirmText="Edit"
           cancelText="Cancel"
           currentOption={selectedOption}

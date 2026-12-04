@@ -12,6 +12,13 @@
   margin: 0;
 }
 
+/* The space of one save's box is always kept, so the table doesn't move down when one
+   appears: one 21px line (14px at 1.5), 10px padding above and below, 1px borders. A
+   longer message on a narrow screen still grows it. */
+.approvers-settings .approvers-notice-slot {
+  min-height: 43px;
+}
+
 /* Each save's green or red box is drawn afresh, so a second save visibly shows its own */
 .approvers-settings .approvers-notice {
   animation: approvers-notice-in 0.3s ease-out;
