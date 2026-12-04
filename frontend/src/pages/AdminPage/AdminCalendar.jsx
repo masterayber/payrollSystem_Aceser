@@ -11,9 +11,11 @@ import ConfirmModal from "../../components/Modals/Confirm/ConfirmModal";
 import ImportHolidaysModal from "../../components/Modals/ImportHolidays/ImportHolidaysModal";
 import {
   HOLIDAY_TYPE_OPTIONS,
+  NO_HOLIDAYS_THIS_MONTH,
   formatHolidayDate,
   holidayDateKey,
   holidayDayName,
+  holidaysInMonth,
   holidayTypeLabel,
 } from "../../utils/holidays";
 import { currentManilaYear } from "../../utils/thirteenthMonth";
@@ -53,6 +55,15 @@ const AdminCalendar = () => {
   const [removingId, setRemovingId] = useState("");
   // The year the import's preview is open for, or null while it is closed
   const [importYear, setImportYear] = useState(null);
+  // The month grid: the month it shows, and that year's holidays, loaded on their own
+  // (the grid and the List of Holidays can show different years). Read again with the
+  // list after a save, a removal or an import (reloadKey).
+  const [gridDate, setGridDate] = useState(() => new Date());
+  const [gridHolidays, setGridHolidays] = useState([]);
+  const [gridLoading, setGridLoading] = useState(true);
+  const [gridLoadError, setGridLoadError] = useState("");
+  const gridYear = gridDate.getFullYear();
+  const gridMonth = gridDate.getMonth();
 
   // The import is offered for this Manila year and the next one only (Manila's year,
   // whatever the PC's time zone); the server refuses any other year
@@ -85,6 +96,45 @@ const AdminCalendar = () => {
       cancelled = true;
     };
   }, [year, reloadKey]);
+
+  // A failed load leaves the grid working with no marks, and says so on the Events card
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadGridHolidays = async () => {
+      setGridLoading(true);
+      setGridLoadError("");
+      try {
+        const { data } = await API.get("/api/holidays", {
+          params: { year: gridYear },
+        });
+        if (cancelled) return;
+        setGridHolidays(Array.isArray(data) ? data : []);
+      } catch (error) {
+        if (cancelled) return;
+        setGridHolidays([]);
+        setGridLoadError(
+          refusalText(
+            error,
+            "Could not load the holidays for the calendar. Reload the page.",
+          ),
+        );
+      } finally {
+        if (!cancelled) setGridLoading(false);
+      }
+    };
+
+    loadGridHolidays();
+    return () => {
+      cancelled = true;
+    };
+  }, [gridYear, reloadKey]);
+
+  const monthHolidays = holidaysInMonth(gridHolidays, gridYear, gridMonth);
+  const gridMonthLabel = gridDate.toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
 
   // Another year's rows are dropped at once, so the old year is never shown under the new one
   const showYear = (nextYear) => {
@@ -181,15 +231,26 @@ const AdminCalendar = () => {
   return (
     <div className="main-content admin-calendar-page">
       <div className="data-card admin-month-card">
-        <CalendarComponent isAdmin />
+        <CalendarComponent
+          isAdmin
+          currentDate={gridDate}
+          setCurrentDate={setGridDate}
+          holidays={gridHolidays}
+        />
       </div>
 
       <div className="data-card-container admin-calendar-lists">
         <div className="data-card admin-calendar-list-card">
           <div className="user-track-title">
-            <p>Events</p>
+            <p>{`Holidays in ${gridMonthLabel}`}</p>
             <IconDotsVertical stroke={2} />
           </div>
+
+          {gridLoadError && (
+            <p className="feedback-message error" role="alert">
+              {gridLoadError}
+            </p>
+          )}
 
           <div className="table calendar-events-table">
             <div className="table-header">
@@ -200,42 +261,41 @@ const AdminCalendar = () => {
                 <p>Day</p>
               </article>
               <article className="table-header-container">
-                <p>Event</p>
+                <p>Holiday</p>
               </article>
             </div>
-            <div className="table-content">
-              <article className="table-content-container">
-                <p>03/04/25</p>
-              </article>
-              <article className="table-content-container">
-                <p>Tuesday</p>
-              </article>
-              <article className="table-content-container">
-                <p>PT</p>
-              </article>
-            </div>
-            <div className="table-content">
-              <article className="table-content-container">
-                <p>03/06/25</p>
-              </article>
-              <article className="table-content-container">
-                <p>Thursday</p>
-              </article>
-              <article className="table-content-container">
-                <p>PT</p>
-              </article>
-            </div>
-            <div className="table-content">
-              <article className="table-content-container">
-                <p>03/11/25</p>
-              </article>
-              <article className="table-content-container">
-                <p>Tuesday</p>
-              </article>
-              <article className="table-content-container">
-                <p>PT</p>
-              </article>
-            </div>
+
+            {monthHolidays.map((holiday) => {
+              const dateKey = holidayDateKey(holiday.date);
+
+              return (
+                <div className="table-content" key={holiday.id || dateKey}>
+                  <article className="table-content-container">
+                    <p>{formatHolidayDate(dateKey)}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{holidayDayName(dateKey)}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p
+                      title={`${holiday.name} (${holidayTypeLabel(
+                        holiday.type,
+                      )})`}
+                    >
+                      {holiday.name}
+                    </p>
+                  </article>
+                </div>
+              );
+            })}
+
+            {monthHolidays.length === 0 && gridLoading && (
+              <p className="calendar-events-empty">Loading...</p>
+            )}
+
+            {monthHolidays.length === 0 && !gridLoading && !gridLoadError && (
+              <p className="calendar-events-empty">{NO_HOLIDAYS_THIS_MONTH}</p>
+            )}
           </div>
         </div>
 

@@ -84,3 +84,52 @@ export const formatHolidayDate = (dateKey) => {
   const pad = (n) => String(n).padStart(2, "0");
   return `${pad(parts.month)}/${pad(parts.day)}/${pad(parts.year % 100)}`;
 };
+
+// The Admin Calendar's Events card, when the grid's month has no holiday
+export const NO_HOLIDAYS_THIS_MONTH = "No holidays this month.";
+
+// The holidays of one month of the grid (`monthIndex` 0 for January, as Date counts it),
+// in date order. A holiday whose date is not a real "YYYY-MM-DD" day is skipped.
+export const holidaysInMonth = (holidays, year, monthIndex) =>
+  (Array.isArray(holidays) ? holidays : [])
+    .map((holiday) => ({ holiday, parts: keyParts(holiday?.date) }))
+    .filter(
+      ({ parts }) =>
+        parts && parts.year === year && parts.month === monthIndex + 1,
+    )
+    .sort((a, b) =>
+      holidayDateKey(a.holiday.date).localeCompare(
+        holidayDateKey(b.holiday.date),
+      ),
+    )
+    .map(({ holiday }) => holiday);
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+// A grid day's label when it is a holiday: "Friday, December 25, 2026: Christmas Day,
+// Regular Holiday" (the date part reads like the grid's other days). Read from the key
+// itself, so the browser's time zone can't move the day; "" for a key that is not a date.
+export const holidayDayLabel = (dateKey, holiday) => {
+  const parts = keyParts(dateKey);
+  if (!parts) return "";
+
+  const day = `${WEEKDAY_NAMES[parts.weekday]}, ${MONTH_NAMES[parts.month - 1]} ${parts.day}, ${parts.year}`;
+  const details = [
+    String(holiday?.name || "").trim(),
+    holidayTypeLabel(holiday?.type),
+  ].filter(Boolean);
+  return details.length > 0 ? `${day}: ${details.join(", ")}` : day;
+};

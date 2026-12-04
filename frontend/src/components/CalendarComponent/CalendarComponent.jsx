@@ -2,6 +2,7 @@ import { useState } from "react";
 import PropTypes from "prop-types";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { isWeekendKey } from "../../utils/dateFormatter";
+import { holidayDayLabel, holidaysByDate } from "../../utils/holidays";
 import "./CalendarComponent.css";
 
 const CalendarComponent = ({
@@ -10,6 +11,10 @@ const CalendarComponent = ({
   setCurrentDate: setCurrentDateProp,
   userId,
   isAdmin = false,
+  // Optional: the list from GET /api/holidays. When given, a holiday day gets the
+  // calendar-holiday mark and its label adds the holiday's name and type; without it the
+  // grid is exactly as before.
+  holidays,
 }) => {
   const [selectedDay, setSelectedDay] = useState(null);
   const [internalDate, setInternalDate] = useState(new Date());
@@ -97,6 +102,16 @@ const CalendarComponent = ({
     return null;
   };
 
+  const showHolidays = Array.isArray(holidays);
+  const holidayByKey = showHolidays ? holidaysByDate(holidays) : {};
+
+  // The grid day's "YYYY-MM-DD" key, compared as a string with the holidays' keys
+  const dayKey = (day) =>
+    `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(
+      2,
+      "0",
+    )}-${String(day).padStart(2, "0")}`;
+
   const monthDays = getMonthDays(
     currentDate.getFullYear(),
     currentDate.getMonth(),
@@ -157,6 +172,11 @@ const CalendarComponent = ({
             <tr key={index}>
               {week.map((day, idx) => {
                 const dayBadge = day ? getDayBadge(day) : null;
+                const holiday =
+                  day && showHolidays ? holidayByKey[dayKey(day)] : null;
+                const holidayLabel = holiday
+                  ? holidayDayLabel(dayKey(day), holiday)
+                  : "";
 
                 return (
                   <td
@@ -165,6 +185,7 @@ const CalendarComponent = ({
                       day && isCurrentMonth && day === today ? "today" : "",
                       day && day === selectedDay ? "selected" : "",
                       day && dayBadge ? `attendance-${dayBadge}` : "",
+                      holiday ? "calendar-holiday" : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
@@ -175,8 +196,10 @@ const CalendarComponent = ({
                       onClick={() => day && setSelectedDay(day)}
                       disabled={!day}
                       aria-pressed={day ? day === selectedDay : undefined}
+                      title={holidayLabel || undefined}
                       aria-label={
-                        day
+                        holidayLabel ||
+                        (day
                           ? new Date(
                               currentDate.getFullYear(),
                               currentDate.getMonth(),
@@ -187,7 +210,7 @@ const CalendarComponent = ({
                               day: "numeric",
                               year: "numeric",
                             })
-                          : undefined
+                          : undefined)
                       }
                     >
                       <span className="day-content">
@@ -195,6 +218,12 @@ const CalendarComponent = ({
                         {day && dayBadge && (
                           <span
                             className={`day-badge badge-${dayBadge}`}
+                            aria-hidden="true"
+                          ></span>
+                        )}
+                        {holiday && (
+                          <span
+                            className="calendar-holiday-mark"
                             aria-hidden="true"
                           ></span>
                         )}
@@ -207,6 +236,15 @@ const CalendarComponent = ({
           ))}
         </tbody>
       </table>
+
+      {isAdmin && showHolidays && (
+        <div className="calendar-legend">
+          <div className="legend-item">
+            <div className="legend-badge holiday"></div>
+            <span>Holiday</span>
+          </div>
+        </div>
+      )}
 
       {!isAdmin && (
         <div className="calendar-legend">
@@ -244,4 +282,11 @@ CalendarComponent.propTypes = {
   setCurrentDate: PropTypes.func,
   userId: PropTypes.string,
   isAdmin: PropTypes.bool,
+  holidays: PropTypes.arrayOf(
+    PropTypes.shape({
+      date: PropTypes.string,
+      name: PropTypes.string,
+      type: PropTypes.string,
+    }),
+  ),
 };
