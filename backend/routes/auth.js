@@ -24,6 +24,8 @@ const { VISIBLE_ROLE } = require("../utils/hiddenAccounts");
 const { savedTitleRefusal } = require("../utils/departmentHeads");
 const { checkNewPassword } = require("../utils/password");
 const { takenRefusal } = require("../utils/takenIdentifiers");
+const { ignoreCase } = require("../utils/ignoreCase");
+const { manilaToday } = require("../utils/leaveCredits");
 const { ownSettings } = require("../utils/payVisibility");
 const { logActivity } = require("../middleware/activityLog");
 
@@ -215,14 +217,16 @@ router.post("/signup", async (req, res) => {
 
     if (user.role === "Employee") {
       // A self sign-up starts on a basic pay of 0, marked "Pay needs an update" until
-      // someone who can see the pay enters the real amount
+      // someone who can see the pay enters the real amount. The start date is Manila's
+      // today at 00:00 UTC, the shape a date typed in Add Employee is saved in, so a
+      // sign-up before 8 AM Manila does not start on the day before.
       settingsData.general = {
         jobDescription: {
           designation: "",
           department: "",
           position: "",
           employmentType: defaultStatus,
-          startDate: new Date(),
+          startDate: new Date(`${manilaToday()}T00:00:00.000Z`),
           basicPay: 0,
           payNotSet: true,
           schedule: {
@@ -266,7 +270,8 @@ router.post("/forgot-password", async (req, res) => {
   }
 
   try {
-    const user = await User.findOne({ email });
+    // The account is found whatever capitals the email is typed in
+    const user = await User.findOne({ email: ignoreCase(email) });
 
     // A code for every email, so the wait and `expiresAt` do not depend on the lookup.
     // One for an email nobody has is never sent and expires unused.
@@ -279,9 +284,10 @@ router.post("/forgot-password", async (req, res) => {
 
     // Not waited for: a registered email is neither slower to answer nor able to show
     // a mail fault. A failed send is logged here on the server.
+    // The code goes to the address as stored on the account
     if (user) {
       Promise.resolve()
-        .then(() => sendEmail(email, code.otp))
+        .then(() => sendEmail(user.email, code.otp))
         .catch((err) => console.error("Forgot password email error:", err));
     }
 
@@ -364,8 +370,9 @@ router.post("/reset-password", async (req, res) => {
 
   try {
     // No account for the token's email answers like a bad token, so this step does
-    // not tell whether an email is registered either
-    const user = await User.findOne({ email });
+    // not tell whether an email is registered either. Capitals are ignored, like the
+    // forgot-password lookup that issued the code.
+    const user = await User.findOne({ email: ignoreCase(email) });
     if (!user) {
       return res.status(400).json({ message: INVALID_RESET_TOKEN });
     }

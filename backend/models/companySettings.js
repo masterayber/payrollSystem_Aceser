@@ -29,7 +29,7 @@ const companySettingsSchema = new mongoose.Schema(
     },
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: "Auth",
       default: null,
     },
   },
