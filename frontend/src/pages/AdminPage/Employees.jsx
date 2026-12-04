@@ -7,7 +7,7 @@ import ApproveEmployeeModal from "../../components/Modals/Approve/ApproveEmploye
 import "../../styles/AdminCSS/Employees.css";
 import Pagination from "../../components/Pagination/Pagination";
 import API from "../../api";
-import { activeFirst } from "../../utils/employees";
+import { activeFirst, matchesEmployeeSearch } from "../../utils/employees";
 import { manilaToday } from "../../utils/cutoff";
 import {
   isPayNotSet,
@@ -86,9 +86,7 @@ const Employees = () => {
     : [...activeEmployees, ...resignedEmployees];
 
   const filteredEmployees = listedEmployees.filter((employee) =>
-    Object.values(employee).some((value) =>
-      value.toString().toLowerCase().includes(searchQuery.toLowerCase()),
-    ),
+    matchesEmployeeSearch(employee, searchQuery),
   );
 
   const totalPages = Math.ceil(filteredEmployees.length / itemsPerPage);

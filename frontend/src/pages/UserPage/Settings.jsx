@@ -1,7 +1,7 @@
 import { useState } from "react";
 import GeneralSettings from "../../components/SettingsComponent/UserSettingsComponent/GeneralSettings";
 import ManageSettings from "../../components/SettingsComponent/UserSettingsComponent/ManageSettings";
-import AccessibilittySettings from "../../components/SettingsComponent/UserSettingsComponent/AccessibilittySettings";
+import AccessibilitySettings from "../../components/SettingsComponent/UserSettingsComponent/AccessibilitySettings";
 import AboutSettings from "../../components/SettingsComponent/UserSettingsComponent/AboutSettings";
 import "../../components/SettingsComponent/SettingsComponent.css";
 import "../../styles/UserCSS/Settings.css";
@@ -16,7 +16,7 @@ const settingsOptions = [
 const settingsContent = {
   general: <GeneralSettings />,
   privacy: <ManageSettings />,
-  accessibility: <AccessibilittySettings />,
+  accessibility: <AccessibilitySettings />,
   about: <AboutSettings />,
 };
 

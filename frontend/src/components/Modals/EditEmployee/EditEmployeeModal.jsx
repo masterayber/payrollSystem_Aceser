@@ -37,7 +37,7 @@ const EditEmployeeModal = ({
   const [isConfirmedModalOpen, setIsConfirmedModalOpen] = useState(false);
   const [isDeleted, setIsDeleted] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
-  // In-form { type, text } message (the password check before saving)
+  // In-form { type, text } message (the checks before saving and server refusals)
   const [message, setMessage] = useState(null);
   const [editEmployee, setEditEmployee] = useState({
     ...employee,
@@ -188,7 +188,10 @@ const EditEmployeeModal = ({
       !editEmployee.lastName.trim() ||
       !editEmployee.employeeId.trim()
     ) {
-      alert("Inputs cannot be empty");
+      setMessage({
+        type: "error",
+        text: "Fill in the first name, last name and Employee ID.",
+      });
       return;
     }
 
@@ -210,16 +213,23 @@ const EditEmployeeModal = ({
         excludeId: editEmployee._id,
       });
       const data = response.data;
-      let errorMsg = "";
-      if (data.email) errorMsg += "Email already exists. \n";
-      if (data.username) errorMsg += "Username already exists. \n";
-      if (data.employeeId) errorMsg += "Employee ID already exists. \n";
-      if (errorMsg) {
-        alert(errorMsg.trim());
+      const taken = [
+        data.email && "Email already exists.",
+        data.username && "Username already exists.",
+        data.employeeId && "Employee ID already exists.",
+      ].filter(Boolean);
+      if (taken.length > 0) {
+        setMessage({ type: "error", text: taken.join(" ") });
         return;
       }
     } catch (err) {
       console.error("Failed to check user:", err);
+      setMessage({
+        type: "error",
+        text:
+          err.response?.data?.message ||
+          "Could not check the email, username and Employee ID.",
+      });
       return;
     }
     setIsConfirmModalOpen(true);
@@ -243,6 +253,10 @@ const EditEmployeeModal = ({
       setTimeout(() => setIsConfirmedModalOpen(true), 300);
     } catch (error) {
       console.error("Error deleting employee", error);
+      setMessage({
+        type: "error",
+        text: error.response?.data?.message || "Could not delete the employee.",
+      });
     }
   };
 
@@ -284,16 +298,11 @@ const EditEmployeeModal = ({
     } catch (error) {
       console.error("Error updating employee:", error);
       setIsConfirmModalOpen(false);
-      // A refusal (e.g. "This employee's pay is not shared with you.") stays in the form
-      if (error.response?.status === 403) {
-        setMessage({
-          type: "error",
-          text:
-            error.response.data?.message || "Could not update the employee.",
-        });
-        return;
-      }
-      alert(error.response?.data?.message || "Could not update the employee.");
+      // Any refusal (e.g. "This employee's pay is not shared with you.") stays in the form
+      setMessage({
+        type: "error",
+        text: error.response?.data?.message || "Could not update the employee.",
+      });
     }
   };
 
@@ -604,7 +613,7 @@ const EditEmployeeModal = ({
                 <input
                   type="text"
                   name="timeIn"
-                  placeholder="HH:HH"
+                  placeholder="HH:MM"
                   value={editEmployee.jobDescription.schedule.timeIn}
                   onChange={handleChange}
                   maxLength={5}

@@ -92,7 +92,7 @@ const ProfilePhotoCropper = ({ imageSrc, userId, onClose, onCropComplete }) => {
       {isConfirmModalOpen && (
         <ConfirmModal
           title="Confirm Image"
-          message="Are you sure want to save this cropped image?"
+          message="Are you sure you want to save this cropped image?"
           onClose={() => setIsConfirmModalOpen(false)}
           onConfirm={handleCropConfirm}
         />

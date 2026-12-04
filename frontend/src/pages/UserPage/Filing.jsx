@@ -438,7 +438,7 @@ const Filing = () => {
           message={
             deleteTarget.type === "leave"
               ? `Are you sure you want to delete this leave request from ${deleteTarget.request?.leaveType || "this request"}? This action cannot be undone.`
-              : `Are you sure you want to delete this overtime request for ${formatFullMonthDate(deleteTarget.request?.selectedOvertime) || "this requst"}? This action cannot be undone.`
+              : `Are you sure you want to delete this overtime request for ${formatFullMonthDate(deleteTarget.request?.selectedOvertime) || "this request"}? This action cannot be undone.`
           }
           onClose={() => setIsDeleteModalOpen(false)}
           onConfirm={handleConfirmDelete}
