@@ -9,6 +9,10 @@ import ConfirmedMessageModal from "../Confirmed/ConfirmedMessageModal";
 import API from "../../../api";
 import { manilaToday } from "../../../utils/cutoff";
 import { checkPassword, PASSWORD_HINT } from "../../../utils/password";
+import {
+  missingAddEmployeeFields,
+  missingFieldsMessage,
+} from "../../../utils/employees";
 
 const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
@@ -33,7 +37,7 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
     timeOut: "",
   });
   const [hasChanges, setHasChanges] = useState(false);
-  // In-form { type, text } message (the password and basic pay checks before saving)
+  // In-form { type, text } message (the checks before saving and server refusals)
   const [message, setMessage] = useState(null);
 
   const [dropdownOptions, setDropdownOptions] = useState({
@@ -76,7 +80,10 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
     setHasChanges(true);
   };
 
-  const handleDropdownChange = (field, value) => {
+  const handleDropdownChange = (field, choice) => {
+    // The position list's "Select Position" row means no position
+    const value =
+      field === "position" && choice === "Select Position" ? "" : choice;
     const next = { ...addEmployee, [field]: value };
     // A regular employee needs a date of regularization; start with today
     if (
@@ -100,12 +107,10 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
   };
 
   const handleConfirmClick = async () => {
-    if (
-      !addEmployee.firstName.trim() ||
-      !addEmployee.lastName.trim() ||
-      !addEmployee.employeeId.trim()
-    ) {
-      alert("Inputs cannot be empty");
+    // Every field marked with a red star, named in one line
+    const missing = missingAddEmployeeFields(addEmployee);
+    if (missing.length > 0) {
+      setMessage({ type: "error", text: missingFieldsMessage(missing) });
       return;
     }
 
@@ -115,12 +120,8 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
       return;
     }
 
-    // Required for every admin; the server gives the same message for a blank
+    // A blank basic pay is named in the missing-fields line above
     const basicPay = String(addEmployee.basicPay).trim();
-    if (!basicPay) {
-      setMessage({ type: "warning", text: "Basic pay is required." });
-      return;
-    }
     if (!Number.isFinite(Number(basicPay)) || Number(basicPay) < 0) {
       setMessage({
         type: "warning",
@@ -137,16 +138,23 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
         employeeId: addEmployee.employeeId,
       });
       const data = response.data;
-      let errorMsg = "";
-      if (data.email) errorMsg += "Email already exists.\n";
-      if (data.username) errorMsg += "Username already exists.\n";
-      if (data.employeeId) errorMsg += "Employee ID already exists.\n";
-      if (errorMsg) {
-        alert(errorMsg.trim());
+      const taken = [
+        data.email && "Email already exists.",
+        data.username && "Username already exists.",
+        data.employeeId && "Employee ID already exists.",
+      ].filter(Boolean);
+      if (taken.length > 0) {
+        setMessage({ type: "error", text: taken.join(" ") });
         return;
       }
     } catch (err) {
       console.error("Failed to check user:", err);
+      setMessage({
+        type: "error",
+        text:
+          err.response?.data?.message ||
+          "Could not check the email, username and Employee ID.",
+      });
       return;
     }
 
@@ -173,15 +181,11 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
     } catch (error) {
       console.error("Failed adding employee:", error);
       setIsConfirmModalOpen(false);
-      // A refusal (no access to add employees) stays in the form
-      if (error.response?.status === 403) {
-        setMessage({
-          type: "error",
-          text: error.response.data?.message || "Could not add the employee.",
-        });
-        return;
-      }
-      alert(error.response?.data?.message || "Could not add the employee.");
+      // Any refusal (no access to add employees, a bad value) stays in the form
+      setMessage({
+        type: "error",
+        text: error.response?.data?.message || "Could not add the employee.",
+      });
     }
   };
 

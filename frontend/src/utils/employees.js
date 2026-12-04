@@ -34,3 +34,65 @@ export const hireDateKey = (employee) => {
   );
   return value ? toManilaDate(value) : "";
 };
+
+// Add Employee's starred fields, in the order the form shows them, with the
+// label the form shows (Basic Pay without its "(monthly, PHP)" note)
+const ADD_EMPLOYEE_REQUIRED = [
+  ["firstName", "First Name"],
+  ["lastName", "Last Name"],
+  ["employeeId", "Employee ID"],
+  ["gender", "Gender"],
+  ["email", "Email"],
+  ["username", "Username"],
+  ["password", "Password"],
+  ["designation", "Designation"],
+  ["department", "Department"],
+  ["position", "Position"],
+  ["employmentType", "Employment Type"],
+  ["startDate", "Start Date"],
+  ["regularizationDate", "Date of Regularization"],
+  ["basicPay", "Basic Pay"],
+  ["timeIn", "Scheduled Time In"],
+  ["timeOut", "Scheduled Time Out"],
+];
+
+const isBlank = (value) =>
+  value === null || value === undefined || String(value).trim() === "";
+
+// The labels of the starred fields Add Employee's form leaves blank, in form
+// order; a value of spaces only is blank. Date of Regularization is starred only
+// for a Regular employee. Empty when every starred field is filled in.
+export const missingAddEmployeeFields = (form = {}) =>
+  ADD_EMPLOYEE_REQUIRED.filter(
+    ([key]) =>
+      key !== "regularizationDate" || form.employmentType === "Regular",
+  )
+    .filter(([key]) => isBlank(form[key]))
+    .map(([, label]) => label);
+
+// The red line for the labels `missingAddEmployeeFields` returns
+export const missingFieldsMessage = (labels) =>
+  `Fill in every field marked *: ${labels.join(", ")}.`;
+
+// Employees page search: the columns the table shows (Employee ID, Last Name,
+// First Name, Designation, Department, Position, Employment Type) plus email and
+// username, ignoring capitals. Empty values are skipped; an empty query keeps
+// every row.
+export const matchesEmployeeSearch = (row, query) => {
+  const text = String(query ?? "").trim().toLowerCase();
+  if (!text) return true;
+  const job = row?.jobDescription || {};
+  return [
+    row?.employeeId,
+    row?.lastName,
+    row?.firstName,
+    job.designation,
+    job.department,
+    job.position,
+    job.employmentType,
+    row?.email,
+    row?.username,
+  ].some(
+    (value) => !isBlank(value) && String(value).toLowerCase().includes(text),
+  );
+};
