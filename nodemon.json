@@ -1,0 +1,10 @@
+{
+  "watch": ["backend"],
+  "ext": "js,json",
+  "ignore": [
+    "backend/reports/**",
+    "backend/uploads/**",
+    "backend/tests/**",
+    "backend/scripts/**"
+  ]
+}
