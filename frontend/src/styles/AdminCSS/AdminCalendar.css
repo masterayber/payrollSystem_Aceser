@@ -305,6 +305,24 @@ html:has(.admin-calendar-page):has(> body > .modal) {
   font-size: 13px;
 }
 
+/* ---- Events card: the holidays of the month on the grid ---- */
+
+/* A failed load: the red box sits over the table, with the same gap as the list's */
+.admin-calendar-page .admin-calendar-list-card > .feedback-message {
+  margin: 0 0 16px;
+}
+
+/* Loading, or no holiday in the grid's month: one plain line under the header, kept at
+   the left edge when a narrow screen scrolls the table */
+.admin-calendar-page .calendar-events-table .calendar-events-empty {
+  position: sticky;
+  left: 0;
+  padding: 16px 12px;
+  background: var(--gray-50);
+  color: var(--neutral-color-80);
+  font-size: 13px;
+}
+
 /* ---- List of Holidays: the Import button and the Imported tag ---- */
 
 /* Under the Add form, for this year and next year only */
