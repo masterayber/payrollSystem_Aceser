@@ -131,8 +131,8 @@ describe("the chain table (2.2, FC3): built when sent, as stages only", () => {
     ["the HR head", maricel, CHAIN_KINDS.HR_HEAD, [VICE_PRESIDENT]],
     ["a blank department (decided d)", person("Bea Blank", "  ", "Staff"), CHAIN_KINDS.NO_DEPARTMENT, [HR_HEAD, VICE_PRESIDENT]],
     ["a Board member (decided d)", clerk, CHAIN_KINDS.BOARD, [PRESIDENT]],
-    ["the Vice President (decision 14 open)", celia, CHAIN_KINDS.VICE_PRESIDENT, []],
-    ["the President (decision 14 open)", gregorio, CHAIN_KINDS.PRESIDENT, []],
+    ["the Vice President (decision 14: the President)", celia, CHAIN_KINDS.VICE_PRESIDENT, [PRESIDENT]],
+    ["the President (decision 14: the Filing page)", gregorio, CHAIN_KINDS.PRESIDENT, []],
   ])("%s", (_, who, kind, stages) => {
     const context = contextFor();
     expect(chainKind(filerOf(who), context)).toBe(kind);
@@ -515,7 +515,7 @@ describe("the worked examples (2.7, filing column)", () => {
     expect(waitingFor(filing, filer)).toBe("Celia Navarro");
   });
 
-  it("11 (RA5): Celia away on a leave naming a reliever when Rowena's step 3 comes up: it waits (a Board member's reliever doesn't approve)", () => {
+  it("11 (RA5, Question 3): Celia away on a leave naming a reliever when Rowena's step 3 comes up: her reliever doesn't approve; the President decides in her place", () => {
     const filer = filerOf(rowena);
     const atStep3 = approve(approve(filed(filer), filer, ramon), filer, maricel);
     const people = replace([...PEOPLE], withDefault(celia, clerk));
@@ -526,12 +526,31 @@ describe("the worked examples (2.7, filing column)", () => {
     expect(waitingFilingStep(atStep3, filer, context)).toMatchObject({
       step: 3,
       holder: { name: "Celia Navarro" },
-      actor: null,
-      actingFor: null,
+      actor: { name: "Gregorio Esguerra" },
+      actingFor: { name: "Celia Navarro" },
     });
-    for (const who of [clerk, gregorio, celia]) {
+    for (const who of [clerk, celia]) {
       expect(decideFilingStep(atStep3, filer, asCaller(who), "Approved", context)).toBeNull();
     }
+    const done = approve(atStep3, filer, gregorio, context);
+    expect(done.status).toBe("Approved");
+    expect(done.steps[2]).toMatchObject({ decidedBy: gregorio.userId, actingFor: celia.userId });
+  });
+
+  it("11b (Question 3): the President away too, or Celia away without an Approved leave: the step waits", () => {
+    const filer = filerOf(rowena);
+    const atStep3 = approve(approve(filed(filer), filer, ramon), filer, maricel);
+    const bothAway = contextFor({
+      leaves: [
+        approvedLeave(celia, "2026-12-08", "2026-12-08"),
+        approvedLeave(gregorio, "2026-12-07", "2026-12-09"),
+      ],
+    });
+    expect(waitingFor(atStep3, filer, bothAway)).toBeNull();
+    const pending = contextFor({
+      leaves: [approvedLeave(celia, "2026-12-08", "2026-12-08", { status: "Pending" })],
+    });
+    expect(waitingFor(atStep3, filer, pending)).toBe("Celia Navarro");
   });
 
   it("12: Carlo (probationary, Procurement): Arnel, then Maricel, then Celia", () => {
@@ -553,16 +572,22 @@ describe("the worked examples (2.7, filing column)", () => {
     expect(waitingFor(filing, filer)).toBe("Maricel Santos");
   });
 
-  it("14: the Vice President and the President: no chain, nothing to decide here (the Filing page)", () => {
-    for (const who of [celia, gregorio]) {
-      const filer = filerOf(who);
-      const filing = filed(filer);
-      expect(filing).toEqual({ status: "Pending", steps: [], step: 0 });
-      expect(waitingFilingStep(filing, filer, contextFor())).toBeNull();
-      expect(
-        decideFilingStep(filing, filer, asCaller(gregorio), "Approved", contextFor()),
-      ).toBeNull();
-    }
+  it("14 (decision 14): the Vice President's own go to the President", () => {
+    const filer = filerOf(celia);
+    const filing = filed(filer);
+    expect(stagesOf(filing)).toEqual([PRESIDENT]);
+    expect(waitingFor(filing, filer)).toBe("Gregorio Esguerra");
+    expect(approve(filing, filer, gregorio).status).toBe("Approved");
+  });
+
+  it("14 (decision 14): the President's own: no chain, nothing to decide here (the Filing page)", () => {
+    const filer = filerOf(gregorio);
+    const filing = filed(filer);
+    expect(filing).toEqual({ status: "Pending", steps: [], step: 0 });
+    expect(waitingFilingStep(filing, filer, contextFor())).toBeNull();
+    expect(
+      decideFilingStep(filing, filer, asCaller(gregorio), "Approved", contextFor()),
+    ).toBeNull();
   });
 });
 

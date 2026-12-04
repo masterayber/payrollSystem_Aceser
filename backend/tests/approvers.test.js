@@ -477,28 +477,56 @@ describe("stepActor: who acts for a stage today (FC1, FC9, RA1 to RA5)", () => {
     ).toEqual([null, null, false]);
   });
 
-  it("example 11, RA5 (Dec 3 answer 4): the Vice President or the President away: the step waits, whoever is named", () => {
+  it("example 11, RA5 (Dec 3 answer 4): no reliever for the Vice President or the President; the President acts for the VP (Question 3)", () => {
     const clerk = person("Cora Clerk", "Board", "Clerk");
-    for (const [stage, holder] of [
-      [STAGES.VICE_PRESIDENT, celia],
-      [STAGES.PRESIDENT, gregorio],
-    ]) {
-      expect(
-        actor(stage, filerOf(rowena), {
-          people: [...replace(PEOPLE, withDefault(holder, clerk)), clerk],
-          leaves: [leaveOf(holder, "2026-12-08", "2026-12-08", { reliever: clerk })],
-        }),
-      ).toEqual([holder.name, null, false]);
-    }
+    const away = (holder) => ({
+      people: [...replace(PEOPLE, withDefault(holder, clerk)), clerk],
+      leaves: [leaveOf(holder, "2026-12-08", "2026-12-08", { reliever: clerk })],
+    });
+    expect(actor(STAGES.VICE_PRESIDENT, filerOf(rowena), away(celia))).toEqual([
+      "Celia Navarro",
+      "Gregorio Esguerra",
+      true,
+    ]);
+    expect(actor(STAGES.PRESIDENT, filerOf(rowena), away(gregorio))).toEqual([
+      "Gregorio Esguerra",
+      null,
+      false,
+    ]);
   });
 
-  it("RA5 (decided dd): checked by stage, so a Vice President recorded under HR gets no reliever either", () => {
+  it("Question 3: the President acts for the VP only while she is on an Approved leave and he can act", () => {
+    const pending = leaveOf(celia, "2026-12-08", "2026-12-08", { status: "Pending" });
+    expect(actor(STAGES.VICE_PRESIDENT, filerOf(rowena), { leaves: [pending] })).toEqual([
+      "Celia Navarro",
+      "Celia Navarro",
+      false,
+    ]);
+    const bothAway = [
+      leaveOf(celia, "2026-12-08", "2026-12-08"),
+      leaveOf(gregorio, "2026-12-08", "2026-12-08"),
+    ];
+    expect(actor(STAGES.VICE_PRESIDENT, filerOf(rowena), { leaves: bothAway })).toEqual([
+      "Celia Navarro",
+      null,
+      false,
+    ]);
+    // The President's own filing never reaches the VP step; a filer can't decide anyway
+    const celiaAway = [leaveOf(celia, "2026-12-08", "2026-12-08")];
+    expect(actor(STAGES.VICE_PRESIDENT, filerOf(gregorio), { leaves: celiaAway })).toEqual([
+      "Celia Navarro",
+      null,
+      false,
+    ]);
+  });
+
+  it("RA5 (decided dd): checked by stage, so a Vice President recorded under HR gets no reliever either (the President acts for her)", () => {
     const hrVp = { ...celia, department: "HR" };
     expect(
       actor(STAGES.VICE_PRESIDENT, filerOf(rowena), {
         people: replace(PEOPLE, withDefault(hrVp, angelica)),
         leaves: [leaveOf(celia, "2026-12-08", "2026-12-08", { reliever: paolo })],
       }),
-    ).toEqual(["Celia Navarro", null, false]);
+    ).toEqual(["Celia Navarro", "Gregorio Esguerra", true]);
   });
 });

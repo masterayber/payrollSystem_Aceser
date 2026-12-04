@@ -8,6 +8,7 @@ const Settings = require("../models/settings");
 const {
   requirePage,
   requireAdminPage,
+  requireAuthenticated,
 } = require("../middleware/accessMiddleware");
 const { isAdminRole } = require("../config/roles");
 const {
@@ -32,6 +33,29 @@ const {
 } = require("../utils/leaveCredits");
 const { logActivity } = require("../middleware/activityLog");
 const { decisionAction, leaveNote } = require("../utils/activityLog");
+const {
+  buildFilingChain,
+  waitingFilingStep,
+  decideFilingStep,
+} = require("../utils/filingChain");
+const {
+  loadApprovalContext,
+  peopleWithLinks,
+} = require("../utils/approverLinks");
+const {
+  MESSAGES: FILING_MESSAGES,
+  isChainOn,
+  withChain,
+  firstApprovedStep,
+  waitingName,
+  filingPageRefusal,
+  filingPageDecision,
+  relieverOptions,
+  approvalsEntry,
+  loadFiler,
+  loadDecisionContext,
+  relieverRefusal,
+} = require("../utils/filingApproval");
 
 const router = express.Router();
 
@@ -116,10 +140,20 @@ const checkOvertimeDay = async (attendanceId, userId, keepAttendanceId) => {
 // Employee self-service routes keep requirePage("filing").
 const requireFilingPage = requireAdminPage("admin-filing");
 
-// A decision on a "leave" or "overtime" request: the tick first, then an entry in the
-// activity log (approved or disapproved, by the status sent)
+// The Filing tick check alone (requireFilingPage's last part), for routes that already
+// signed the caller in
+const filingTick = requireFilingPage[requireFilingPage.length - 1];
+
+// A decision on a "leave" or "overtime" request. With the chain on (FC12), an Employee
+// goes on to the Approvals page rules (FC5); everyone else needs the Filing tick (FC8),
+// as today. Then an entry in the activity log (Admin decisions only: approved or
+// disapproved, by the status sent).
 const decides = (kind) => [
-  requireFilingPage,
+  ...requireAuthenticated,
+  (req, res, next) =>
+    isChainOn() && req.currentUser.role === "Employee"
+      ? next()
+      : filingTick(req, res, next),
   logActivity((req) => decisionAction(kind, req.body?.status)),
 ];
 
@@ -219,8 +253,10 @@ router.get("/leave-credits/:userId", requireFilingPage, async (req, res) => {
 
 // Route for applying for leave. The type must be on the list (config/leaveTypes.js), the
 // dates need a Monday-to-Friday day, and VL and SL must fit the employee's credits.
+// The chain is built and saved with it (FC3), and the reliever, when one is picked, must
+// be one of the reliever options and free on those days (RL2).
 router.post("/apply-leave", requirePage("filing"), async (req, res) => {
-  const { leaveType, leaveDetails, startDate, endDate } = req.body;
+  const { leaveType, leaveDetails, startDate, endDate, relieverId } = req.body;
 
   const dates = checkLeaveDates({ startDate, endDate });
   if (dates.error) {
@@ -238,12 +274,29 @@ router.post("/apply-leave", requirePage("filing"), async (req, res) => {
       return res.status(400).json({ error });
     }
 
+    const context = await loadApprovalContext();
+    const filer = await loadFiler(req.user.userId, context.people);
+    const picked = relieverId != null && relieverId !== "";
+    if (picked) {
+      const refusal = await relieverRefusal(
+        filer,
+        relieverId,
+        context.people,
+        dates,
+      );
+      if (refusal) {
+        return res.status(refusal.status).json({ error: refusal.error });
+      }
+    }
+
     const app = new LeaveApplication({
       userId: req.user.userId,
       leaveType,
       leaveDetails,
       startDate,
       endDate,
+      ...(picked ? { relieverId } : {}),
+      ...buildFilingChain(filer, context),
     });
     await app.save();
     res.status(201).json(app);
@@ -252,21 +305,64 @@ router.post("/apply-leave", requirePage("filing"), async (req, res) => {
   }
 });
 
-// Route for editing leave request. A change of type or dates is checked again.
+// Route for editing leave request. A change of type or dates is checked again, and so is
+// the reliever (RL2) when it or the dates change; null or "" clears it. Refused once a
+// step approved it (FC10).
 router.patch("/edit-leave/:id", requirePage("filing"), async (req, res) => {
-  const { leaveType, leaveDetails, startDate, endDate } = req.body;
+  const { leaveType, leaveDetails, startDate, endDate, relieverId } = req.body;
 
   try {
     const current =
-      [leaveType, startDate, endDate].some((value) => value !== undefined) &&
+      mongoose.isValidObjectId(req.params.id) &&
       (await LeaveApplication.findOne({
         _id: req.params.id,
         userId: req.user.userId,
         status: "Pending",
       }).lean());
 
+    const approvedAt = firstApprovedStep(current);
+    if (approvedAt > 0) {
+      return res.status(409).json({
+        error: FILING_MESSAGES.editAfterApproval("leave", approvedAt),
+      });
+    }
+
+    const datesChange = [startDate, endDate].some(
+      (value) => value !== undefined,
+    );
+    const clearsReliever = relieverId === null || relieverId === "";
+    const relieverToCheck =
+      relieverId !== undefined && !clearsReliever
+        ? relieverId
+        : relieverId === undefined && datesChange
+          ? current?.relieverId
+          : null;
+
     // Not found or no longer Pending: the update below answers 404 or 409
-    if (current) {
+    if (current && relieverToCheck) {
+      const dates = checkLeaveDates({
+        startDate: startDate ?? toDateKey(current.startDate),
+        endDate: endDate ?? toDateKey(current.endDate),
+      });
+      if (!dates.error) {
+        const people = await peopleWithLinks();
+        const filer = await loadFiler(req.user.userId, people);
+        const refusal = await relieverRefusal(
+          filer,
+          relieverToCheck,
+          people,
+          dates,
+        );
+        if (refusal) {
+          return res.status(refusal.status).json({ error: refusal.error });
+        }
+      }
+    }
+
+    if (
+      current &&
+      [leaveType, startDate, endDate].some((value) => value !== undefined)
+    ) {
       const dates = checkLeaveDates({
         startDate: startDate ?? toDateKey(current.startDate),
         endDate: endDate ?? toDateKey(current.endDate),
@@ -294,13 +390,21 @@ router.patch("/edit-leave/:id", requirePage("filing"), async (req, res) => {
       }
     }
 
+    // FC10 also holds in the update: a step approved since the read refuses it below
     const updatedLeave = await LeaveApplication.findOneAndUpdate(
-      { _id: req.params.id, userId: req.user.userId, status: "Pending" },
+      {
+        _id: req.params.id,
+        userId: req.user.userId,
+        status: "Pending",
+        "steps.status": { $ne: "Approved" },
+      },
       {
         leaveType,
         leaveDetails,
         startDate,
         endDate,
+        ...(relieverId !== undefined && !clearsReliever ? { relieverId } : {}),
+        ...(clearsReliever ? { $unset: { relieverId: "" } } : {}),
       },
       { new: true },
     );
@@ -411,51 +515,189 @@ const markLeaveDays = async (leave) => {
   }
 };
 
-// Route for approving leave requests of user by admin
-const LEAVE_DECISIONS = ["Approved", "Disapproved"];
+// What a decision route needs to know about each kind of filing
+const DECIDE = {
+  leave: {
+    Model: LeaveApplication,
+    invalidId: "Invalid leave application ID.",
+    missing: "Leave application not found.",
+    label: "leave application",
+    logLabel: "Error updating leave requests:",
+  },
+  overtime: {
+    Model: OvertimeApplication,
+    invalidId: "Invalid overtime request ID.",
+    missing: "Overtime request not found.",
+    label: "overtime request",
+    logLabel: "Error updating overtime request:",
+  },
+};
 
-router.patch("/leave/:id/status", decides("leave"), async (req, res) => {
-  const { id } = req.params;
-  const { status } = req.body;
+// The only decisions there are. Moving a request back to "Pending" is not allowed.
+const DECISIONS = ["Approved", "Disapproved"];
 
-  if (!mongoose.isValidObjectId(id)) {
-    return res.status(400).json({ error: "Invalid leave application ID." });
+// FC11: the update only matches the filing as it was loaded (still Pending, still on the
+// same step), so of two clicks at once the second gets 409
+const stateFilter = (loaded) => ({
+  status: "Pending",
+  step: loaded?.step === undefined ? { $exists: false } : loaded.step,
+});
+
+// Puts a leave back as it was loaded, after its attendance days couldn't be written
+const restoreLeave = (loaded) =>
+  LeaveApplication.updateOne(
+    { _id: loaded._id, status: "Approved" },
+    Array.isArray(loaded.steps)
+      ? { status: "Pending", steps: loaded.steps, step: loaded.step }
+      : { status: "Pending", $unset: { steps: "", step: "" } },
+  );
+
+// After a Disapproved leave: its On-Leave days that no other Approved leave covers are
+// removed (today and later) or marked Absent (past days)
+const releaseLeaveDays = async (app) => {
+  const dateKey = (date) => new Date(date).toISOString().split("T")[0];
+  const startDateKey = dateKey(app.startDate);
+  const endDateKey = dateKey(app.endDate);
+  const startDate = new Date(`${startDateKey}T00:00:00.000Z`);
+  const endDate = new Date(`${endDateKey}T23:59:59.999Z`);
+  const todayKey = dateKey(new Date());
+
+  const [attendanceRecords, otherApprovedLeaves] = await Promise.all([
+    Attendance.find({
+      userId: app.userId,
+      behavior: "On-Leave",
+      date: { $gte: startDate, $lte: endDate },
+    }).select("_id date"),
+    LeaveApplication.find({
+      _id: { $ne: app._id },
+      userId: app.userId,
+      status: "Approved",
+      startDate: { $lte: endDate },
+      endDate: { $gte: startDate },
+    }).select("startDate endDate"),
+  ]);
+
+  const activeLeaveRanges = otherApprovedLeaves.map((leave) => ({
+    start: dateKey(leave.startDate),
+    end: dateKey(leave.endDate),
+  }));
+
+  await Promise.all(
+    attendanceRecords.map((record) => {
+      const recordDateKey = dateKey(record.date);
+      const coveredByOtherLeave = activeLeaveRanges.some(
+        (range) => range.start <= recordDateKey && recordDateKey <= range.end,
+      );
+
+      if (coveredByOtherLeave) {
+        return Promise.resolve();
+      }
+
+      if (recordDateKey < todayKey) {
+        return Attendance.findByIdAndUpdate(record._id, {
+          timeIn: null,
+          timeOut: null,
+          behavior: "Absent",
+          leaveType: null,
+          overtime: {
+            isEligible: false,
+            hours: 0,
+            start: null,
+            end: null,
+            isFiled: false,
+          },
+        });
+      }
+
+      return Attendance.findByIdAndDelete(record._id);
+    }),
+  );
+};
+
+// Works out the update for a Pending filing, or a refusal: { update } or { status, error }.
+// - On the Approvals page (an Employee, with the switch on): only the person acting for
+//   the waiting step (its holder, or their reliever while they are on leave) decides
+//   it (FC5); Approve moves to the next step, the last one approves the filing (FC6),
+//   Disapprove ends it (FC7).
+// - On the Filing page: an Admin decides only a filing nobody can act on, the main
+//   account any (FC8; with the switch off, any, as today). Either ends the chain.
+const planDecision = async (kind, loaded, caller, status) => {
+  const context = await loadDecisionContext();
+  const filer = await loadFiler(loaded.userId, context.people);
+  const filing = withChain(loaded, filer, context);
+
+  if (!isAdminRole(caller.role)) {
+    const decided = decideFilingStep(filing, filer, caller, status, context);
+    if (!decided) {
+      const waiting = waitingFilingStep(filing, filer, context);
+      return {
+        status: 403,
+        error: waiting
+          ? FILING_MESSAGES.waitingFor(kind, waitingName(waiting))
+          : FILING_MESSAGES.notOnApprovals(kind),
+      };
+    }
+    const { steps, step } = decided;
+    return { update: { status: decided.status, steps, step } };
   }
 
-  // An admin can only make a decision. Moving a request back to "Pending" is not allowed.
-  if (!LEAVE_DECISIONS.includes(status)) {
+  const refusal = filingPageRefusal(kind, filing, filer, caller, context);
+  if (refusal) return refusal;
+  return { update: filingPageDecision(filing, caller, status, context.now) };
+};
+
+// PATCH /leave/:id/status and /overtime/:id/status
+const decideRoute = (kind) => async (req, res) => {
+  const { Model, invalidId, missing, label, logLabel } = DECIDE[kind];
+  const { id } = req.params;
+  const { status } = req.body;
+  const onApprovals = !isAdminRole(req.currentUser.role);
+
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ error: invalidId });
+  }
+
+  if (!DECISIONS.includes(status)) {
     return res.status(400).json({
-      error: `Status must be one of: ${LEAVE_DECISIONS.join(", ")}.`,
+      error: `Status must be one of: ${DECISIONS.join(", ")}.`,
     });
   }
 
   try {
     // A Super Admin or Admin request is hidden: answered as missing
-    const owner = await LeaveApplication.findById(id).select("userId").lean();
-    if (owner && (await isHiddenAccount(owner.userId))) {
-      return res.status(404).json({ error: "Leave application not found." });
+    const loaded = await Model.findById(id).lean();
+    if (loaded && (await isHiddenAccount(loaded.userId))) {
+      return res.status(404).json({ error: missing });
     }
     // Checked before anything is saved: no leave days are marked
-    if (owner && isOwnLinkedEmployee(req.currentUser, owner.userId)) {
+    if (
+      loaded &&
+      !onApprovals &&
+      isOwnLinkedEmployee(req.currentUser, loaded.userId)
+    ) {
       return ownRecordRefusal(res);
     }
 
-    // VL and SL are checked again: the credits may have changed since it was filed
-    if (status === "Approved") {
-      const pending = await LeaveApplication.findOne({
-        _id: id,
-        status: "Pending",
-      }).lean();
+    let update = { status };
+    if (loaded?.status === "Pending") {
+      const plan = await planDecision(kind, loaded, req.currentUser, status);
+      if (plan.error) {
+        return res.status(plan.status).json({ error: plan.error });
+      }
+      update = plan.update;
 
-      if (pending) {
+      // FC6: VL and SL are checked again when the leave becomes Approved (the last step
+      // or the Filing page): the credits may have changed since it was filed. The step
+      // stays Pending.
+      if (kind === "leave" && update.status === "Approved") {
         const error = await creditError(
-          pending.userId,
+          loaded.userId,
           {
-            leaveType: pending.leaveType,
-            startKey: toDateKey(pending.startDate),
-            endKey: toDateKey(pending.endDate),
+            leaveType: loaded.leaveType,
+            startKey: toDateKey(loaded.startDate),
+            endKey: toDateKey(loaded.endDate),
           },
-          pending._id,
+          loaded._id,
         );
         if (error) {
           return res.status(409).json({ error });
@@ -463,29 +705,32 @@ router.patch("/leave/:id/status", decides("leave"), async (req, res) => {
       }
     }
 
-    // The Pending filter is part of the update itself, so two admins acting on the same
-    // request at the same time cannot both succeed.
-    const app = await LeaveApplication.findOneAndUpdate(
-      { _id: id, status: "Pending" },
-      { status },
+    // The filter is part of the update itself, so two people acting on the same request
+    // at the same time cannot both succeed (FC11)
+    const app = await Model.findOneAndUpdate(
+      { _id: id, ...stateFilter(loaded) },
+      update,
       { new: true, runValidators: true },
     );
 
     if (!app) {
-      const existing = await LeaveApplication.findById(id).select("status");
+      const existing = await Model.findById(id).select("status");
 
       if (!existing) {
-        return res.status(404).json({ error: "Leave application not found." });
+        return res.status(404).json({ error: missing });
       }
 
       return res.status(409).json({
-        error: `This leave application was already ${existing.status.toLowerCase()}.`,
+        error:
+          existing.status === "Pending"
+            ? `This ${label} was just decided by someone else. Reload and try again.`
+            : `This ${label} was already ${existing.status.toLowerCase()}.`,
       });
     }
 
-    if (status === "Approved") {
+    if (kind === "leave" && app.status === "Approved") {
       // A leave is only Approved with its attendance days written. When they can't be
-      // written, it goes back to Pending so it can be decided again.
+      // written, it goes back to Pending (its steps as they were) to be decided again.
       try {
         await markLeaveDays(app);
       } catch (attendanceError) {
@@ -493,134 +738,23 @@ router.patch("/leave/:id/status", decides("leave"), async (req, res) => {
           "Leave approval undone, its attendance could not be written:",
           attendanceError,
         );
-        await LeaveApplication.updateOne(
-          { _id: app._id, status: "Approved" },
-          { status: "Pending" },
-        );
+        await restoreLeave(loaded);
         return res.status(500).json({
           error:
             "The leave couldn't be approved because its attendance days couldn't be updated. It is still pending; please try again.",
         });
       }
-    } else if (status === "Disapproved") {
-      const dateKey = (date) => new Date(date).toISOString().split("T")[0];
-      const startDateKey = dateKey(app.startDate);
-      const endDateKey = dateKey(app.endDate);
-      const startDate = new Date(`${startDateKey}T00:00:00.000Z`);
-      const endDate = new Date(`${endDateKey}T23:59:59.999Z`);
-      const todayKey = dateKey(new Date());
-
-      const [attendanceRecords, otherApprovedLeaves] = await Promise.all([
-        Attendance.find({
-          userId: app.userId,
-          behavior: "On-Leave",
-          date: { $gte: startDate, $lte: endDate },
-        }).select("_id date"),
-        LeaveApplication.find({
-          _id: { $ne: app._id },
-          userId: app.userId,
-          status: "Approved",
-          startDate: { $lte: endDate },
-          endDate: { $gte: startDate },
-        }).select("startDate endDate"),
-      ]);
-
-      const activeLeaveRanges = otherApprovedLeaves.map((leave) => ({
-        start: dateKey(leave.startDate),
-        end: dateKey(leave.endDate),
-      }));
-
-      await Promise.all(
-        attendanceRecords.map((record) => {
-          const recordDateKey = dateKey(record.date);
-          const coveredByOtherLeave = activeLeaveRanges.some(
-            (range) =>
-              range.start <= recordDateKey && recordDateKey <= range.end,
-          );
-
-          if (coveredByOtherLeave) {
-            return Promise.resolve();
-          }
-
-          if (recordDateKey < todayKey) {
-            return Attendance.findByIdAndUpdate(record._id, {
-              timeIn: null,
-              timeOut: null,
-              behavior: "Absent",
-              leaveType: null,
-              overtime: {
-                isEligible: false,
-                hours: 0,
-                start: null,
-                end: null,
-                isFiled: false,
-              },
-            });
-          }
-
-          return Attendance.findByIdAndDelete(record._id);
-        }),
-      );
-    }
-
-    res.locals.activity = { targetId: app.userId, note: leaveNote(app) };
-    res.json(app);
-  } catch (err) {
-    replyServerError(res, "Error updating leave requests:", err);
-  }
-});
-
-// Route for approving or disapproving an overtime request (admin only)
-const OVERTIME_DECISIONS = ["Approved", "Disapproved"];
-
-router.patch("/overtime/:id/status", decides("overtime"), async (req, res) => {
-  const { id } = req.params;
-  const { status } = req.body;
-
-  if (!mongoose.isValidObjectId(id)) {
-    return res.status(400).json({ error: "Invalid overtime request ID." });
-  }
-
-  // An admin can only make a decision. Moving a request back to "Pending" is not allowed.
-  if (!OVERTIME_DECISIONS.includes(status)) {
-    return res.status(400).json({
-      error: `Status must be one of: ${OVERTIME_DECISIONS.join(", ")}.`,
-    });
-  }
-
-  try {
-    // A Super Admin or Admin request is hidden: answered as missing
-    const owner = await OvertimeApplication.findById(id).select("userId").lean();
-    if (owner && (await isHiddenAccount(owner.userId))) {
-      return res.status(404).json({ error: "Overtime request not found." });
-    }
-    if (owner && isOwnLinkedEmployee(req.currentUser, owner.userId)) {
-      return ownRecordRefusal(res);
-    }
-
-    // The Pending filter is part of the update itself, so two admins acting on the same
-    // request at the same time cannot both succeed.
-    const app = await OvertimeApplication.findOneAndUpdate(
-      { _id: id, status: "Pending" },
-      { status },
-      { new: true, runValidators: true },
-    );
-
-    if (!app) {
-      const existing = await OvertimeApplication.findById(id).select("status");
-
-      if (!existing) {
-        return res.status(404).json({ error: "Overtime request not found." });
-      }
-
-      return res.status(409).json({
-        error: `This overtime request was already ${existing.status.toLowerCase()}.`,
-      });
+    } else if (kind === "leave" && app.status === "Disapproved") {
+      await releaseLeaveDays(app);
     }
 
     // A disapproved request frees the day again, so the employee can file a corrected
     // one. An approved request keeps the day marked as filed.
-    if (status === "Disapproved" && app.attendanceId) {
+    if (
+      kind === "overtime" &&
+      app.status === "Disapproved" &&
+      app.attendanceId
+    ) {
       try {
         await Attendance.findByIdAndUpdate(app.attendanceId, {
           "overtime.isFiled": false,
@@ -633,15 +767,32 @@ router.patch("/overtime/:id/status", decides("overtime"), async (req, res) => {
       }
     }
 
+    // The Approvals page: where the chain stands. The Filing page: the filing, as today,
+    // and an activity log entry.
+    if (onApprovals) {
+      return res.json({
+        application: app,
+        step: app.step,
+        done: app.status !== "Pending",
+      });
+    }
     res.locals.activity = {
       targetId: app.userId,
-      note: toDateKey(app.selectedOvertime),
+      note: kind === "leave" ? leaveNote(app) : toDateKey(app.selectedOvertime),
     };
     res.json(app);
   } catch (err) {
-    replyServerError(res, "Error updating overtime request:", err);
+    replyServerError(res, logLabel, err);
   }
-});
+};
+
+router.patch("/leave/:id/status", decides("leave"), decideRoute("leave"));
+
+router.patch(
+  "/overtime/:id/status",
+  decides("overtime"),
+  decideRoute("overtime"),
+);
 
 // Route for getting the eligible overtime of the user
 router.get(
@@ -701,6 +852,9 @@ router.post("/apply-overtime", requirePage("filing"), async (req, res) => {
       return res.status(400).json({ error: dayError });
     }
 
+    // The chain is built and saved with it (FC3)
+    const context = await loadApprovalContext();
+    const filer = await loadFiler(req.user.userId, context.people);
     const app = new OvertimeApplication({
       userId: req.user.userId,
       attendanceId,
@@ -708,6 +862,7 @@ router.post("/apply-overtime", requirePage("filing"), async (req, res) => {
       start,
       end,
       overtimeDetails,
+      ...buildFilingChain(filer, context),
     });
     await app.save();
 
@@ -743,6 +898,14 @@ router.patch("/edit-overtime/:id", requirePage("filing"), async (req, res) => {
     if (existingApp.status !== "Pending") {
       return res.status(409).json({
         error: `This overtime request was already ${existingApp.status.toLowerCase()}, so it can't be changed.`,
+      });
+    }
+
+    // FC10: no edit once a step approved it
+    const approvedAt = firstApprovedStep(existingApp);
+    if (approvedAt > 0) {
+      return res.status(409).json({
+        error: FILING_MESSAGES.editAfterApproval("overtime", approvedAt),
       });
     }
 
@@ -873,6 +1036,105 @@ router.get("/overtime", requireFilingPage, async (req, res) => {
   ]);
 
   res.json(apps);
+});
+
+// RL1: who the caller may pick as the reliever on a leave: their default reliever first,
+// then their Active colleagues of the same department. [{ userId, name }]
+router.get("/reliever-options", requirePage("filing"), async (req, res) => {
+  try {
+    const people = await peopleWithLinks();
+    const filer = await loadFiler(req.user.userId, people);
+    res.json(relieverOptions(filer, people));
+  } catch (err) {
+    replyServerError(res, "Error reading the reliever options:", err);
+  }
+});
+
+// The fields the Approvals page shows of each filing (never pay)
+const APPROVALS_FIELDS = {
+  leave:
+    "_id userId leaveType leaveDetails startDate endDate status appliedAt relieverId steps step",
+  overtime:
+    "_id userId selectedOvertime start end overtimeDetails status appliedAt steps step",
+};
+
+// The caller's Approvals page (decision 10, FC5): the filings whose waiting step they act
+// for (as its holder, or as the reliever of a holder on an Approved leave, with
+// `actingFor` and that leave's last day), and those with a step they decided.
+// { leave: [...], overtime: [...] }, newest first; each with its steps, `waiting` and
+// `canDecide` (false while the chain is off: the Filing page decides). Admin accounts
+// decide on the Filing page, so theirs is empty.
+router.get("/approvals", requireAuthenticated, async (req, res) => {
+  const caller = req.currentUser;
+  if (isAdminRole(caller.role)) return res.json({ leave: [], overtime: [] });
+
+  try {
+    const context = await loadDecisionContext();
+    const mine = {
+      userId: { $ne: caller._id, $nin: await hiddenUserIds() },
+      $or: [{ status: "Pending" }, { "steps.decidedBy": caller._id }],
+    };
+    const [leaves, overtime] = await Promise.all([
+      LeaveApplication.find(mine)
+        .select(APPROVALS_FIELDS.leave)
+        .sort({ appliedAt: -1 })
+        .lean(),
+      OvertimeApplication.find(mine)
+        .select(APPROVALS_FIELDS.overtime)
+        .sort({ appliedAt: -1 })
+        .lean(),
+    ]);
+
+    const filers = new Map();
+    const filerOf = async (userId) => {
+      const key = String(userId);
+      if (!filers.has(key)) {
+        filers.set(key, await loadFiler(userId, context.people));
+      }
+      return filers.get(key);
+    };
+    const nameOf = (userId) =>
+      context.people.find((person) => String(person.userId) === String(userId))
+        ?.name ?? null;
+
+    const entries = async (filings) => {
+      const shown = [];
+      for (const stored of filings) {
+        const filer = await filerOf(stored.userId);
+        const filing = withChain(stored, filer, context);
+        const entry = approvalsEntry(filing, filer, caller, context);
+        if (!entry) continue;
+        shown.push({
+          ...filing,
+          // The step trail names who decided and for whom (null for someone no
+          // longer Active)
+          steps: (filing.steps || []).map((entry) => ({
+            ...entry,
+            ...(entry.decidedBy
+              ? { decidedByName: nameOf(entry.decidedBy) }
+              : {}),
+            ...(entry.actingFor
+              ? { actingForName: nameOf(entry.actingFor) }
+              : {}),
+          })),
+          employeeName: filer.name ?? nameOf(stored.userId),
+          ...(stored.relieverId !== undefined
+            ? { relieverName: nameOf(stored.relieverId) }
+            : {}),
+          ...entry,
+          canDecide: entry.canDecide && isChainOn(),
+        });
+      }
+      return shown;
+    };
+
+    res.json({
+      leave: await entries(leaves),
+      overtime: await entries(overtime),
+    });
+  } catch (err) {
+    replyServerError(res, "Error reading the approvals:", err);
+  }
 });
 
 module.exports = router;

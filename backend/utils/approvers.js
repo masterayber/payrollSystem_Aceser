@@ -25,6 +25,8 @@
 //   RA7, revision 7): the one named on that leave, else their default reliever. Only at
 //   filing steps below the Vice President, never for a Board member, and never at a pay
 //   change step (decision 4). Nothing passes on to the reliever's own reliever.
+// - The Vice President on an Approved leave: the President decides her filing steps (a
+//   fixed rule, "Question 3, decided"; not a reliever).
 const {
   PRESIDENT,
   VICE_PRESIDENT,
@@ -151,9 +153,10 @@ const relieverOf = (holder, context) => {
 //   the holder when they can, else their reliever (relieverOf) when the reliever can
 //   (RA4: not on an Approved leave today, not the filer; nothing passes on to the
 //   reliever's own reliever). No reliever at the Vice President or President stage
-//   (RA5). Pay changes never call this, so no reliever takes a pay step (RA6).
-// - relieving: true when the actor is the holder's reliever (RA7: the step records the
-//   holder as `actingFor`)
+//   (RA5); the President acts for a Vice President on an Approved leave (fixed rule).
+//   Pay changes never call this, so no reliever takes a pay step (RA6).
+// - relieving: true when the actor acts in the holder's place (their reliever, or the
+//   President for the Vice President; RA7: the step records the holder as `actingFor`)
 const stepActor = (stage, filer, context) => {
   const holders = stageHolders(stage, filer, context);
   const holder = holders.length === 1 ? holders[0] : null;
@@ -164,6 +167,19 @@ const stepActor = (stage, filer, context) => {
   const canAct = (person) =>
     !away.has(String(person.userId)) && !sameId(person.userId, filer.userId);
   if (canAct(holder)) return { holder, actor: holder, relieving: false };
+  if (stage === STAGES.VICE_PRESIDENT) {
+    // Question 3 (decided Dec 3): while the Vice President is on an Approved leave, the
+    // President decides her steps. A fixed rule, not a reliever (RA5 still holds); the
+    // step records the Vice President as `actingFor`.
+    const presidents = holdersOf(PRESIDENT, context.people);
+    const president = presidents.length === 1 ? presidents[0] : null;
+    return president &&
+      away.has(String(holder.userId)) &&
+      !sameId(president.userId, holder.userId) &&
+      canAct(president)
+      ? { holder, actor: president, relieving: true }
+      : nobody;
+  }
   if (NO_RELIEVER_STAGES.includes(stage)) return nobody;
   const reliever = relieverOf(holder, context);
   return reliever && canAct(reliever)

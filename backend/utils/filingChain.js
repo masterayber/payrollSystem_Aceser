@@ -7,9 +7,11 @@
 // - A department head, and the HR head: the Vice President only.
 // - No department: the HR head, then the Vice President. Anyone else in the Board: the
 //   President.
-// - The Vice President and the President: no chain; the Filing page decides their
-//   filings, as today (decision 14 is open).
-// The chain ends at the Vice President. Pure functions, no database: the chain is built
+// - The Vice President: the President (decision 14). The President: no chain; the
+//   Filing page decides their filings, as today (decision 14).
+// The chain ends at the Vice President (or the President for the Vice President's own).
+// While the Vice President is on an Approved leave, the President decides her steps
+// (utils/approvers.js, a fixed rule). Pure functions, no database: the chain is built
 // when the filing is sent, as stages only, and who holds a stage is worked out each time
 // (utils/approvers.js), so a new head or default reliever takes over a waiting step at
 // once. While a holder is on an Approved leave, their reliever acts for them (RA1 to
@@ -17,7 +19,7 @@
 //
 // `filer` and `context` are utils/approvers.js's; deciding also reads `context.now`.
 // A filing is { status, steps, step }: `step` is the place of the waiting step, from 1,
-// and stays where the chain ended. Nothing calls these yet: the routes come in F1.
+// and stays where the chain ended. routes/filing.js calls these (F1).
 const {
   PRESIDENT,
   VICE_PRESIDENT,
@@ -92,6 +94,7 @@ const chainStages = (filer, context) => {
     case CHAIN_KINDS.NO_DEPARTMENT:
       return [HR_HEAD, VP];
     case CHAIN_KINDS.BOARD:
+    case CHAIN_KINDS.VICE_PRESIDENT:
       return [STAGES.PRESIDENT];
     default:
       return [];
@@ -99,7 +102,7 @@ const chainStages = (filer, context) => {
 };
 
 // The chain of a new filing: { steps, step }, step 1 Pending and the rest Waiting. No
-// steps (step 0) for the Vice President and the President: the Filing page decides.
+// steps (step 0) for the President: the Filing page decides (decision 14).
 // Never a refusal, whoever is missing (FC9).
 const buildFilingChain = (filer, context) => {
   const steps = chainStages(filer, context).map((stage, index) => ({
