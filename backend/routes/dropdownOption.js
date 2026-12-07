@@ -32,6 +32,11 @@ const {
   renameEmployeesDepartment,
 } = require("../utils/departmentHeads");
 const { findVisibleUser } = require("../utils/hiddenAccounts");
+const { lockRefusal } = require("../utils/payChange");
+const {
+  loadLockFacts,
+  saveOwnPaySkips,
+} = require("../utils/payChangeRecords");
 const {
   OWN_RECORD_MESSAGE,
   isOwnLinkedEmployee,
@@ -167,6 +172,11 @@ router.get("/department-heads", requireAdmin, async (req, res) => {
 
 // Sets a department's head ({ userId }) or removes it ({ userId: null }). An Admin can't
 // make its own linked employee a head, or replace or remove it as one.
+// Pay changes (utils/payChange.js): the HR head can't be removed with nobody picked in
+// their place while pay changes wait on the HR head step (rule 23, 409). Picking another
+// head is allowed: the waiting requests move to the new head (decision 1), since who
+// holds a step is worked out each time. A request of the new head's own that waits on
+// that step has it passed over ("own pay"), saved at once (saveOwnPaySkips).
 router.put(
   "/department-heads/:department",
   requireManageSettings,
@@ -215,6 +225,12 @@ router.put(
             .status(409)
             .json({ message: MESSAGES.noHead(department) });
         }
+        const lock = lockRefusal(await loadLockFacts(storedId), {
+          removedFrom: department,
+        });
+        if (lock) {
+          return res.status(lock.status).json({ message: lock.error });
+        }
         update = { $unset: { [slot]: "" } };
         message = MESSAGES.removed(department);
       } else {
@@ -253,6 +269,13 @@ router.put(
         targetId: removing ? storedId : userId,
         note: department,
       };
+      // The head is saved; a failure here only leaves the skip to be worked out each
+      // time, as before
+      if (!removing) {
+        await saveOwnPaySkips().catch((err) =>
+          console.error("The pay change steps could not be updated:", err),
+        );
+      }
       res.json({ message, heads: headRows(updated, await activeEmployees()) });
     } catch (error) {
       console.error("Error saving department head:", error);

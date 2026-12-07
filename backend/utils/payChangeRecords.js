@@ -8,6 +8,9 @@
 // - The final approval keeps the request open while it writes the pay history, so no
 //   other request can open for the employee before a failed write is put back.
 // - The sign-in and /me badge counts (decided o: read on page load, no live push).
+// - What the locks read and save (C3): the facts for lockRefusal (loadLockFacts), the
+//   cancel of a deleted employee's open request (rule 28), and the HR head step of a
+//   request whose employee has just become the HR head (saveOwnPaySkips).
 const mongoose = require("mongoose");
 
 const PayChangeRequest = require("../models/payChangeRequest");
@@ -15,9 +18,7 @@ const BasicPayChange = require("../models/basicPayChange");
 const User = require("../models/authUsers");
 const Employee = require("../models/employees");
 const Settings = require("../models/settings");
-const Attendance = require("../models/attendance");
 const {
-  KINDS,
   STAGES,
   REQUEST_STATUS,
   PAY_SOURCES,
@@ -26,16 +27,17 @@ const { isAdminRole, isSuperAdmin } = require("../config/roles");
 const { loadApprovalContext } = require("./approverLinks");
 const { personName } = require("./activityLog");
 const { VISIBLE_ROLE } = require("./hiddenAccounts");
-const { toDateKey } = require("./leaveCredits");
 const { canUseAdminPage } = require("./pageAccess");
 const { payScope } = require("./payVisibility");
 const {
+  DELETED_REASON,
   senderIds,
   stateFilter,
   waitingStep,
   actRefusal,
+  cancelRequest,
   currentPayUpdates,
-  payStartRefusal,
+  waitingOn,
 } = require("./payChange");
 
 // The Admin tick for the requester's side (decided a)
@@ -129,33 +131,6 @@ const loadNames = async (ids, { employeesOnly = false } = {}) => {
     ]),
   );
   return (id) => (id == null ? null : (names.get(String(id)) ?? null));
-};
-
-// FP3: the refusal holding a first pay sent from a day after the start date while the
-// employee has attendance before it, or null. Reads the attendance only for such a pay.
-// `figures` are { kind, effectiveFrom: "YYYY-MM-DD" }.
-const payStartHold = async (figures, employee, keepPayStart) => {
-  const startKey = toDateKey(employee.job?.startDate);
-  if (
-    keepPayStart === true ||
-    figures.kind !== KINDS.FIRST ||
-    !startKey ||
-    figures.effectiveFrom <= startKey
-  ) {
-    return null;
-  }
-  const rows = await Attendance.find({
-    userId: employee.userId,
-    date: { $gte: toDay(startKey), $lt: toDay(figures.effectiveFrom) },
-    $or: [{ timeIn: { $ne: null } }, { timeOut: { $ne: null } }],
-  })
-    .select("date")
-    .lean();
-  return payStartRefusal(
-    figures,
-    { employee, attendanceDays: rows.map(({ date }) => toDateKey(date)) },
-    keepPayStart,
-  );
 };
 
 // ---- Saves ----
@@ -290,6 +265,58 @@ const saveFinalApproval = async (loaded, result, approver, context) => {
   return saved ?? claimed;
 };
 
+// ---- The locks (rules 21 to 25, 28; C3) ----
+
+// What lockRefusal reads about a person, as things are now: { name, hasOpenRequest,
+// waiting }. `name` is "" for no such employee. `waiting` are waitingOn's counts over
+// every Pending request.
+const loadLockFacts = async (userId) => {
+  const [employee, open, pending, shared] = await Promise.all([
+    loadEmployee(userId),
+    PayChangeRequest.exists({ userId, open: true }),
+    PayChangeRequest.find({ status: REQUEST_STATUS.PENDING }).lean(),
+    loadShared(),
+  ]);
+  return {
+    name: employee?.name ?? "",
+    hasOpenRequest: Boolean(open),
+    waiting: waitingOn(pending, userId, shared),
+  };
+};
+
+// Rule 28: cancels the open request (Pending or Returned) of an employee who is being
+// deleted, in `caller`'s name. Answers the cancelled request, or null when there was
+// none to cancel.
+const cancelOpenRequest = async (userId, caller) => {
+  const open = await PayChangeRequest.findOne({ userId, open: true }).lean();
+  if (!open) return null;
+  const result = cancelRequest(
+    open,
+    caller,
+    { reason: DELETED_REASON },
+    { now: new Date() },
+  );
+  return result.error ? null : saveFields(open, result.fields);
+};
+
+// C1 handover: who holds a step is worked out each time, so the HR head step of a
+// request whose employee has become the HR head is passed over ("own pay", PC4) only
+// while they stay the head. Saving the skip when the head is picked keeps it: a later HR
+// head doesn't get the step back. Answers how many requests were saved.
+const saveOwnPaySkips = async () => {
+  const pending = await PayChangeRequest.find({
+    status: REQUEST_STATUS.PENDING,
+  }).lean();
+  if (pending.length === 0) return 0;
+  const shared = await loadShared();
+  let saved = 0;
+  for (const request of pending) {
+    const fields = waitingStep(request, shared)?.fields;
+    if (fields && (await saveFields(request, fields))) saved += 1;
+  }
+  return saved;
+};
+
 // ---- Badges (sign-in and /me) ----
 
 // { pendingPayApprovals, returnedPayChanges }:
@@ -350,8 +377,10 @@ module.exports = {
   loadContext,
   findRequest,
   loadNames,
-  payStartHold,
   saveFields,
   saveFinalApproval,
+  loadLockFacts,
+  cancelOpenRequest,
+  saveOwnPaySkips,
   loadPayBadges,
 };

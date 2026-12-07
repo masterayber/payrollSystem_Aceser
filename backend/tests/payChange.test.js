@@ -3,7 +3,9 @@
 // the pay history. Examples A, A2, B, C and D are section 4 of the Dec 1 refresh, with
 // the real payInForce and thirteenthMonth as of Dec 1, 2026. The last part checks what
 // the request and the pay history records can hold, on an in-memory database. Rule and
-// N numbers are the plans'. Nothing calls these rules yet; the routes come in C2.
+// N numbers are the plans'. The routes are C2's (payChangeApi.test.js); the locks and
+// FP1 are payChangeLocks.test.js. The Dec 7 rule change is here too: a first pay counts
+// from the start date, whatever it becomes (FP-A, FP-C).
 const mongoose = require("mongoose");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 
@@ -45,6 +47,7 @@ const {
   currentPay,
   payUntil,
   currentPayUpdates,
+  requestView,
 } = require("../utils/payChange");
 const { stepActor } = require("../utils/approvers");
 
@@ -1341,6 +1344,203 @@ describe("the HR head step while a round runs (PC4)", () => {
   });
 });
 
+// Dec 7 rule change, FP-A and FP-C: a first pay counts from the employee's start date.
+// Edit Employee may correct the start date at any time, with no approval: the pay
+// follows it, before the final approval (the President's, as for any change) and after.
+describe("a first pay follows the start date (FP-A, FP-C)", () => {
+  const FIRST_PAY = { amount: 20000, reason: "Hired" };
+  const context = contextFor(pia, { employee: signUp });
+  const startedOn = (key, job = {}) => ({
+    ...context,
+    employee: { ...signUp, job: { ...signUp.job, startDate: day(key), ...job } },
+  });
+  // What the year gives someone who started on `key` at 20,000, with nothing on record
+  const fromScratch = (key) =>
+    total2026(signUp, [], {
+      basicPay: 20000,
+      payNotSet: false,
+      startDate: day(key),
+    });
+
+  it.each([
+    ["earlier", "2026-11-02"],
+    ["later", "2026-11-23"],
+  ])("an open request whose start date is moved %s is approved from the start date as it is then", (_, key) => {
+    const request = toPresident(sent(context, FIRST_PAY), context);
+    // The earlier steps saved nothing about the date
+    expect(request.effectiveFrom).toEqual(day("2026-11-16"));
+    const result = approveRequest(request, asCaller(gregorio), {}, startedOn(key));
+    expect(result.nextStage).toBeNull();
+    expect(result.records).toEqual([
+      { amount: 20000, effectiveFrom: key, source: "Approved" },
+    ]);
+    // The request and its round are saved with the day it was approved from
+    expect(result.fields).toMatchObject({
+      status: "Approved",
+      effectiveFrom: day(key),
+    });
+    expect(roundOf(result.fields)).toMatchObject({
+      outcome: "Approved",
+      effectiveFrom: day(key),
+    });
+  });
+
+  it("a change never follows the start date: its own day is checked, and its fields keep it", () => {
+    const own = contextFor(angelica);
+    const request = toPresident(sent(own), own);
+    const result = approveRequest(request, asCaller(gregorio), {}, {
+      ...own,
+      employee: employeeOf(angelica, { job: { startDate: day("2025-08-01") } }),
+    });
+    expect(result.fields).not.toHaveProperty("effectiveFrom");
+    expect(result.records[1]).toEqual({
+      amount: 24000,
+      effectiveFrom: "2026-10-11",
+      source: "Approved",
+    });
+  });
+
+  it("the final approval still refuses a start date more than 6 months ahead", () => {
+    const request = toPresident(sent(context, FIRST_PAY), context);
+    expect(
+      approveRequest(request, asCaller(gregorio), {}, startedOn("2027-06-02")),
+    ).toEqual(
+      refusal(
+        400,
+        "This change can't be approved: The effectivity date can't be more than 6 months from today (June 1, 2027).",
+      ),
+    );
+  });
+
+  it("while it is open, the request shows the start date as it is now, and the 13th month from it", () => {
+    const request = sent(context, FIRST_PAY);
+    expect(requestView(request, context).effectiveFrom).toBe("2026-11-16");
+    const moved = startedOn("2026-11-02");
+    expect(
+      requestView(request, moved, { withThirteenth: true }),
+    ).toMatchObject({
+      effectiveFrom: "2026-11-02",
+      thirteenthMonth: { year: 2026, before: null, after: 3289.14 },
+    });
+    expect(fromScratch("2026-11-02")).toBe(3289.14);
+    // Sent for one year, started in the next: the effect is for that year
+    expect(
+      requestView(request, startedOn("2027-01-04"), { withThirteenth: true })
+        .thirteenthMonth.year,
+    ).toBe(2027);
+
+    // An earlier step moves it on and leaves the date to the final approval
+    const atVp = approve(request, maricel, moved);
+    expect(atVp.effectiveFrom).toEqual(day("2026-11-16"));
+    expect(requestView(atVp, moved).effectiveFrom).toBe("2026-11-02");
+
+    // Approved, it keeps the day it was approved from, whatever the start date becomes
+    const approved = approve(approve(atVp, celia, moved), gregorio, moved);
+    expect(approved).toMatchObject({
+      status: "Approved",
+      effectiveFrom: day("2026-11-02"),
+    });
+    expect(requestView(approved, startedOn("2026-12-01")).effectiveFrom).toBe(
+      "2026-11-02",
+    );
+    // A change shows its own date
+    const own = contextFor(angelica);
+    expect(
+      requestView(sent(own), {
+        ...own,
+        employee: employeeOf(angelica, { job: { startDate: day("2025-08-01") } }),
+      }).effectiveFrom,
+    ).toBe("2026-10-11");
+  });
+
+  it("returned, then the start date corrected: accepting or resending takes the new start date", () => {
+    const request = sent(context, FIRST_PAY);
+    const returned = after(
+      request,
+      returnRequest(request, asCaller(maricel), { amount: 19000, note: "x" }, context),
+    );
+    expect(roundOf(returned).returned.effectiveFrom).toEqual(day("2026-11-16"));
+    const now = startedOn("2026-11-09");
+    expect(acceptChanges(returned, rhea, now).fields).toMatchObject({
+      amount: 19000,
+      effectiveFrom: day("2026-11-09"),
+    });
+    expect(
+      resendRequest(returned, rhea, { amount: 19500 }, now).fields,
+    ).toMatchObject({ amount: 19500, effectiveFrom: day("2026-11-09") });
+    // A date sent by hand must still be the start date
+    expect(
+      resendRequest(
+        returned,
+        rhea,
+        { amount: 19500, effectiveFrom: "2026-11-16" },
+        now,
+      ),
+    ).toEqual(
+      refusal(400, "A first pay takes effect on the start date (November 9, 2026)."),
+    );
+  });
+
+  it.each([
+    ["not moved", "2026-11-16"],
+    ["moved earlier", "2026-11-02"],
+    ["moved later", "2026-12-01"],
+    ["moved months earlier", "2026-03-02"],
+  ])("after the approval, start date %s: the 13th month counts from it at the first pay's amount", (_, key) => {
+    // Approved from Nov 16; Edit Employee then saves another start date
+    const history = [record(20000, "2026-11-16", { source: "Approved" })];
+    const job = { basicPay: 20000, payNotSet: false, startDate: day(key) };
+    const result = thirteenthMonth(
+      { ...signUp.job, ...job },
+      { year: 2026, todayKey: TODAY, status: "Active", history },
+    );
+    expect(result.flags).toEqual([]);
+    expect(result.total).toBe(fromScratch(key));
+    // No unpaid gap: every day from the start date is paid at 20,000
+    const payOn = payInForce(history, 20000);
+    expect(
+      daysBetween(key, "2026-12-31").filter((one) => payOn(one) !== 20000),
+    ).toEqual([]);
+    // No day before the start date counts: the cut-offs that end before it give nothing
+    const before = result.cutoffs.filter((cutoff) => cutoff.end < key);
+    expect(before.length).toBeGreaterThan(0);
+    expect(
+      before.filter((cutoff) => cutoff.amount !== 0 || cutoff.weekdaysEmployed !== 0),
+    ).toEqual([]);
+  });
+
+  it("an earlier start date gives more, a later one less", () => {
+    expect(fromScratch("2026-11-02")).toBe(3289.14);
+    expect(fromScratch("2026-11-02")).toBeGreaterThan(fromScratch("2026-11-16"));
+    expect(fromScratch("2026-11-16")).toBeGreaterThan(fromScratch("2026-12-01"));
+    expect(fromScratch("2026-03-02")).toBeGreaterThan(fromScratch("2026-11-02"));
+  });
+
+  it("a later change after a moved start date: the Baseline is the first pay, from the new start date", () => {
+    // Approved from Nov 16, start date then corrected to Nov 2; a raise from Dec 1
+    const history = [record(20000, "2026-11-16", { source: "Approved" })];
+    const employee = {
+      ...signUp,
+      job: { ...signUp.job, basicPay: 20000, payNotSet: false, startDate: day("2026-11-02") },
+    };
+    const { records } = applyApproval({
+      kind: "Change",
+      amount: 22000,
+      effectiveFrom: "2026-12-01",
+      job: employee.job,
+      history,
+    });
+    expect(records).toEqual([
+      { amount: 20000, effectiveFrom: "2026-11-02", source: "Baseline" },
+      { amount: 22000, effectiveFrom: "2026-12-01", source: "Approved" },
+    ]);
+    const payOn = payInForce(saveRecords(history, records), 22000);
+    expect(["2026-11-02", "2026-11-15", "2026-11-16", "2026-11-30", "2026-12-01"].map(payOn)).toEqual([
+      20000, 20000, 20000, 20000, 22000,
+    ]);
+  });
+});
+
 describe("approving (rules 14 and 17)", () => {
   const context = contextFor(angelica);
 
@@ -1462,7 +1662,7 @@ describe("approving (rules 14 and 17)", () => {
     );
   });
 
-  it("a first pay is refused when a pay was set, or the start date moved, meanwhile", () => {
+  it("a first pay is refused when a pay was set, or the start date removed, meanwhile", () => {
     const first = contextFor(pia, { employee: signUp });
     const request = toPresident(
       sent(first, { amount: 20000, reason: "Hired" }),
@@ -1477,12 +1677,12 @@ describe("approving (rules 14 and 17)", () => {
     expect(approveNow({ basicPay: 19000, payNotSet: false })).toEqual(
       refusal(400, MESSAGES.cantApprove(MESSAGES.kindChanged)),
     );
-    expect(approveNow({ startDate: day("2026-11-02") })).toEqual(
-      refusal(
-        400,
-        "This change can't be approved: A first pay takes effect on the start date (November 2, 2026).",
-      ),
+    expect(approveNow({ startDate: null })).toEqual(
+      refusal(400, MESSAGES.cantApprove(MESSAGES.noStartDate)),
     );
+    // A start date moved meanwhile is followed, not refused: "a first pay follows the
+    // start date" below
+    expect(approveNow({ startDate: day("2026-11-02") }).error).toBeUndefined();
   });
 
   it("N5 (decision 7): the main account approves the President's change it sent, marked", () => {

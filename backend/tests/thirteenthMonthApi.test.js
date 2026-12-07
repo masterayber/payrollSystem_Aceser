@@ -498,7 +498,8 @@ describe("Basic pay history (admin edit route)", () => {
     expect(
       (await editPay(token, user._id, { designation: "Engineer" })).status,
     ).toBe(200);
-    expect((await editPay(token, user._id, { basicPay: "" })).status).toBe(200);
+    // FP1 (C3): a pay on record can't be emptied from Edit Employee
+    expect((await editPay(token, user._id, { basicPay: "" })).status).toBe(400);
 
     expect(await BasicPayChange.countDocuments()).toBe(0);
   });

@@ -43,6 +43,15 @@ const {
   releaseHeadSlots,
 } = require("../utils/departmentHeads");
 const { releaseApproverLinks } = require("../utils/approverLinks");
+const {
+  MESSAGES: PAY_MESSAGES,
+  lockRefusal,
+  removesPayOnRecord,
+} = require("../utils/payChange");
+const {
+  loadLockFacts,
+  cancelOpenRequest,
+} = require("../utils/payChangeRecords");
 const { normalize } = require("../utils/logisticsAccess");
 const { ignoreCase } = require("../utils/ignoreCase");
 const { takenRefusal } = require("../utils/takenIdentifiers");
@@ -74,6 +83,15 @@ const router = express.Router();
 // department head who moves to another department, resigns or is deleted is no longer
 // its head. A move also clears the person's approver and default reliever, and every
 // place they were someone else's (AP8, utils/approverLinks.js).
+//
+// Pay changes (utils/payChange.js lockRefusal; all 409, nothing saved): while a pay
+// change is open for an employee, Edit refuses a move to another department (rule 21)
+// and a position that makes them, or stops them being, the Vice President or the
+// President (rule 22). While pay changes wait on their step, the HR head can't be moved
+// out of HR (rule 23), and the Vice President and the President can't change position
+// (rule 24) or be marked resigned (rule 25). A head who resigns or is deleted just
+// leaves the slot empty. Deleting an employee cancels their open request (rule 28).
+// Edit can't empty a basic pay on record (FP1, 400).
 const requireEmployeesPage = requireAdminPage("employees");
 const notOwnRecord = (param) =>
   refuseOwnLinkedEmployee((req) => req.params[param]);
@@ -337,6 +355,9 @@ router.delete(
         targetName: personName(employee),
       };
 
+      // Rule 28: their open pay change request is cancelled, before anything is deleted
+      await cancelOpenRequest(employee.userId, req.currentUser);
+
       await User.deleteOne({ _id: employee.userId });
 
       await Settings.deleteOne({ userId: employee.userId });
@@ -404,6 +425,19 @@ router.patch(
       );
       if (resignation.error) {
         return res.status(400).json({ message: resignation.error });
+      }
+
+      // Rule 25: the Vice President or the President can't be marked resigned while pay
+      // changes wait on their step. Nobody else is locked: a head who resigns leaves the
+      // slot empty, and their own open request stays open.
+      const heldTitle = oneOfEachTitle(
+        settings?.general?.jobDescription?.position,
+      );
+      const lock =
+        heldTitle &&
+        lockRefusal(await loadLockFacts(userId), { resignsAs: heldTitle });
+      if (lock) {
+        return res.status(lock.status).json({ message: lock.error });
       }
 
       // The Active filter is part of the update, so it only happens once
@@ -616,9 +650,15 @@ router.put(
       const saved = await Settings.findOne({ userId })
         .select("general.jobDescription")
         .lean();
+      const savedJob = saved?.general?.jobDescription || {};
       const job = checkJobDetails(body, saved?.general?.jobDescription);
       if (job.error) {
         return res.status(400).json({ message: job.error });
+      }
+      // FP1: a basic pay on record can't be emptied here (a blank pay for someone whose
+      // pay was never set stays allowed)
+      if (removesPayOnRecord(job.fields.basicPay, savedJob)) {
+        return res.status(400).json({ message: PAY_MESSAGES.payOnRecord });
       }
 
       // A non-empty password is a reset and follows the password rule, whoever is
@@ -654,6 +694,25 @@ router.put(
         (await titleRefusal(position, userId));
       if (secondTitle) {
         return res.status(409).json({ message: secondTitle });
+      }
+
+      // The pay change locks (rules 21 to 24), read only for a move to another
+      // department (not a change of case or spacing) or a position that changes whether
+      // the person is the Vice President or the President
+      const movesDepartment =
+        department !== undefined &&
+        normalize(department) !== normalize(savedJob.department);
+      const titleTo =
+        position !== undefined ? oneOfEachTitle(position) : savedTitle;
+      if (movesDepartment || titleTo !== savedTitle) {
+        const lock = lockRefusal(await loadLockFacts(userId), {
+          ...(movesDepartment ? { movedFrom: savedJob.department ?? "" } : {}),
+          titleFrom: savedTitle,
+          titleTo,
+        });
+        if (lock) {
+          return res.status(lock.status).json({ message: lock.error });
+        }
       }
 
       if (username !== undefined) user.username = username;
@@ -749,7 +808,6 @@ router.put(
       // a sign-up's starting 0 ("Pay needs an update" before this save) is not recorded,
       // so its first real pay covers the whole employment.
       if (job.fields.basicPay !== undefined) {
-        const savedJob = saved?.general?.jobDescription || {};
         const todayKey = manilaToday();
         const changes = payChangesToRecord({
           oldPay: savedJob.basicPay,
@@ -777,11 +835,7 @@ router.put(
 
       // AP8: a move (not a change of case or spacing) clears the approver links both
       // ways, since all of them must be from the same department
-      const savedDepartment = saved?.general?.jobDescription?.department;
-      if (
-        department !== undefined &&
-        normalize(department) !== normalize(savedDepartment)
-      ) {
+      if (movesDepartment) {
         await releaseApproverLinks(userId);
       }
 

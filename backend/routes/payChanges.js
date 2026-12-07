@@ -9,13 +9,13 @@
 // only for employees on its pay list (N2: 403 on send, 404 for a request outside it) and
 // never for its own linked employee (N3). N4 (an Admin whose linked employee holds a step
 // can't start a round) is the rules'.
-// - POST /                       { userId, amount, effectiveFrom, reason, keepPayStart? }
+// - POST /                       { userId, amount, effectiveFrom, reason }
 // - GET  /?view=returned|open|decided&year=
 // - GET  /employee/:userId        the profile's card: pay in force, history, requests
 // - GET  /:id
 // - POST /:id/cancel              { reason?, round? }
-// - POST /:id/accept-changes      { round?, keepPayStart? }
-// - POST /:id/resend              { amount, effectiveFrom, reason?, round?, keepPayStart? }
+// - POST /:id/accept-changes      { round? }
+// - POST /:id/resend              { amount, effectiveFrom, reason?, round? }
 // - POST /:id/decline-changes     { note?, round? }
 // The approvers' side: anyone signed in, on what reached their step only (N6; 404
 // otherwise). Admin accounts never decide a step; the main account decides the
@@ -51,7 +51,7 @@ const {
 } = require("../utils/payVisibility");
 const { payChangeNote } = require("../utils/activityLog");
 const { checkYear } = require("../utils/thirteenthMonth");
-const { manilaToday, toDateKey } = require("../utils/leaveCredits");
+const { manilaToday } = require("../utils/leaveCredits");
 const {
   MESSAGES,
   stageInSentence,
@@ -85,7 +85,6 @@ const {
   loadContext,
   findRequest,
   loadNames,
-  payStartHold,
   saveFields,
   saveFinalApproval,
 } = require("../utils/payChangeRecords");
@@ -124,14 +123,11 @@ const APPROVER_VIEWS = ["pending", "decided"];
 
 // ---- Replies ----
 
-// A refusal from the rules as a reply, with its code (and FP3's suggestion) when it has
-// one
-const sendRefusal = (res, { status, error, code, ...extra }) =>
+// A refusal from the rules as a reply; the own-record refusal carries its code
+const sendRefusal = (res, { status, error }) =>
   res.status(status).json({
     message: error,
-    ...(code ? { code } : {}),
     ...(error === OWN_RECORD_MESSAGE ? { code: "OWN_EMPLOYEE_RECORD" } : {}),
-    ...extra,
   });
 
 const notFound = (res) =>
@@ -208,9 +204,9 @@ const loadOwnRequest = async (req, res) => {
   return loaded;
 };
 
-// Sends a request ({ userId, amount, effectiveFrom, reason, keepPayStart? }). In order:
-// the employee exists (404), is on the pay list (403), isn't the Admin's own linked
-// employee (403), then the rules (rules 6 to 12, PC3, N4, one open request), then FP3.
+// Sends a request ({ userId, amount, effectiveFrom, reason }). In order: the employee
+// exists (404), is on the pay list (403), isn't the Admin's own linked employee (403),
+// then the rules (rules 6 to 12, PC3, N4, one open request).
 router.post(
   "/",
   requirePayChanges,
@@ -243,15 +239,6 @@ router.post(
       };
       const result = sendRequest(req.currentUser, body, context);
       if (result.error) return sendRefusal(res, result);
-      const held = await payStartHold(
-        {
-          kind: result.fields.kind,
-          effectiveFrom: toDateKey(result.fields.effectiveFrom),
-        },
-        employee,
-        body.keepPayStart,
-      );
-      if (held) return sendRefusal(res, held);
 
       let created;
       try {
@@ -426,8 +413,8 @@ router.get("/:id", requirePayChanges, async (req, res) => {
 });
 
 // A requester's action on a stored request. `act(loaded, caller, body, context)` is the
-// rule; `startsRound` actions also go through FP3. Saved on the request as loaded.
-const requesterAction = (act, reply, { startsRound = false } = {}) =>
+// rule. Saved on the request as loaded.
+const requesterAction = (act, reply) =>
   async (req, res) => {
     const body = req.body || {};
     try {
@@ -444,17 +431,6 @@ const requesterAction = (act, reply, { startsRound = false } = {}) =>
       if (!context.employee) return notFound(res);
       const result = act(loaded, req.currentUser, body, context);
       if (result.error) return sendRefusal(res, result);
-      if (startsRound) {
-        const held = await payStartHold(
-          {
-            kind: loaded.kind,
-            effectiveFrom: toDateKey(result.fields.effectiveFrom),
-          },
-          context.employee,
-          body.keepPayStart,
-        );
-        if (held) return sendRefusal(res, held);
-      }
 
       const saved = await saveFields(loaded, result.fields);
       if (!saved) return conflict(res, loaded._id);
@@ -491,7 +467,6 @@ router.post(
   requesterAction(
     (loaded, caller, body, context) => acceptChanges(loaded, caller, context),
     REPLIES.accepted,
-    { startsRound: true },
   ),
 );
 
@@ -499,7 +474,7 @@ router.post(
   "/:id/resend",
   requirePayChanges,
   logActivity("payChange.resend"),
-  requesterAction(resendRequest, REPLIES.resent, { startsRound: true }),
+  requesterAction(resendRequest, REPLIES.resent),
 );
 
 router.post(
