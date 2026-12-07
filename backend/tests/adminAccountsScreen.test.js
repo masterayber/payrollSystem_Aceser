@@ -122,12 +122,14 @@ describe("the ticks (GET /api/access/pages)", () => {
     expect(pages.some((page) => page.action)).toBe(false);
   });
 
-  it("shows the nine main pages, then the 11 Logistics pages under their own heading", () => {
+  // "Pay Changes" (pay change approval C2, decided a) shows here before its page (C6)
+  it("shows the ten main pages, then the 11 Logistics pages under their own heading", () => {
     const groups = pageGroups(pages);
     expect(groups.map((group) => group.title)).toEqual(["", "Logistics"]);
     expect(groups[0].pages.map(tickLabel)).toEqual([
       "Dashboard",
       "Employees",
+      "Pay Changes",
       "Deductions",
       "Pay Slips",
       "Attendance",

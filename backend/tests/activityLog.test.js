@@ -17,6 +17,7 @@ const {
   detailsAction,
   countOf,
   approversNote,
+  payChangeNote,
   standInNote,
   listName,
   leaveNote,
@@ -37,9 +38,10 @@ const {
 const id = () => String(new mongoose.Types.ObjectId());
 
 describe("the table of logged actions", () => {
-  it("lists the ten groups in the order the screen shows them", () => {
+  it("lists the eleven groups in the order the screen shows them", () => {
     expect(GROUPS).toEqual([
       { key: "employees", label: "Employees" },
+      { key: "payChanges", label: "Pay changes" },
       { key: "signups", label: "Sign-ups" },
       { key: "access", label: "Page access" },
       { key: "attendance", label: "Attendance" },
@@ -72,6 +74,14 @@ describe("the table of logged actions", () => {
       ["approvers.set", "Set approvers", "employees"],
       ["standIn.set", "Set stand-in", "employees"],
       ["standIn.clear", "Cleared stand-in", "employees"],
+      ["payChange.send", "Sent pay change", "payChanges"],
+      ["payChange.cancel", "Cancelled pay change", "payChanges"],
+      ["payChange.accept", "Accepted returned changes", "payChanges"],
+      ["payChange.resend", "Edited and resent pay change", "payChanges"],
+      ["payChange.decline", "Declined returned changes", "payChanges"],
+      ["payChange.approve", "Approved pay change", "payChanges"],
+      ["payChange.reject", "Rejected pay change", "payChanges"],
+      ["payChange.return", "Returned pay change with changes", "payChanges"],
       ["signup.approve", "Approved sign-up", "signups"],
       ["access.set", "Changed page access", "access"],
       ["attendance.edit", "Edited attendance", "attendance"],
@@ -350,6 +360,21 @@ describe("the notes the routes build", () => {
     expect(approversNote()).toBe("");
   });
 
+  // Pay change approval C2 (decided m): the kind and the effectivity date, never an amount
+  it("payChangeNote: the kind and the day the pay starts, with no amount", () => {
+    const request = {
+      kind: "Change",
+      amount: 24000,
+      previousAmount: 22000,
+      effectiveFrom: new Date("2026-10-11T00:00:00Z"),
+    };
+    expect(payChangeNote(request)).toBe("Change, from 2026-10-11");
+    expect(payChangeNote({ ...request, kind: "First" })).toBe(
+      "First pay, from 2026-10-11",
+    );
+    expect(payChangeNote(request)).not.toMatch(/24|22/);
+  });
+
   it("standInNote: who, and the days from Dates or texts; one date for one day", () => {
     expect(
       standInNote(
@@ -370,6 +395,7 @@ describe("the notes the routes build", () => {
     for (const note of [
       standInNote(undefined, undefined, undefined),
       approversNote({ approver: undefined }),
+      payChangeNote(undefined),
       leaveNote(undefined),
       holidayName(undefined),
       tableName(undefined),
