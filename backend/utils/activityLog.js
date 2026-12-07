@@ -15,6 +15,7 @@ const PAGE_SIZE = 50;
 // The filter groups ("Kind of action" on the screen), in the order the screen lists them
 const GROUPS = [
   { key: "employees", label: "Employees" },
+  { key: "payChanges", label: "Pay changes" },
   { key: "signups", label: "Sign-ups" },
   { key: "access", label: "Page access" },
   { key: "attendance", label: "Attendance" },
@@ -164,6 +165,32 @@ const ACTIONS = {
     param: "userId",
   },
 
+  // Pay change requests (routes/payChanges.js, decision 9). The record is the employee
+  // whose pay it is; the note is the kind and the effectivity date (payChangeNote),
+  // never an amount. The approvals of the HR head, the Vice President and the President
+  // are Employees' writes, so they have no entry: the request keeps who decided and
+  // when. The main account's decisions on the President's change have one.
+  "payChange.send": { label: "Sent pay change", group: "payChanges" },
+  "payChange.cancel": { label: "Cancelled pay change", group: "payChanges" },
+  "payChange.accept": {
+    label: "Accepted returned changes",
+    group: "payChanges",
+  },
+  "payChange.resend": {
+    label: "Edited and resent pay change",
+    group: "payChanges",
+  },
+  "payChange.decline": {
+    label: "Declined returned changes",
+    group: "payChanges",
+  },
+  "payChange.approve": { label: "Approved pay change", group: "payChanges" },
+  "payChange.reject": { label: "Rejected pay change", group: "payChanges" },
+  "payChange.return": {
+    label: "Returned pay change with changes",
+    group: "payChanges",
+  },
+
   "signup.approve": { label: "Approved sign-up", group: "signups", param: "id" },
 
   "access.set": {
@@ -304,6 +331,11 @@ const standInNote = (name, from, to) => {
   const days = start === end || !end ? start : `${start} to ${end}`;
   return [text(name), days].filter(Boolean).join(", ");
 };
+
+// "Change, from 2026-10-11" or "First pay, from 2025-09-01": a pay change request's kind
+// and effectivity date (decided m), never its amount
+const payChangeNote = (request) =>
+  `${request?.kind === "First" ? "First pay" : "Change"}, from ${toDateKey(request?.effectiveFrom)}`;
 
 // The key for a leave or overtime decision ("leave" or "overtime", and the status sent)
 const decisionAction = (kind, status) =>
@@ -590,6 +622,7 @@ module.exports = {
   countOf,
   approversNote,
   standInNote,
+  payChangeNote,
   listName,
   leaveNote,
   holidayName,

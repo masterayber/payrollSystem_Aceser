@@ -185,6 +185,25 @@ describe("admin page keys", () => {
     ]);
   });
 
+  // Pay change approval C2 (decided a): "Pay Changes" is a normal Admin page, off for a
+  // new Admin (not in the HR set)
+  it("has the Pay Changes page, off for a new Admin and never an Employee's", () => {
+    expect(PAGES.find((page) => page.key === "pay-changes")).toEqual({
+      key: "pay-changes",
+      label: "Pay Changes",
+      role: "Admin",
+    });
+    expect(ADMIN_DEFAULT_PAGE_KEYS).not.toContain("pay-changes");
+    expect(getAllowedPages({ role: "Super Admin" })).toContain("pay-changes");
+    expect(
+      canUseAdminPage({ role: "Admin", pageAccess: ["pay-changes"] }, "pay-changes"),
+    ).toBe(true);
+    expect(canUseAdminPage({ role: "Admin", pageAccess: [] }, "pay-changes")).toBe(
+      false,
+    );
+    expect(getAllowedPages({ role: "Employee" })).not.toContain("pay-changes");
+  });
+
   // Approvers and roles plan, R3 (AP1, SI1): Settings > Approvers has its own tick
   it("has the Approvers tick as an Admin action, off for a new Admin and an Employee", () => {
     expect(PAGES.find((page) => page.key === "approvers")).toEqual({

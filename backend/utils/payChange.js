@@ -11,6 +11,10 @@
 //   account on the President's change.
 // - Two people holding one title is refused; neither is ever picked.
 // - A pay of 0, or one finer than a centavo, is refused, never rounded.
+// - The routes (routes/payChanges.js, C2) also use the checks at the end: the round and
+//   step a decision was made on (seenRefusal), who sees a request (reachedCaller, N6),
+//   the hold on a first pay with earlier attendance (FP3), and how a reply shows a
+//   request (requestView, with the 13th month effect).
 //
 // Every rule answers { error, status } when it refuses (status is the reply's). `request`
 // is a lean record. Days are "YYYY-MM-DD" keys in Manila, saved as that day at 00:00 UTC.
@@ -49,6 +53,7 @@ const { stageHolders } = require("./approvers");
 const { holdersOf } = require("./departmentHeads");
 const { toDateKey } = require("./leaveCredits");
 const { isOwnLinkedEmployee } = require("./linkedEmployee");
+const { thirteenthMonth } = require("./thirteenthMonth");
 
 // A step as it reads inside a sentence: "the HR head", "the Vice President", "the main
 // account"
@@ -107,7 +112,18 @@ const MESSAGES = {
   stepDecided: "This step was already decided.",
   notReturned: "This request is not waiting for your answer.",
   cantApprove: (error) => `This change can't be approved: ${error}`,
+
+  // The routes (C2)
+  requestNotFound: "Pay change request not found.",
+  noView: "Reload the page and try again.",
+  staleView:
+    "This pay change has changed since you opened it. Reload it and try again.",
+  payStartSuggested: (name, firstDay, payStart) =>
+    `${name} has attendance on ${longDate(firstDay)}, before the pay start date (${longDate(payStart)}). Start the pay on ${longDate(firstDay)}, or send it again to keep ${longDate(payStart)}.`,
 };
+
+// FP3's refusal code: the screen offers "Start on <day>" and "Keep <day>"
+const PAY_START_SUGGESTED = "PAY_START_SUGGESTED";
 
 // Saved as the cancel reason when returned changes are declined
 const DECLINED_REASON = "Declined the returned changes";
@@ -839,6 +855,325 @@ const currentPayUpdates = (rows, todayKey) =>
     return [{ userId, basicPay, payNotSet: false }];
   });
 
+// The pay history once `records` (applyApproval's) are saved: the Baseline only as a
+// new record, the approved pay over a record on its own day. As [{ amount,
+// effectiveFrom: "YYYY-MM-DD" }], oldest first.
+const withRecords = (history, records) => {
+  const byDay = new Map(
+    sortHistory(history).map((entry) => [entry.effectiveFrom, entry]),
+  );
+  for (const { amount, effectiveFrom, source } of records) {
+    if (source === PAY_SOURCES.BASELINE && byDay.has(effectiveFrom)) continue;
+    byDay.set(effectiveFrom, { amount, effectiveFrom });
+  }
+  return sortHistory([...byDay.values()]);
+};
+
+// ---- What the routes check before acting (C2) ----
+
+// A round or step number as the screen sent it (a whole number from 1, or its digits),
+// else null
+const readCount = (value) => {
+  if (Number.isInteger(value)) return value >= 1 ? value : null;
+  return typeof value === "string" && /^[1-9]\d*$/.test(value)
+    ? Number(value)
+    : null;
+};
+
+// Double clicks (rule 17, C1 handover): a decision names the round and the waiting step
+// the screen showed ({ round, step }), and the request must still be there. `waiting` is
+// waitingStep's answer (null when nothing waits: actRefusal then says why). With
+// `required` false (the requester's actions) only a round that is sent is compared, and
+// no step. A refusal (400 when missing, 409 when the request moved on), or null.
+const seenRefusal = (request, waiting, seen, { required = true } = {}) => {
+  const sentRound = seen?.round;
+  if (!required && sentRound === undefined) return null;
+  const round = readCount(sentRound);
+  const step = readCount(seen?.step);
+  if (round === null || (required && step === null)) {
+    return refuse(400, MESSAGES.noView);
+  }
+  if (round !== request.rounds.length) return refuse(409, MESSAGES.staleView);
+  if (required && waiting && step !== waiting.step) {
+    return refuse(409, MESSAGES.staleView);
+  }
+  return null;
+};
+
+// When each step was decided by `callerId`, in every round (returns included)
+const decisionsBy = (request, callerId) =>
+  request.rounds.flatMap(({ chain }) =>
+    chain
+      .filter((entry) => sameId(entry.decidedBy, callerId) && entry.decidedAt)
+      .map((entry) => new Date(entry.decidedAt)),
+  );
+
+// True when the request waits on the caller now: they hold its waiting step, or it is
+// the main account's step and the caller is the main account. Whether they may act on it
+// is actRefusal's.
+const waitsOn = (request, caller, context) => {
+  const waiting = waitingStep(request, context);
+  if (!waiting) return false;
+  if (waiting.stage === STAGES.SUPER_ADMIN) return isSuperAdmin(caller.role);
+  return waiting.holders.some(({ userId }) => sameId(userId, caller._id));
+};
+
+// N6 (decision 8): an approver sees a request only once it reached their step: it waits
+// on them now, or they decided or returned one of its steps before. Never their own.
+const reachedCaller = (request, caller, context) =>
+  !sameId(request.userId, caller._id) &&
+  (decisionsBy(request, caller._id).length > 0 ||
+    waitsOn(request, caller, context));
+
+// FP3 (Q2-3): the first day the employee has attendance before a first pay's start
+// date, on or after their start date (the hire date never moves, Q2-4), or null.
+// `checked` is { kind, effectiveFrom } with the day as a key; `attendanceDays` are day
+// keys with a time-in or time-out, in any order. A change has no unpaid days.
+const payStartSuggestion = ({ kind, effectiveFrom }, startKey, attendanceDays) => {
+  if (kind !== KINDS.FIRST || !startKey) return null;
+  const before = (attendanceDays || [])
+    .filter((dayKey) => dayKey >= startKey && dayKey < effectiveFrom)
+    .sort();
+  return before[0] ?? null;
+};
+
+// FP3 (decided k): a first pay is held when the employee has attendance before its pay
+// start date: 409 PAY_START_SUGGESTED with that first day. The requester answers by
+// sending it again from that day, or with `keepPayStart: true` (the resend is the
+// approval). A refusal with `code`, `suggestedPayStart` and `payStart`, or null.
+const payStartRefusal = (checked, { employee, attendanceDays }, keepPayStart) => {
+  if (keepPayStart === true) return null;
+  const startKey = toDateKey(employee?.job?.startDate);
+  const firstDay = payStartSuggestion(checked, startKey, attendanceDays);
+  if (!firstDay) return null;
+  return {
+    ...refuse(
+      409,
+      MESSAGES.payStartSuggested(employee.name, firstDay, checked.effectiveFrom),
+    ),
+    code: PAY_START_SUGGESTED,
+    suggestedPayStart: firstDay,
+    payStart: checked.effectiveFrom,
+  };
+};
+
+// ---- Replies (C2) ----
+
+// When a closed request closed: the cancel, or the last decision of its last round; null
+// while it is open
+const closedAt = (request) => {
+  if (request.open) return null;
+  if (request.status === REQUEST_STATUS.CANCELLED) {
+    return request.cancelledAt ? new Date(request.cancelledAt) : null;
+  }
+  const times = currentRound(request)
+    .chain.filter((entry) => entry.decidedAt)
+    .map((entry) => new Date(entry.decidedAt).getTime());
+  return times.length ? new Date(Math.max(...times)) : null;
+};
+
+// The Manila year of a moment, as a number (null for none)
+const manilaYear = (moment) =>
+  moment
+    ? Number(toDateKey(new Date(new Date(moment).getTime() + 8 * 3600000)).slice(0, 4))
+    : null;
+
+// Answer 15, decision 8: an open request's 13th month effect for the year of its
+// effectivity date, as if it were approved now: { year, before, after }; a figure a flag
+// blocks (no basic pay before a first pay) is null. null for a closed request.
+const thirteenthMonthEffect = (request, { employee, history, todayKey }) => {
+  if (!request.open || !employee) return null;
+  const effectiveFrom = toDateKey(request.effectiveFrom);
+  const year = Number(effectiveFrom.slice(0, 4));
+  const job = employee.job || {};
+  const options = { year, todayKey, status: employee.status };
+  const { records } = applyApproval({
+    kind: request.kind,
+    amount: request.amount,
+    effectiveFrom,
+    job,
+    history,
+  });
+  const jobAfter =
+    request.kind === KINDS.FIRST
+      ? { ...job, basicPay: request.amount, payNotSet: false }
+      : job;
+  return {
+    year,
+    before: thirteenthMonth(job, { ...options, history }).total,
+    after: thirteenthMonth(jobAfter, {
+      ...options,
+      history: withRecords(history, records),
+    }).total,
+  };
+};
+
+// Every account a request names (whose pay, who sent, decided, returned, answered or
+// cancelled), for the names in a reply
+const peopleIn = (request) => [
+  request.userId,
+  request.requestedBy,
+  request.cancelledBy,
+  ...request.rounds.flatMap((round) => [
+    round.startedBy,
+    round.returned?.by,
+    round.response?.by,
+    ...round.chain.map((entry) => entry.decidedBy),
+  ]),
+];
+
+const stepView = (entry, nameOf) => ({
+  stage: entry.stage,
+  label: STAGE_LABELS[entry.stage],
+  status: entry.status,
+  ...(entry.skipReason ? { skipReason: entry.skipReason } : {}),
+  ...(entry.decidedAt
+    ? { decidedAt: entry.decidedAt, decidedByName: nameOf(entry.decidedBy) }
+    : {}),
+  ...(entry.note ? { note: entry.note } : {}),
+});
+
+// A round as a reply shows it. Approvers never see who sent or answered it (decided h:
+// "the requester"); `nameOf` gives them no Admin account's name either.
+const roundView = (round, nameOf, forAdmin) => ({
+  number: round.number,
+  amount: round.amount,
+  effectiveFrom: toDateKey(round.effectiveFrom),
+  reason: round.reason,
+  startedAt: round.startedAt,
+  ...(forAdmin ? { startedByName: nameOf(round.startedBy) } : {}),
+  outcome: round.outcome ?? null,
+  chain: round.chain.map((entry) => stepView(entry, nameOf)),
+  ...(round.returned
+    ? {
+        returned: {
+          stage: round.returned.stage,
+          label: STAGE_LABELS[round.returned.stage],
+          at: round.returned.at,
+          amount: round.returned.amount,
+          effectiveFrom: toDateKey(round.returned.effectiveFrom),
+          note: round.returned.note,
+          byName: nameOf(round.returned.by),
+        },
+      }
+    : {}),
+  ...(round.response
+    ? {
+        response: {
+          action: round.response.action,
+          at: round.response.at,
+          ...(round.response.note ? { note: round.response.note } : {}),
+          ...(forAdmin ? { byName: nameOf(round.response.by) } : {}),
+        },
+      }
+    : {}),
+});
+
+// A request as a reply shows it. `context` is the request's (employee, history, people,
+// dropdown, senders, todayKey). Options:
+// - forAdmin: the requester's side (the main account or an Admin with the person on its
+//   pay list): who sent, answered and cancelled, by name
+// - nameOf: account id -> name, or null (never an Admin account's for an approver)
+// - caller: adds `canDecide`, and `cannotDecide` with the reason while it is Pending
+// - withThirteenth: adds the 13th month effect (approvers always; an Admin with the
+//   "13th month" tick)
+// While open it also shows the pay in force today (none for a first pay), the last day
+// the new pay would be in force (payUntil: a backdated change stops before the next
+// record) and the warnings.
+const requestView = (
+  request,
+  context,
+  { forAdmin = false, nameOf = () => null, caller = null, withThirteenth = false } = {},
+) => {
+  const { employee, history = [], todayKey } = context;
+  const job = employee?.job || {};
+  const effectiveFrom = toDateKey(request.effectiveFrom);
+  const waiting = waitingStep(request, context);
+  const view = {
+    _id: String(request._id),
+    userId: String(request.userId),
+    employee: {
+      name: employee?.name ?? nameOf(request.userId),
+      employeeId: employee?.employeeId ?? "",
+      department: job.department ?? "",
+      position: job.position ?? "",
+    },
+    kind: request.kind,
+    status: request.status,
+    open: request.open,
+    amount: request.amount,
+    effectiveFrom,
+    previousAmount: request.previousAmount ?? null,
+    percentChange: percentChange(request.previousAmount, request.amount),
+    reason: request.reason,
+    round: request.rounds.length,
+    step: waiting ? waiting.step : request.step,
+    waiting: waiting
+      ? {
+          step: waiting.step,
+          stage: waiting.stage,
+          label: STAGE_LABELS[waiting.stage],
+          holders: waiting.holders.map(({ userId, name }) => ({
+            userId: String(userId),
+            name,
+          })),
+        }
+      : null,
+    rounds: request.rounds.map((round) => roundView(round, nameOf, forAdmin)),
+    requestedAt: request.requestedAt,
+    closedAt: closedAt(request),
+  };
+  if (request.open) {
+    view.currentPay =
+      request.kind === KINDS.FIRST
+        ? null
+        : currentPay(history, job.basicPay, todayKey);
+    view.payUntil = payUntil(history, effectiveFrom);
+    view.warnings = warningsFor(
+      {
+        amount: request.amount,
+        previousAmount: request.previousAmount,
+        effectiveFrom,
+      },
+      todayKey,
+    );
+  }
+  if (request.status === REQUEST_STATUS.APPROVED) {
+    view.replacedAmount = request.replacedAmount ?? null;
+    view.sentAndApprovedBySameAccount =
+      request.sentAndApprovedBySameAccount === true;
+  }
+  if (request.status === REQUEST_STATUS.CANCELLED) {
+    view.cancelledAt = request.cancelledAt ?? null;
+    view.cancelReason = request.cancelReason ?? "";
+    if (forAdmin) view.cancelledByName = nameOf(request.cancelledBy);
+  }
+  if (forAdmin) view.requestedByName = nameOf(request.requestedBy);
+  if (withThirteenth) view.thirteenthMonth = thirteenthMonthEffect(request, context);
+  if (caller) {
+    const refusal = actRefusal(request, caller, context);
+    view.canDecide = refusal === null;
+    if (refusal && request.status === REQUEST_STATUS.PENDING) {
+      view.cannotDecide = refusal.error;
+    }
+  }
+  return view;
+};
+
+// The pay history as the profile's card shows it, oldest first: { amount,
+// effectiveFrom, until, source } (source is missing on a record saved before approvals)
+const historyView = (history) => {
+  const sorted = [...(history || [])]
+    .map((entry) => ({ ...entry, effectiveFrom: toDateKey(entry.effectiveFrom) }))
+    .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1));
+  return sorted.map((entry) => ({
+    amount: entry.amount,
+    effectiveFrom: entry.effectiveFrom,
+    until: payUntil(sorted, entry.effectiveFrom),
+    ...(entry.source ? { source: entry.source } : {}),
+  }));
+};
+
 module.exports = {
   MESSAGES,
   DECLINED_REASON,
@@ -866,4 +1201,18 @@ module.exports = {
   currentPay,
   payUntil,
   currentPayUpdates,
+  PAY_START_SUGGESTED,
+  withRecords,
+  seenRefusal,
+  decisionsBy,
+  waitsOn,
+  reachedCaller,
+  payStartSuggestion,
+  payStartRefusal,
+  closedAt,
+  manilaYear,
+  thirteenthMonthEffect,
+  peopleIn,
+  requestView,
+  historyView,
 };

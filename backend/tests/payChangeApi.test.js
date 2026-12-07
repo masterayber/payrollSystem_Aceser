@@ -1,0 +1,1070 @@
+// Pay change requests through the API (pay change approval, PR C2; routes/payChanges.js,
+// utils/payChangeRecords.js): sending and every refusal, the chain HR head > Vice
+// President > President (PC1), reject, change and return, accept, resend, decline,
+// cancel, double clicks, the final approval's pay history (N9) and its recovery, the
+// saved pay copy (N10), FP3, the badges, and the activity log (N8). Examples A, A2, B
+// and C are section 4 of the Dec 1 refresh, checked to the centavo through the real 13th
+// month route. Who may call what (N1 to N7) is payChangeAccess.test.js; the pure rules
+// are payChange.test.js.
+jest.mock("../utils/nodemailer", () => jest.fn().mockResolvedValue());
+
+const request = require("supertest");
+const bcrypt = require("bcryptjs");
+const mongoose = require("mongoose");
+const jwt = require("jsonwebtoken");
+const { MongoMemoryServer } = require("mongodb-memory-server");
+
+const app = require("../app");
+const User = require("../models/authUsers");
+const Employee = require("../models/employees");
+const Settings = require("../models/settings");
+const Dropdown = require("../models/dropdownOption");
+const ActivityLog = require("../models/activityLog");
+const Attendance = require("../models/attendance");
+const LeaveApplication = require("../models/leaveApplication");
+const PayChangeRequest = require("../models/payChangeRequest");
+const BasicPayChange = require("../models/basicPayChange");
+const { manilaToday } = require("../utils/leaveCredits");
+const {
+  MESSAGES,
+  DECLINED_REASON,
+  addMonthsKey,
+  payStartSuggestion,
+  payStartRefusal,
+  seenRefusal,
+} = require("../utils/payChange");
+
+let mongo;
+let boss;
+let rhea;
+const db = {};
+
+const day = (key) => new Date(`${key}T00:00:00Z`);
+const dayBefore = (key) => {
+  const at = day(key);
+  at.setUTCDate(at.getUTCDate() - 1);
+  return at.toISOString().slice(0, 10);
+};
+
+const tokenFor = (user) =>
+  jwt.sign(
+    { userId: String(user._id), role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: "1h" },
+  );
+
+const account = async (fields) => {
+  const [user] = await User.insertMany([
+    {
+      password: "not-used-to-sign-in",
+      email: `${fields.username}@example.com`,
+      status: "Active",
+      ...fields,
+    },
+  ]);
+  return { user, id: String(user._id), token: tokenFor(user) };
+};
+
+let lastNumber = 0;
+const employee = async (username, fullName, department, position, job = {}, status = "Active") => {
+  const [firstName, lastName] = fullName.split(" ");
+  lastNumber += 1;
+  const who = await account({ username, role: "Employee", status });
+  await Employee.create({
+    userId: who.id,
+    firstName,
+    lastName,
+    employeeId: `AC-${String(lastNumber).padStart(3, "0")}`,
+    email: who.user.email,
+    role: "Employee",
+  });
+  await Settings.create({
+    userId: who.id,
+    general: {
+      jobDescription: {
+        designation: "Head Office",
+        department,
+        position,
+        employmentType: "Regular",
+        startDate: day("2025-01-06"),
+        basicPay: 30000,
+        ...job,
+      },
+    },
+  });
+  return { ...who, name: fullName };
+};
+
+const setJob = (who, fields) =>
+  Settings.updateOne(
+    { userId: who.id },
+    Object.fromEntries(
+      Object.entries(fields).map(([key, value]) => [
+        `general.jobDescription.${key}`,
+        value,
+      ]),
+    ),
+  );
+
+const call = (method, url, who, body) => {
+  const req = request(app)
+    [method](url)
+    .set({ Authorization: `Bearer ${who.token}` });
+  return body === undefined ? req : req.send(body);
+};
+
+const EXAMPLE_A = {
+  amount: 24000,
+  effectiveFrom: "2026-10-11",
+  reason: "Yearly review",
+};
+const send = (who, body, by = boss) =>
+  call("post", "/api/pay-changes", by, { userId: who.id, ...body });
+const sent = async (who, body = EXAMPLE_A, by = boss) => {
+  const res = await send(who, body, by);
+  expect(res.status).toBe(201);
+  return res.body.request;
+};
+// A decision on the step the view shows, with its round and step
+const act = (who, action, view, body = {}) =>
+  call("patch", `/api/pay-changes/${view._id}/${action}`, who, {
+    round: view.round,
+    step: view.step,
+    ...body,
+  });
+const approved = async (who, view) => {
+  const res = await act(who, "approve", view);
+  expect(res.status).toBe(200);
+  return res.body.request;
+};
+const throughChain = async (view, approvers) => {
+  let current = view;
+  for (const who of approvers) current = await approved(who, current);
+  return current;
+};
+const answer = (action, view, body = {}, by = boss) =>
+  call("post", `/api/pay-changes/${view._id}/${action}`, by, body);
+const stored = (view) => PayChangeRequest.findById(view._id).lean();
+const historyOf = async (who) =>
+  (await BasicPayChange.find({ userId: who.id }).sort({ effectiveFrom: 1 }).lean()).map(
+    (entry) => [entry.amount, entry.effectiveFrom.toISOString().slice(0, 10), entry.source],
+  );
+const savedPay = async (who) =>
+  (await Settings.findOne({ userId: who.id }).lean()).general.jobDescription;
+const total2026 = async (who) => {
+  const res = await call(
+    "get",
+    `/api/thirteenth-month/${who.id}?year=2026`,
+    boss,
+  );
+  expect(res.status).toBe(200);
+  return res.body.row.total;
+};
+const steps = (view) =>
+  view.rounds[view.rounds.length - 1].chain.map(
+    (entry) => `${entry.stage} ${entry.status}${entry.skipReason ? ` (${entry.skipReason})` : ""}`,
+  );
+const me = async (who) => {
+  const res = await call("get", "/api/auth/me", who);
+  expect(res.status).toBe(200);
+  return [res.body.user.pendingPayApprovals, res.body.user.returnedPayChanges];
+};
+
+const HR = () => [db.maricel, db.celia, db.gregorio];
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  await mongoose.connect(mongo.getUri());
+  await PayChangeRequest.init();
+  await BasicPayChange.init();
+});
+
+beforeEach(async () => {
+  lastNumber = 0;
+  boss = await account({ username: "admin", role: "Super Admin" });
+  db.gregorio = await employee("gesguerra", "Gregorio Esguerra", "Board", "President");
+  db.celia = await employee("cnavarro", "Celia Navarro", "Board", "Vice President");
+  db.maricel = await employee("msantos", "Maricel Santos", "HR", "HR Head");
+  db.angelica = await employee("aramos", "Angelica Ramos", "HR", "HR Staff", {
+    basicPay: 22000,
+    startDate: day("2025-09-01"),
+  });
+  db.paolo = await employee("pgarcia", "Paolo Garcia", "HR", "HR Staff");
+  db.arnel = await employee("areyes", "Arnel Reyes", "Procurement", "Procurement Head");
+  db.carlo = await employee("cmercado", "Carlo Mercado", "Procurement", "Procurement Staff", {
+    basicPay: 24000,
+    startDate: day("2026-08-03"),
+    employmentType: "Probationary",
+  });
+  db.liza = await employee(
+    "lfernandez",
+    "Liza Fernandez",
+    "HR",
+    "HR Staff",
+    {
+      basicPay: 18000,
+      startDate: day("2026-06-01"),
+      resignationDate: day("2026-10-16"),
+    },
+    "Resigned",
+  );
+  rhea = await account({
+    username: "hr.rhea",
+    role: "Admin",
+    firstName: "Rhea",
+    lastName: "Cruz",
+    pageAccess: ["pay-changes", "thirteenth-month"],
+    payAccess: [db.angelica.id, db.carlo.id],
+  });
+  await Dropdown.create({
+    designations: ["Head Office"],
+    departments: ["HR", "Procurement", "Board"],
+    employmentTypes: ["Regular", "Probationary"],
+    departmentHeads: { HR: db.maricel.id, Procurement: db.arnel.id },
+  });
+});
+
+afterEach(async () => {
+  jest.restoreAllMocks();
+  await Promise.all(
+    [
+      User,
+      Employee,
+      Settings,
+      Dropdown,
+      ActivityLog,
+      Attendance,
+      LeaveApplication,
+      PayChangeRequest,
+      BasicPayChange,
+    ].map((Model) => Model.deleteMany({})),
+  );
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongo.stop();
+});
+
+describe("sending (rules 6 to 12, PC1, PC3)", () => {
+  it("sends example A: Pending at the HR head, with the figures and the 13th month effect", async () => {
+    const res = await send(db.angelica, EXAMPLE_A);
+    expect(res.status).toBe(201);
+    expect(res.body.message).toBe("Pay change sent for approval.");
+    expect(res.body.warnings).toEqual([]);
+    const view = res.body.request;
+    expect(view).toMatchObject({
+      userId: db.angelica.id,
+      employee: { name: "Angelica Ramos", department: "HR", position: "HR Staff" },
+      kind: "Change",
+      status: "Pending",
+      open: true,
+      amount: 24000,
+      effectiveFrom: "2026-10-11",
+      previousAmount: 22000,
+      percentChange: 9.09,
+      currentPay: 22000,
+      payUntil: null,
+      round: 1,
+      step: 1,
+      waiting: {
+        step: 1,
+        stage: "HrHead",
+        label: "HR head",
+        holders: [{ userId: db.maricel.id, name: "Maricel Santos" }],
+      },
+      thirteenthMonth: { year: 2026, before: 22000, after: 22446.97 },
+    });
+    expect(steps(view)).toEqual([
+      "HrHead Pending",
+      "VicePresident Waiting",
+      "President Waiting",
+    ]);
+    // Nothing counts until it is approved
+    expect(await BasicPayChange.countDocuments()).toBe(0);
+    expect((await savedPay(db.angelica)).basicPay).toBe(22000);
+  });
+
+  it("warns above 50% and for an earlier year, and still sends", async () => {
+    const res = await send(db.angelica, {
+      amount: 40000,
+      effectiveFrom: "2025-12-01",
+      reason: "Promotion",
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.warnings).toEqual([
+      "The change is more than 50%.",
+      "The effectivity date is in an earlier year (2025).",
+    ]);
+  });
+
+  it.each([
+    ["an amount of 0 (N12)", { amount: 0 }, 400, MESSAGES.amount],
+    ["an amount finer than a centavo", { amount: 24000.005 }, 400, MESSAGES.amount],
+    ["an amount that isn't a number", { amount: "lots" }, 400, MESSAGES.amount],
+    ["an impossible day", { effectiveFrom: "2026-02-30" }, 400, MESSAGES.date],
+    [
+      "a day before the start date",
+      { effectiveFrom: "2025-08-31" },
+      400,
+      MESSAGES.beforeStart("September 1, 2025"),
+    ],
+    [
+      "a day more than 6 months ahead",
+      { effectiveFrom: addMonthsKey(addMonthsKey(manilaToday(), 6), 1) },
+      400,
+      MESSAGES.tooFar(
+        new Date(`${addMonthsKey(manilaToday(), 6)}T00:00:00Z`).toLocaleDateString(
+          "en-US",
+          { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" },
+        ),
+      ),
+    ],
+    ["no reason", { reason: "  " }, 400, MESSAGES.reason],
+    ["a reason over 500 characters", { reason: "x".repeat(501) }, 400, MESSAGES.reason],
+    ["the pay already in force that day", { amount: 22000 }, 400, MESSAGES.nothingChanges],
+  ])("refuses %s and saves nothing", async (_, changes, status, message) => {
+    const res = await send(db.angelica, { ...EXAMPLE_A, ...changes });
+    expect([res.status, res.body.message]).toEqual([status, message]);
+    expect(await PayChangeRequest.countDocuments()).toBe(0);
+  });
+
+  it("404 for no such employee, a bad id, or an Admin account, before any rule", async () => {
+    for (const userId of [
+      String(new mongoose.Types.ObjectId()),
+      "not-an-id",
+      rhea.id,
+      boss.id,
+    ]) {
+      const res = await call("post", "/api/pay-changes", boss, {
+        userId,
+        amount: 0,
+      });
+      expect([res.status, res.body.message]).toEqual([404, "Employee not found."]);
+    }
+  });
+
+  it("rule 9: one open request per employee, a returned one included", async () => {
+    const view = await sent(db.angelica);
+    let res = await send(db.angelica, { ...EXAMPLE_A, amount: 25000 });
+    expect([res.status, res.body.message]).toEqual([
+      409,
+      "A pay change for Angelica Ramos is already open. Cancel it first.",
+    ]);
+    await act(db.maricel, "return", view, { amount: 23500, note: "Lower" });
+    res = await send(db.angelica, { ...EXAMPLE_A, amount: 25000 });
+    expect(res.status).toBe(409);
+    expect(await PayChangeRequest.countDocuments()).toBe(1);
+  });
+
+  it("two sends at the same moment: the database lets one through (E11000 becomes 409)", async () => {
+    const results = await Promise.all([
+      send(db.angelica, EXAMPLE_A),
+      send(db.angelica, { ...EXAMPLE_A, amount: 25000 }),
+    ]);
+    expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
+    const refused = results.find((res) => res.status === 409);
+    expect(refused.body.message).toBe(
+      "A pay change for Angelica Ramos is already open. Cancel it first.",
+    );
+    expect(await PayChangeRequest.countDocuments()).toBe(1);
+  });
+
+  it("PC3: refused while HR has no head, or while two people are the Vice President", async () => {
+    await Dropdown.updateOne({}, { $unset: { "departmentHeads.HR": "" } });
+    let res = await send(db.angelica, EXAMPLE_A);
+    expect([res.status, res.body.message]).toEqual([409, MESSAGES.noHrHead]);
+
+    await Dropdown.updateOne({}, { $set: { "departmentHeads.HR": db.maricel.id } });
+    await setJob(db.paolo, { position: "Vice President" });
+    res = await send(db.angelica, EXAMPLE_A);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe(
+      "This change can't go through approval: more than one person is the Vice President (Celia Navarro, Paolo Garcia). Correct their positions first.",
+    );
+    expect(await PayChangeRequest.countDocuments()).toBe(0);
+  });
+
+  it("example C: a resigned employee, not after the last working day", async () => {
+    const res = await send(db.liza, {
+      amount: 19200,
+      effectiveFrom: "2026-10-17",
+      reason: "Adjustment",
+    });
+    expect([res.status, res.body.message]).toEqual([
+      400,
+      MESSAGES.afterLastDay("October 16, 2026"),
+    ]);
+  });
+
+  it("a first pay (decided d): the start date, no old amount, the chain of a blank department", async () => {
+    const pia = await employee("pnew", "Pia New", "", "", {
+      basicPay: 0,
+      payNotSet: true,
+      startDate: day("2026-11-16"),
+    });
+    const res = await send(pia, { amount: 20000, reason: "Hired" });
+    expect(res.status).toBe(201);
+    expect(res.body.request).toMatchObject({
+      kind: "First",
+      effectiveFrom: "2026-11-16",
+      previousAmount: null,
+      percentChange: null,
+      currentPay: null,
+      thirteenthMonth: { year: 2026, before: null },
+    });
+    expect(steps(res.body.request)).toEqual([
+      "HrHead Pending",
+      "VicePresident Waiting",
+      "President Waiting",
+    ]);
+    const other = await send(pia, {
+      amount: 20000,
+      effectiveFrom: "2026-11-17",
+      reason: "Hired",
+    });
+    expect([other.status, other.body.message]).toEqual([
+      409,
+      "A pay change for Pia New is already open. Cancel it first.",
+    ]);
+  });
+});
+
+describe("the chain, step by step (PC1, rules 14 and 18, N9, N10)", () => {
+  it("example A: HR head, Vice President, President; the Baseline and the approved pay; 22,446.97", async () => {
+    const view = await sent(db.angelica);
+    let res = await act(db.maricel, "approve", view);
+    expect([res.status, res.body.message]).toEqual([
+      200,
+      "Approved. Sent to the Vice President.",
+    ]);
+    expect(res.body.request.step).toBe(2);
+    res = await act(db.celia, "approve", res.body.request, { note: "Fine" });
+    expect(res.body.message).toBe("Approved. Sent to the President.");
+    res = await act(db.gregorio, "approve", res.body.request);
+    expect([res.status, res.body.message]).toEqual([200, "Pay change approved."]);
+    expect(res.body.request).toMatchObject({
+      status: "Approved",
+      open: false,
+      replacedAmount: null,
+      sentAndApprovedBySameAccount: false,
+    });
+
+    const saved = await stored(view);
+    expect(saved.open).toBe(false);
+    expect(saved.payChangeId).toBeDefined();
+    expect(saved.rounds[0].chain.map((entry) => String(entry.decidedBy))).toEqual([
+      db.maricel.id,
+      db.celia.id,
+      db.gregorio.id,
+    ]);
+    expect(await historyOf(db.angelica)).toEqual([
+      [22000, "2025-09-01", "Baseline"],
+      [24000, "2026-10-11", "Approved"],
+    ]);
+    const record = await BasicPayChange.findById(saved.payChangeId).lean();
+    expect(String(record.requestId)).toBe(view._id);
+    expect(String(record.approvedBy)).toBe(db.gregorio.id);
+    expect(String(record.changedBy)).toBe(String(boss.user._id));
+    // N10: the saved pay is the pay in force today
+    expect(await savedPay(db.angelica)).toMatchObject({ basicPay: 24000, payNotSet: false });
+    expect(await total2026(db.angelica)).toBe(22446.97);
+  });
+
+  it("example A2: returned with changes at the HR head, accepted, round 2 approved: 22,272.73", async () => {
+    const view = await sent(db.angelica);
+    const res = await act(db.maricel, "return", view, {
+      amount: 23500,
+      effectiveFrom: "2026-10-26",
+      note: "Raise starts after the evaluation period",
+    });
+    expect([res.status, res.body.message]).toEqual([
+      200,
+      "Returned to the requester with your changes.",
+    ]);
+    expect(res.body.request.status).toBe("Returned");
+    expect(res.body.request.rounds[0].returned).toMatchObject({
+      stage: "HrHead",
+      amount: 23500,
+      effectiveFrom: "2026-10-26",
+      byName: "Maricel Santos",
+    });
+
+    const returnedList = await call("get", "/api/pay-changes?view=returned", boss);
+    expect(returnedList.body.requests.map((one) => one._id)).toEqual([view._id]);
+    expect(await me(boss)).toEqual([0, 1]);
+
+    const accepted = await answer("accept-changes", view, { round: 1 });
+    expect([accepted.status, accepted.body.message]).toEqual([
+      200,
+      "Changes accepted. Sent for approval again.",
+    ]);
+    expect(accepted.body.request).toMatchObject({
+      status: "Pending",
+      round: 2,
+      step: 1,
+      amount: 23500,
+      effectiveFrom: "2026-10-26",
+    });
+    expect(accepted.body.request.rounds[0].response).toMatchObject({ action: "Accepted" });
+
+    await throughChain(accepted.body.request, HR());
+    expect(await historyOf(db.angelica)).toEqual([
+      [22000, "2025-09-01", "Baseline"],
+      [23500, "2026-10-26", "Approved"],
+    ]);
+    expect(await total2026(db.angelica)).toBe(22272.73);
+  });
+
+  it("example B: future-dated, his department head takes no step (PC2); 9,977.27; the pay copy waits for Dec 21", async () => {
+    const view = await sent(db.carlo, {
+      amount: 26000,
+      effectiveFrom: "2026-12-21",
+      reason: "Regularization",
+    });
+    expect(view.waiting.holders.map((one) => one.name)).toEqual(["Maricel Santos"]);
+    const arnel = await act(db.arnel, "approve", view);
+    expect([arnel.status, arnel.body.message]).toEqual([404, "Pay change request not found."]);
+
+    await throughChain(view, HR());
+    expect(await total2026(db.carlo)).toBe(9977.27);
+    expect((await savedPay(db.carlo)).basicPay).toBe(
+      manilaToday() < "2026-12-21" ? 24000 : 26000,
+    );
+  });
+
+  it("example C: resigned in the middle of a cut-off: 6,875.00 becomes 6,900.00", async () => {
+    expect(await total2026(db.liza)).toBe(6875);
+    const view = await sent(db.liza, {
+      amount: 19200,
+      effectiveFrom: "2026-10-12",
+      reason: "Adjustment",
+    });
+    await throughChain(view, HR());
+    expect(await total2026(db.liza)).toBe(6900);
+  });
+
+  it("the Baseline is written once: a second change adds only its own record", async () => {
+    await throughChain(await sent(db.angelica), HR());
+    await throughChain(
+      await sent(db.angelica, { amount: 25000, effectiveFrom: "2026-11-11", reason: "Again" }),
+      HR(),
+    );
+    expect(await historyOf(db.angelica)).toEqual([
+      [22000, "2025-09-01", "Baseline"],
+      [24000, "2026-10-11", "Approved"],
+      [25000, "2026-11-11", "Approved"],
+    ]);
+  });
+
+  it("rule 18: a change on a day that already has a record replaces it, and keeps the old amount", async () => {
+    await throughChain(await sent(db.angelica), HR());
+    const last = await throughChain(
+      await sent(db.angelica, { ...EXAMPLE_A, amount: 24500 }),
+      HR(),
+    );
+    expect(last.replacedAmount).toBe(24000);
+    expect(await historyOf(db.angelica)).toEqual([
+      [22000, "2025-09-01", "Baseline"],
+      [24500, "2026-10-11", "Approved"],
+    ]);
+  });
+
+  it("shows payUntil before approval: a backdated change stops the day before a later record", async () => {
+    const future = addMonthsKey(manilaToday(), 1);
+    await throughChain(
+      await sent(db.angelica, { amount: 25000, effectiveFrom: future, reason: "Next" }),
+      HR(),
+    );
+    const view = await sent(db.angelica);
+    expect(view.payUntil).toBe(dayBefore(future));
+    expect(view.currentPay).toBe(22000);
+  });
+
+  it("an approved first pay clears \"Pay needs an update\" and starts the history (N10)", async () => {
+    const pia = await employee("pnew", "Pia New", "", "", {
+      basicPay: 0,
+      payNotSet: true,
+      startDate: day("2026-11-16"),
+    });
+    const view = await sent(pia, { amount: 20000, reason: "Hired" });
+    expect((await savedPay(pia)).payNotSet).toBe(true);
+    await throughChain(view, HR());
+    expect(await historyOf(pia)).toEqual([[20000, "2026-11-16", "Approved"]]);
+    expect(await savedPay(pia)).toMatchObject({ basicPay: 20000, payNotSet: false });
+  });
+
+  it("the Vice President's own goes to the President, and the HR head's own skips her step (PC1)", async () => {
+    const celias = await sent(db.celia, { amount: 35000, effectiveFrom: "2026-11-02", reason: "Review" });
+    expect(steps(celias)).toEqual(["President Pending"]);
+    await throughChain(celias, [db.gregorio]);
+
+    const maricels = await sent(db.maricel, { amount: 35000, effectiveFrom: "2026-11-02", reason: "Review" });
+    expect(steps(maricels)).toEqual([
+      "HrHead Skipped (own pay)",
+      "VicePresident Pending",
+      "President Waiting",
+    ]);
+    expect(maricels.step).toBe(2);
+    expect((await act(db.maricel, "approve", maricels)).status).toBe(404);
+    await throughChain(maricels, [db.celia, db.gregorio]);
+    expect((await stored(maricels)).status).toBe("Approved");
+  });
+
+  it("decision 7: the main account sends and approves the President's change, marked and logged", async () => {
+    const view = await sent(db.gregorio, { amount: 160000, effectiveFrom: "2026-11-02", reason: "Board" });
+    expect(steps(view)).toEqual(["SuperAdmin Pending"]);
+    expect(view.waiting.label).toBe("Main account");
+    expect(await me(boss)).toEqual([1, 0]);
+    const res = await act(boss, "approve", view);
+    expect([res.status, res.body.message]).toEqual([200, "Pay change approved."]);
+    expect((await stored(view)).sentAndApprovedBySameAccount).toBe(true);
+    const entry = await ActivityLog.findOne({ action: "payChange.approve" }).lean();
+    expect(entry).toMatchObject({ group: "payChanges", targetName: "Gregorio Esguerra (AC-001)" });
+  });
+
+  it("rule 17: the final approval checks the figures again and refuses what no longer fits", async () => {
+    const view = await sent(db.angelica);
+    const atPresident = await throughChain(view, [db.maricel, db.celia]);
+    await setJob(db.angelica, { startDate: day("2026-10-12") });
+    const res = await act(db.gregorio, "approve", atPresident);
+    expect([res.status, res.body.message]).toEqual([
+      400,
+      "This change can't be approved: The effectivity date can't be before the start date (October 12, 2026).",
+    ]);
+    expect(await stored(view)).toMatchObject({ status: "Pending", step: 3, open: true });
+    expect(await BasicPayChange.countDocuments()).toBe(0);
+  });
+});
+
+describe("reject, return, answer and cancel (rules 15, 16, 20)", () => {
+  it("rule 15: a reject needs a reason and ends the request; the Vice President never sees it", async () => {
+    const view = await sent(db.angelica);
+    let res = await act(db.maricel, "reject", view);
+    expect([res.status, res.body.message]).toEqual([400, MESSAGES.rejectReason]);
+    res = await act(db.maricel, "reject", view, { reason: "Not this year" });
+    expect([res.status, res.body.message]).toEqual([200, "Pay change rejected."]);
+    expect(res.body.request).toMatchObject({ status: "Rejected", open: false });
+
+    const celia = await call("get", "/api/pay-changes/approvals", db.celia);
+    expect(celia.body.requests).toEqual([]);
+    expect((await act(db.celia, "approve", { ...view, step: 2 })).status).toBe(404);
+    // The employee can have a new one
+    expect((await send(db.angelica, EXAMPLE_A)).status).toBe(201);
+  });
+
+  it("rule 16: a return must change something and carry a note", async () => {
+    const view = await sent(db.angelica);
+    let res = await act(db.maricel, "return", view, { amount: 23500 });
+    expect([res.status, res.body.message]).toEqual([400, MESSAGES.returnNote]);
+    res = await act(db.maricel, "return", view, { note: "Same" });
+    expect([res.status, res.body.message]).toEqual([400, MESSAGES.returnNothing]);
+    res = await act(db.maricel, "return", view, { amount: 0, note: "Zero" });
+    expect([res.status, res.body.message]).toEqual([400, MESSAGES.amount]);
+    expect((await stored(view)).status).toBe("Pending");
+  });
+
+  it("a return at the Vice President's step goes back to the requester; a resend starts again at the HR head", async () => {
+    const atVp = await approved(db.maricel, await sent(db.angelica));
+    await act(db.celia, "return", atVp, { effectiveFrom: "2026-11-01", note: "Later" });
+
+    const missing = await answer("resend", atVp, { amount: 24000 });
+    expect([missing.status, missing.body.message]).toEqual([400, MESSAGES.date]);
+    const res = await answer("resend", atVp, {
+      amount: 24000,
+      effectiveFrom: "2026-11-02",
+      round: 1,
+    });
+    expect([res.status, res.body.message]).toEqual([200, "Pay change sent for approval again."]);
+    expect(res.body.request).toMatchObject({
+      round: 2,
+      step: 1,
+      effectiveFrom: "2026-11-02",
+      reason: "Yearly review",
+    });
+    expect(res.body.request.rounds[0].response.action).toBe("Edited");
+    expect(steps(res.body.request)[0]).toBe("HrHead Pending");
+  });
+
+  it("decline cancels the request; answering what isn't returned is refused", async () => {
+    const view = await sent(db.angelica);
+    let res = await answer("accept-changes", view);
+    expect([res.status, res.body.message]).toEqual([409, MESSAGES.notReturned]);
+    await act(db.maricel, "return", view, { amount: 23500, note: "Lower" });
+    res = await answer("decline-changes", view, { note: "We keep ours" });
+    expect([res.status, res.body.message]).toEqual([
+      200,
+      "Returned changes declined. The request is cancelled.",
+    ]);
+    expect(await stored(view)).toMatchObject({
+      status: "Cancelled",
+      open: false,
+      cancelReason: DECLINED_REASON,
+    });
+    res = await answer("decline-changes", view);
+    expect(res.status).toBe(409);
+  });
+
+  it("rule 20: an Admin with the tick cancels an open request; a closed one can't be cancelled", async () => {
+    const view = await sent(db.angelica);
+    let res = await answer("cancel", view, { reason: "Sent by mistake" }, rhea);
+    expect([res.status, res.body.message]).toEqual([200, "Pay change request cancelled."]);
+    expect(res.body.request).toMatchObject({
+      status: "Cancelled",
+      cancelReason: "Sent by mistake",
+      cancelledByName: "Rhea Cruz",
+    });
+    res = await answer("cancel", view);
+    expect([res.status, res.body.message]).toEqual([409, "This pay change was already cancelled."]);
+    // N6: it no longer waits on the HR head, who never decided it
+    expect((await act(db.maricel, "approve", view)).status).toBe(404);
+  });
+
+  it("a round sent by the requester must be the request's", async () => {
+    const view = await sent(db.angelica);
+    await act(db.maricel, "return", view, { amount: 23500, note: "Lower" });
+    let res = await answer("accept-changes", view, { round: 2 });
+    expect([res.status, res.body.message]).toEqual([409, MESSAGES.staleView]);
+    res = await answer("accept-changes", view, { round: "x" });
+    expect([res.status, res.body.message]).toEqual([400, MESSAGES.noView]);
+  });
+});
+
+describe("double clicks (rule 17, C1 handover)", () => {
+  it("a decision needs the round and step the screen showed", async () => {
+    const view = await sent(db.angelica);
+    const res = await call("patch", `/api/pay-changes/${view._id}/approve`, db.maricel, {});
+    expect([res.status, res.body.message]).toEqual([400, MESSAGES.noView]);
+    expect((await stored(view)).step).toBe(1);
+  });
+
+  it("PC5: one person in two steps decides each in turn; a late second click doesn't decide the next one", async () => {
+    // Vic heads HR and is the Vice President
+    await setJob(db.celia, { position: "Adviser" });
+    const vic = await employee("vtan", "Vic Tan", "HR", "Vice President");
+    await Dropdown.updateOne({}, { $set: { "departmentHeads.HR": vic.id } });
+
+    const view = await sent(db.angelica);
+    const [first, late] = [await act(vic, "approve", view), await act(vic, "approve", view)];
+    expect([first.status, first.body.request.step]).toEqual([200, 2]);
+    expect([late.status, late.body.message]).toEqual([409, MESSAGES.staleView]);
+    expect((await stored(view)).step).toBe(2);
+
+    const second = await act(vic, "approve", first.body.request);
+    expect([second.status, second.body.message]).toEqual([200, "Approved. Sent to the President."]);
+  });
+
+  it("two decisions at the same moment: one is saved, the other gets 409", async () => {
+    const view = await sent(db.angelica);
+    const results = await Promise.all([
+      act(db.maricel, "approve", view),
+      act(db.maricel, "reject", view, { reason: "No" }),
+    ]);
+    expect(results.map((res) => res.status).sort()).toEqual([200, 409]);
+    const saved = await stored(view);
+    expect(saved.rounds[0].chain[0].status).not.toBe("Pending");
+  });
+});
+
+describe("the final approval's recovery (C1 handover)", () => {
+  it("a failed history write puts the request back at the last step, open; nothing is recorded; a retry works", async () => {
+    const atPresident = await throughChain(await sent(db.angelica), [db.maricel, db.celia]);
+    jest
+      .spyOn(BasicPayChange, "findOneAndUpdate")
+      .mockImplementationOnce(() => ({
+        lean: () => Promise.reject(new Error("disk full")),
+      }));
+    jest.spyOn(console, "error").mockImplementation(() => {});
+
+    let res = await act(db.gregorio, "approve", atPresident);
+    expect([res.status, res.body.message]).toEqual([
+      500,
+      "The pay change couldn't be approved because the pay history couldn't be saved. It is still waiting for your approval; please try again.",
+    ]);
+    const back = await stored(atPresident);
+    expect(back).toMatchObject({ status: "Pending", open: true, step: 3 });
+    expect(back.rounds[0].chain[2].status).toBe("Pending");
+    expect(back).not.toHaveProperty("replacedAmount");
+    // Only the Baseline may be left: it changes no day's pay
+    expect(await historyOf(db.angelica)).toEqual([[22000, "2025-09-01", "Baseline"]]);
+    expect((await savedPay(db.angelica)).basicPay).toBe(22000);
+    expect(await total2026(db.angelica)).toBe(22000);
+
+    res = await act(db.gregorio, "approve", atPresident);
+    expect(res.status).toBe(200);
+    expect(await historyOf(db.angelica)).toEqual([
+      [22000, "2025-09-01", "Baseline"],
+      [24000, "2026-10-11", "Approved"],
+    ]);
+  });
+
+  it("while the history is written, the employee's one open slot stays taken", async () => {
+    const atPresident = await throughChain(await sent(db.angelica), [db.maricel, db.celia]);
+    let during;
+    const real = BasicPayChange.findOneAndUpdate.bind(BasicPayChange);
+    jest.spyOn(BasicPayChange, "findOneAndUpdate").mockImplementationOnce((...args) => ({
+      lean: async () => {
+        during = await send(db.angelica, { ...EXAMPLE_A, amount: 26000 });
+        return real(...args).lean();
+      },
+    }));
+    const res = await act(db.gregorio, "approve", atPresident);
+    expect(res.status).toBe(200);
+    expect(during.status).toBe(409);
+    expect((await stored(atPresident)).open).toBe(false);
+  });
+});
+
+describe("FP3 (Q2-3): attendance before a first pay's start date", () => {
+  const first = { kind: "First", effectiveFrom: "2026-11-16" };
+  const pia = { name: "Pia New", job: { startDate: day("2026-11-02") } };
+
+  it("suggests the first attendance day on or after the hire date, before the pay start date", () => {
+    const days = ["2026-11-20", "2026-11-04", "2026-10-30", "2026-11-03"];
+    expect(payStartSuggestion(first, "2026-11-02", days)).toBe("2026-11-03");
+    expect(payStartSuggestion(first, "2026-11-02", ["2026-11-16", "2026-10-30"])).toBeNull();
+    expect(payStartSuggestion({ ...first, kind: "Change" }, "2026-11-02", days)).toBeNull();
+    expect(payStartSuggestion(first, "", days)).toBeNull();
+  });
+
+  it("holds the send with 409 PAY_START_SUGGESTED; keepPayStart: true is the requester's answer", () => {
+    const context = { employee: pia, attendanceDays: ["2026-11-04"] };
+    expect(payStartRefusal(first, context)).toEqual({
+      status: 409,
+      error:
+        "Pia New has attendance on November 4, 2026, before the pay start date (November 16, 2026). Start the pay on November 4, 2026, or send it again to keep November 16, 2026.",
+      code: "PAY_START_SUGGESTED",
+      suggestedPayStart: "2026-11-04",
+      payStart: "2026-11-16",
+    });
+    expect(payStartRefusal(first, context, true)).toBeNull();
+    expect(payStartRefusal(first, context, "true")).not.toBeNull();
+    expect(payStartRefusal({ ...first, effectiveFrom: "2026-11-04" }, context)).toBeNull();
+  });
+
+  it("through the route: a first pay from the start date is never held, whatever the attendance (the pay start date moves with FP2, C3)", async () => {
+    const newHire = await employee("pnew", "Pia New", "HR", "HR Staff", {
+      basicPay: null,
+      startDate: day("2026-11-02"),
+    });
+    await Attendance.insertMany(
+      ["2026-10-30", "2026-11-02", "2026-11-03"].map((key) => ({
+        userId: newHire.id,
+        date: day(key),
+        timeIn: new Date(`${key}T00:30:00Z`),
+        behavior: "On-Time",
+      })),
+    );
+    const res = await send(newHire, { amount: 20000, reason: "Hired" });
+    expect(res.status).toBe(201);
+    expect(res.body.request.effectiveFrom).toBe("2026-11-02");
+  });
+});
+
+describe("the requester's lists and the profile card", () => {
+  it("open, returned and decided (by the year it closed); an unknown view or year is refused", async () => {
+    const angelicas = await sent(db.angelica);
+    const carlos = await sent(db.carlo, { amount: 25000, effectiveFrom: "2026-11-02", reason: "Review" });
+    await act(db.maricel, "return", carlos, { amount: 24500, note: "Lower" });
+    const lizas = await sent(db.liza, { amount: 19000, effectiveFrom: "2026-10-01", reason: "Fix" });
+    await answer("cancel", lizas);
+
+    const ids = async (query) =>
+      (await call("get", `/api/pay-changes${query}`, boss)).body.requests.map((one) => one._id).sort();
+    expect(await ids("")).toEqual([angelicas._id, carlos._id].sort());
+    expect(await ids("?view=returned")).toEqual([carlos._id]);
+    expect(await ids("?view=decided")).toEqual([lizas._id]);
+    const year = Number(manilaToday().slice(0, 4));
+    expect(await ids(`?view=decided&year=${year}`)).toEqual([lizas._id]);
+
+    let res = await call("get", "/api/pay-changes?view=all", boss);
+    expect([res.status, res.body.message]).toEqual([400, "Pick a view: returned, open or decided."]);
+    res = await call("get", "/api/pay-changes?view=decided&year=1999", boss);
+    expect(res.status).toBe(400);
+  });
+
+  it("the profile card: the pay in force, the history with each record's last day, the open request", async () => {
+    await throughChain(await sent(db.angelica), HR());
+    const open = await sent(db.angelica, { amount: 25000, effectiveFrom: "2026-11-11", reason: "Again" });
+    const res = await call("get", `/api/pay-changes/employee/${db.angelica.id}`, boss);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      employee: { userId: db.angelica.id, name: "Angelica Ramos", status: "Active" },
+      kind: "Change",
+      currentPay: 24000,
+      history: [
+        { amount: 22000, effectiveFrom: "2025-09-01", until: "2026-10-10", source: "Baseline" },
+        { amount: 24000, effectiveFrom: "2026-10-11", until: null, source: "Approved" },
+      ],
+      open: { _id: open._id, status: "Pending" },
+    });
+    expect(res.body.requests).toHaveLength(2);
+    expect(res.body.requests[1].requestedByName).toBe("admin");
+
+    const one = await call("get", `/api/pay-changes/${open._id}`, boss);
+    expect(one.body.request).toMatchObject({ _id: open._id, amount: 25000 });
+    expect((await call("get", `/api/pay-changes/${new mongoose.Types.ObjectId()}`, boss)).status).toBe(404);
+  });
+});
+
+describe("the approvers' list (N6, decision 8)", () => {
+  it("waiting on the caller now, then decided by them; with the 13th month effect and no requester's name", async () => {
+    const view = await sent(db.angelica, EXAMPLE_A, rhea);
+    let res = await call("get", "/api/pay-changes/approvals", db.maricel);
+    expect(res.status).toBe(200);
+    const [row] = res.body.requests;
+    expect(row).toMatchObject({
+      _id: view._id,
+      canDecide: true,
+      amount: 24000,
+      currentPay: 22000,
+      thirteenthMonth: { year: 2026, before: 22000, after: 22446.97 },
+    });
+    expect(row).not.toHaveProperty("requestedByName");
+    expect(JSON.stringify(row)).not.toContain("Rhea");
+    expect(row.rounds[0]).not.toHaveProperty("startedByName");
+
+    await approved(db.maricel, view);
+    expect((await call("get", "/api/pay-changes/approvals", db.maricel)).body.requests).toEqual([]);
+    res = await call("get", "/api/pay-changes/approvals?view=decided", db.maricel);
+    expect(res.body.requests.map((one) => one._id)).toEqual([view._id]);
+    expect(res.body.requests[0].canDecide).toBe(false);
+    expect((await call("get", "/api/pay-changes/approvals?view=later", db.maricel)).status).toBe(400);
+  });
+});
+
+describe("decision 14 and RA6: nobody acts in an approver's place on pay", () => {
+  const onLeave = (who, relieverId) =>
+    LeaveApplication.create({
+      userId: who.id,
+      leaveType: "Leave Without Pay (LWOP)",
+      leaveDetails: "Away",
+      startDate: day(addMonthsKey(manilaToday(), -1)),
+      endDate: day(addMonthsKey(manilaToday(), 1)),
+      status: "Approved",
+      ...(relieverId ? { relieverId } : {}),
+    });
+
+  it("the President doesn't decide the Vice President's pay step while she is on leave (pay keeps C1's routing)", async () => {
+    const atVp = await approved(db.maricel, await sent(db.angelica));
+    await onLeave(db.celia);
+    expect((await act(db.gregorio, "approve", atVp)).status).toBe(404);
+    expect((await call("get", "/api/pay-changes/approvals", db.gregorio)).body.requests).toEqual([]);
+    // It waits for her (she still holds the step)
+    expect((await act(db.celia, "approve", atVp)).status).toBe(200);
+  });
+
+  it("the reliever on the HR head's leave takes no pay step", async () => {
+    const view = await sent(db.angelica);
+    await onLeave(db.maricel, db.paolo.id);
+    expect((await act(db.paolo, "approve", view)).status).toBe(404);
+    expect((await call("get", "/api/pay-changes/approvals", db.paolo)).body.requests).toEqual([]);
+  });
+});
+
+describe("the badges in the sign-in and /me replies (decided o)", () => {
+  it("counts the steps the caller may decide and the returned requests the requester may answer", async () => {
+    expect(await me(db.maricel)).toEqual([0, 0]);
+    const view = await sent(db.angelica);
+    await sent(db.carlo, { amount: 25000, effectiveFrom: "2026-11-02", reason: "Review" });
+    await sent(db.liza, { amount: 19000, effectiveFrom: "2026-10-01", reason: "Fix" });
+    expect(await me(db.maricel)).toEqual([3, 0]);
+    expect(await me(db.celia)).toEqual([0, 0]);
+
+    await act(db.maricel, "return", view, { amount: 23500, note: "Lower" });
+    expect(await me(db.maricel)).toEqual([2, 0]);
+    expect(await me(boss)).toEqual([0, 1]);
+    expect(await me(rhea)).toEqual([0, 1]);
+
+    // The sign-in reply carries the same counts
+    await User.updateOne(
+      { _id: db.maricel.id },
+      { $set: { password: bcrypt.hashSync("Maricel-2026", 4) } },
+    );
+    const login = await request(app)
+      .post("/api/auth/login")
+      .send({ username: "msantos", password: "Maricel-2026" });
+    expect(login.status).toBe(200);
+    expect(login.body.user).toMatchObject({ pendingPayApprovals: 2, returnedPayChanges: 0 });
+  });
+
+  it("an Admin without the tick, or with the person off its list, counts none", async () => {
+    const view = await sent(db.liza, { amount: 19000, effectiveFrom: "2026-10-01", reason: "Fix" });
+    await act(db.maricel, "return", view, { amount: 18500, note: "Lower" });
+    expect(await me(rhea)).toEqual([0, 0]);
+    await User.updateOne({ _id: rhea.id }, { $set: { payAccess: [db.liza.id], pageAccess: [] } });
+    expect(await me(rhea)).toEqual([0, 0]);
+  });
+});
+
+describe("the activity log (decision 9, N8, decided m)", () => {
+  it("logs the requester's actions with the kind and the date, never an amount; approvers' decisions are not logged", async () => {
+    const view = await sent(db.angelica, EXAMPLE_A, rhea);
+    await approved(db.maricel, view);
+    await act(db.celia, "return", { ...view, step: 2 }, { amount: 23500, note: "Lower" });
+    await answer("resend", view, { amount: 23800, effectiveFrom: "2026-10-11" }, rhea);
+    const again = (await call("get", `/api/pay-changes/${view._id}`, boss)).body.request;
+    await act(db.maricel, "return", again, { amount: 23700, note: "Lower" });
+    await answer("accept-changes", view, {}, boss);
+    const third = (await call("get", `/api/pay-changes/${view._id}`, boss)).body.request;
+    await act(db.maricel, "return", third, { amount: 23600, note: "Lower" });
+    await answer("decline-changes", view, {}, rhea);
+    const other = await sent(db.carlo, { amount: 25000, effectiveFrom: "2026-11-02", reason: "Review" });
+    await answer("cancel", other, {}, rhea);
+
+    const entries = (await ActivityLog.find().sort({ at: 1, _id: 1 }).lean()).map(
+      ({ action, group, note, actorName, targetId, targetName, changed }) => ({
+        action,
+        group,
+        note,
+        actorName,
+        targetId: String(targetId),
+        targetName,
+        changed,
+      }),
+    );
+    expect(entries.map((entry) => [entry.action, entry.group, entry.note])).toEqual([
+      ["payChange.send", "payChanges", "Change, from 2026-10-11"],
+      ["payChange.resend", "payChanges", "Change, from 2026-10-11"],
+      ["payChange.accept", "payChanges", "Change, from 2026-10-11"],
+      ["payChange.decline", "payChanges", "Change, from 2026-10-11"],
+      ["payChange.send", "payChanges", "Change, from 2026-11-02"],
+      ["payChange.cancel", "payChanges", "Change, from 2026-11-02"],
+    ]);
+    expect(entries[0]).toMatchObject({
+      actorName: "Rhea Cruz",
+      targetId: db.angelica.id,
+      targetName: "Angelica Ramos (AC-004)",
+      changed: [],
+    });
+    expect(entries[2].actorName).toBe("admin");
+    const words = JSON.stringify(entries.map(({ targetId, ...rest }) => rest));
+    for (const amount of ["24000", "23500", "23800", "23700", "23600", "25000", "22000"]) {
+      expect(words).not.toContain(amount);
+    }
+    expect(words).not.toMatch(/\d{1,3},\d{3}/);
+  });
+
+  it("a refusal writes nothing", async () => {
+    await send(db.angelica, { ...EXAMPLE_A, amount: 0 }, rhea);
+    expect(await ActivityLog.countDocuments()).toBe(0);
+  });
+});
+
+describe("seenRefusal (pure)", () => {
+  const stored1 = { rounds: [{}], step: 1 };
+  it("compares the round always and the step when it is required", () => {
+    expect(seenRefusal(stored1, { step: 1 }, { round: 1, step: 1 })).toBeNull();
+    expect(seenRefusal(stored1, { step: 1 }, { round: "1", step: "1" })).toBeNull();
+    expect(seenRefusal(stored1, { step: 2 }, { round: 1, step: 1 })).toEqual({
+      status: 409,
+      error: MESSAGES.staleView,
+    });
+    expect(seenRefusal(stored1, null, { round: 1, step: 1 })).toBeNull();
+    for (const seen of [{}, { round: 1 }, { round: 0, step: 1 }, { round: 1.5, step: 1 }, null]) {
+      expect(seenRefusal(stored1, { step: 1 }, seen)).toEqual({ status: 400, error: MESSAGES.noView });
+    }
+    expect(seenRefusal(stored1, null, {}, { required: false })).toBeNull();
+    expect(seenRefusal(stored1, null, { round: 2 }, { required: false }).status).toBe(409);
+  });
+});

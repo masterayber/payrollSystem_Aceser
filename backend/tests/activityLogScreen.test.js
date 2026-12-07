@@ -125,6 +125,7 @@ describe("the Person and Kind choices", () => {
     expect(kindOptions()).toEqual([
       { value: "", label: "All" },
       { value: "employees", label: "Employees" },
+      { value: "payChanges", label: "Pay changes" },
       { value: "signups", label: "Sign-ups" },
       { value: "access", label: "Page access" },
       { value: "attendance", label: "Attendance" },

@@ -12,6 +12,7 @@ import { adminName, isDisabled } from "./adminAccounts";
 // The kinds of action, in the server's order (backend/utils/activityLog.js GROUPS)
 export const GROUPS = [
   { key: "employees", label: "Employees" },
+  { key: "payChanges", label: "Pay changes" },
   { key: "signups", label: "Sign-ups" },
   { key: "access", label: "Page access" },
   { key: "attendance", label: "Attendance" },

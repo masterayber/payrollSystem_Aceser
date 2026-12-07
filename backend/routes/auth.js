@@ -29,6 +29,7 @@ const { manilaToday } = require("../utils/leaveCredits");
 const { ownSettings } = require("../utils/payVisibility");
 const { logActivity } = require("../middleware/activityLog");
 const { loadApproves } = require("../utils/filingApproval");
+const { loadPayBadges } = require("../utils/payChangeRecords");
 
 // Decision 10: whether the Approvals page shows. A failed read hides it rather than
 // failing the sign-in.
@@ -36,6 +37,15 @@ const approvesOf = (user) =>
   loadApproves(user).catch((err) => {
     console.error("Approvals flag error:", err);
     return false;
+  });
+
+// The pay change badge counts (pay change approval C2, decided o):
+// { pendingPayApprovals, returnedPayChanges }. A failed read shows none rather than
+// failing the sign-in.
+const payBadgesOf = (user) =>
+  loadPayBadges(user).catch((err) => {
+    console.error("Pay change badge error:", err);
+    return { pendingPayApprovals: 0, returnedPayChanges: 0 };
   });
 
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
@@ -127,6 +137,7 @@ router.post("/login", async (req, res) => {
       leaveRequests,
       overtimeRequests,
       approves,
+      payBadges,
     ] = await Promise.all([
       Employee.findOne({ userId: user._id }).lean(),
       Settings.findOne({ userId: user._id }).lean(),
@@ -134,6 +145,7 @@ router.post("/login", async (req, res) => {
       LeaveApplication.find({ userId: user._id }).lean(),
       OvertimeApplication.find({ userId: user._id }).lean(),
       approvesOf(user),
+      payBadgesOf(user),
     ]);
 
     const userObj = stripPrivateFields(user.toObject());
@@ -148,6 +160,7 @@ router.post("/login", async (req, res) => {
       leaveRequests: leaveRequests || [],
       overtimeRequests: overtimeRequests || [],
       approves,
+      ...payBadges,
     };
 
     res.status(200).json({
@@ -485,6 +498,7 @@ router.get("/me", requireAuthenticatedBeforePasswordChange, async (req, res) => 
       leaveRequests,
       overtimeRequests,
       approves,
+      payBadges,
     ] = await Promise.all([
       Employee.findOne({ userId: user._id }).lean(),
       Settings.findOne({ userId: user._id }).lean(),
@@ -492,6 +506,7 @@ router.get("/me", requireAuthenticatedBeforePasswordChange, async (req, res) => 
       LeaveApplication.find({ userId: user._id }).lean(),
       OvertimeApplication.find({ userId: user._id }).lean(),
       approvesOf(user),
+      payBadgesOf(user),
     ]);
 
     stripPrivateFields(user);
@@ -507,6 +522,7 @@ router.get("/me", requireAuthenticatedBeforePasswordChange, async (req, res) => 
         leaveRequests: leaveRequests || [],
         overtimeRequests: overtimeRequests || [],
         approves,
+        ...payBadges,
       },
     });
   } catch (err) {
