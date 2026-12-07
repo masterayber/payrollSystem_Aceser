@@ -21,6 +21,7 @@ if (
 }
 
 const app = require("./app");
+const { startPayScheduler } = require("./schedulers/payScheduler");
 
 const PORT = process.env.PORT || 5000;
 
@@ -32,15 +33,17 @@ const io = socketIo(server, {
   },
 });
 
-// Connect to MongoDB
+// Connect to MongoDB. Once connected, the daily pay job starts (schedulers/
+// payScheduler.js): a catch-up run now, then every day at 00:00 Manila.
 mongoose
   .connect(process.env.MONGO_URI)
-  .then(() =>
+  .then(() => {
     console.log(
       "MongoDB connected successfully",
       mongoose.connection.readyState,
-    ),
-  )
+    );
+    startPayScheduler();
+  })
   .catch((err) => console.error("MongoDB connection error:", err));
 
 server.listen(PORT, () => {

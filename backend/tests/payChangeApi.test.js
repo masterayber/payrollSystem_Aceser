@@ -2,10 +2,12 @@
 // utils/payChangeRecords.js): sending and every refusal, the chain HR head > Vice
 // President > President (PC1), reject, change and return, accept, resend, decline,
 // cancel, double clicks, the final approval's pay history (N9) and its recovery, the
-// saved pay copy (N10), FP3, the badges, and the activity log (N8). Examples A, A2, B
-// and C are section 4 of the Dec 1 refresh, checked to the centavo through the real 13th
-// month route. Who may call what (N1 to N7) is payChangeAccess.test.js; the pure rules
-// are payChange.test.js.
+// saved pay copy (N10), the badges, and the activity log (N8). Examples A, A2, B and C
+// are section 4 of the Dec 1 refresh, checked to the centavo through the real 13th month
+// route. Who may call what (N1 to N7) is payChangeAccess.test.js; the pure rules are
+// payChange.test.js. The Dec 7 rule change is here too: a first pay counts from the
+// start date, which Edit Employee may still correct (FP-A, FP-C); nothing holds it for
+// attendance any more.
 jest.mock("../utils/nodemailer", () => jest.fn().mockResolvedValue());
 
 const request = require("supertest");
@@ -29,8 +31,6 @@ const {
   MESSAGES,
   DECLINED_REASON,
   addMonthsKey,
-  payStartSuggestion,
-  payStartRefusal,
   seenRefusal,
 } = require("../utils/payChange");
 
@@ -815,47 +815,159 @@ describe("the final approval's recovery (C1 handover)", () => {
   });
 });
 
-describe("FP3 (Q2-3): attendance before a first pay's start date", () => {
-  const first = { kind: "First", effectiveFrom: "2026-11-16" };
-  const pia = { name: "Pia New", job: { startDate: day("2026-11-02") } };
-
-  it("suggests the first attendance day on or after the hire date, before the pay start date", () => {
-    const days = ["2026-11-20", "2026-11-04", "2026-10-30", "2026-11-03"];
-    expect(payStartSuggestion(first, "2026-11-02", days)).toBe("2026-11-03");
-    expect(payStartSuggestion(first, "2026-11-02", ["2026-11-16", "2026-10-30"])).toBeNull();
-    expect(payStartSuggestion({ ...first, kind: "Change" }, "2026-11-02", days)).toBeNull();
-    expect(payStartSuggestion(first, "", days)).toBeNull();
+// Dec 7 rule change. A new hire with no pay yet: Pia, started Mon Nov 16, 2026. Her
+// first pay takes the full chain, like any change.
+const FIRST_PAY = { amount: 20000, reason: "Hired" };
+const newHire = (job = {}, username = "pnew", fullName = "Pia New") =>
+  employee(username, fullName, "Procurement", "Procurement Staff", {
+    basicPay: 0,
+    payNotSet: true,
+    startDate: day("2026-11-16"),
+    employmentType: "Probationary",
+    ...job,
   });
 
-  it("holds the send with 409 PAY_START_SUGGESTED; keepPayStart: true is the requester's answer", () => {
-    const context = { employee: pia, attendanceDays: ["2026-11-04"] };
-    expect(payStartRefusal(first, context)).toEqual({
-      status: 409,
-      error:
-        "Pia New has attendance on November 4, 2026, before the pay start date (November 16, 2026). Start the pay on November 4, 2026, or send it again to keep November 16, 2026.",
-      code: "PAY_START_SUGGESTED",
-      suggestedPayStart: "2026-11-04",
-      payStart: "2026-11-16",
+// A first pay always counts from the start date (FP-A). Edit Employee changes the start
+// date with no approval step, and the pay follows it (FP-C): before the final approval
+// the record is dated the start date as it is then; after it, the 13th month counts
+// from the new start date at the first pay's amount. Pia started Mon Nov 16, 2026 at
+// 20,000; from Mon Nov 2 the year gives 3,289.14.
+describe("FP-A and FP-C: the pay follows the start date", () => {
+  const editStart = (who, key, by = boss) =>
+    call("put", `/api/employee/edit-employee-via-admin/${who.id}`, by, { startDate: key });
+  // What the 13th month route gives someone hired that day at 20,000 who never had a
+  // pay change: a second new hire, saved the old way
+  const hiredOn = async (key, username) => {
+    const twin = await employee(username, "Tina Twin", "Procurement", "Procurement Staff", {
+      basicPay: 20000,
+      startDate: day(key),
+      employmentType: "Probationary",
     });
-    expect(payStartRefusal(first, context, true)).toBeNull();
-    expect(payStartRefusal(first, context, "true")).not.toBeNull();
-    expect(payStartRefusal({ ...first, effectiveFrom: "2026-11-04" }, context)).toBeNull();
+    return total2026(twin);
+  };
+
+  it("after the approval: moved earlier or later, the 13th month counts from the new start date at the first pay's amount", async () => {
+    const pia = await newHire();
+    await throughChain(await sent(pia, FIRST_PAY), HR());
+    const fromNov16 = await total2026(pia);
+    expect(fromNov16).toBe(await hiredOn("2026-11-16", "twin16"));
+
+    // Earlier: Mon Nov 2. No approval, nothing for anyone to decide.
+    let res = await editStart(pia, "2026-11-02");
+    expect(res.status).toBe(200);
+    expect((await savedPay(pia)).startDate).toEqual(day("2026-11-02"));
+    expect(await total2026(pia)).toBe(3289.14);
+    expect(await hiredOn("2026-11-02", "twin02")).toBe(3289.14);
+
+    // Later: Tue Dec 1
+    res = await editStart(pia, "2026-12-01");
+    expect(res.status).toBe(200);
+    const fromDec1 = await total2026(pia);
+    expect(fromDec1).toBe(await hiredOn("2026-12-01", "twin01"));
+    expect(fromDec1).toBeLessThan(fromNov16);
+    expect(fromNov16).toBeLessThan(3289.14);
+
+    // The edit touched neither the pay nor its history, and opened nothing
+    expect(await historyOf(pia)).toEqual([[20000, "2026-11-16", "Approved"]]);
+    expect(await savedPay(pia)).toMatchObject({ basicPay: 20000, payNotSet: false });
+    expect(await PayChangeRequest.countDocuments({ open: true })).toBe(0);
+    for (const who of [db.maricel, db.celia, db.gregorio, boss]) {
+      expect(await me(who)).toEqual([0, 0]);
+    }
   });
 
-  it("through the route: a first pay from the start date is never held, whatever the attendance (the pay start date moves with FP2, C3)", async () => {
-    const newHire = await employee("pnew", "Pia New", "HR", "HR Staff", {
-      basicPay: null,
-      startDate: day("2026-11-02"),
-    });
+  it("after the approval: the row's cut-offs give nothing before the new start date and leave no unpaid gap after it", async () => {
+    const pia = await newHire();
+    await throughChain(await sent(pia, FIRST_PAY), HR());
+    expect((await editStart(pia, "2026-11-02")).status).toBe(200);
+    const res = await call("get", `/api/thirteenth-month/${pia.id}?year=2026`, boss);
+    expect(res.body.row.flags ?? []).toEqual([]);
+    const cutoffs = res.body.row.cutoffs.map((one) => [one.cutoff, one.weekdaysEmployed, one.amount]);
+    // Employed Nov 2 to Dec 31: 7 of the 12 weekdays of Oct 26 to Nov 10, then every day
+    expect(cutoffs.filter(([, days]) => days > 0)).toEqual([
+      ["2026-10-2nd", 7, 486.11],
+      ["2026-11-1st", 11, 833.33],
+      ["2026-11-2nd", 11, 833.33],
+      ["2026-12-1st", 11, 833.33],
+      ["2026-12-yearEnd", 4, 303.03],
+    ]);
+    expect(cutoffs.filter(([, days, amount]) => days === 0 && amount !== 0)).toEqual([]);
+  });
+
+  it("before the approval: an open first pay shows the corrected start date, and is approved and recorded from it", async () => {
+    const pia = await newHire();
+    const view = await sent(pia, FIRST_PAY);
+    expect(view.effectiveFrom).toBe("2026-11-16");
+    expect((await editStart(pia, "2026-11-02")).status).toBe(200);
+
+    // What each approver sees before deciding, and the requester's list
+    const seenBy = async (who) => {
+      const [row] = (await call("get", "/api/pay-changes/approvals", who)).body.requests;
+      expect(row).toMatchObject({
+        _id: view._id,
+        effectiveFrom: "2026-11-02",
+        canDecide: true,
+        thirteenthMonth: { year: 2026, before: null, after: 3289.14 },
+      });
+    };
+    await seenBy(db.maricel);
+    const [listed] = (await call("get", "/api/pay-changes", boss)).body.requests;
+    expect(listed.effectiveFrom).toBe("2026-11-02");
+
+    const atVp = await approved(db.maricel, view);
+    // An earlier step saves nothing about the date
+    expect((await stored(view)).effectiveFrom).toEqual(day("2026-11-16"));
+    await seenBy(db.celia);
+    const atPresident = await approved(db.celia, atVp);
+    await seenBy(db.gregorio);
+    const res = await act(db.gregorio, "approve", atPresident);
+    expect([res.status, res.body.message]).toEqual([200, "Pay change approved."]);
+    expect(res.body.request.effectiveFrom).toBe("2026-11-02");
+    expect(await historyOf(pia)).toEqual([[20000, "2026-11-02", "Approved"]]);
+    const saved = await stored(view);
+    expect(saved.effectiveFrom).toEqual(day("2026-11-02"));
+    expect(saved.rounds[0].effectiveFrom).toEqual(day("2026-11-02"));
+    expect(await total2026(pia)).toBe(3289.14);
+  });
+
+  it("before the final approval, moved later while it waits on the President: the record is dated the later start date", async () => {
+    const pia = await newHire();
+    const atPresident = await throughChain(await sent(pia, FIRST_PAY), [db.maricel, db.celia]);
+    expect((await editStart(pia, "2026-12-01")).status).toBe(200);
+    await approved(db.gregorio, atPresident);
+    expect(await historyOf(pia)).toEqual([[20000, "2026-12-01", "Approved"]]);
+    expect(await total2026(pia)).toBe(await hiredOn("2026-12-01", "twin01"));
+  });
+
+  it("returned, then the start date corrected: accepting starts the new round from the new start date", async () => {
+    const pia = await newHire();
+    const view = await sent(pia, FIRST_PAY);
+    await act(db.maricel, "return", view, { amount: 19000, note: "Per the offer" });
+    expect((await editStart(pia, "2026-11-09")).status).toBe(200);
+    const res = await answer("accept-changes", view);
+    expect(res.status).toBe(200);
+    expect(res.body.request).toMatchObject({ round: 2, amount: 19000, effectiveFrom: "2026-11-09" });
+    await throughChain(res.body.request, HR());
+    expect(await historyOf(pia)).toEqual([[19000, "2026-11-09", "Approved"]]);
+  });
+
+  it("attendance never holds a first pay, and keepPayStart means nothing any more", async () => {
+    const pia = await newHire({ startDate: day("2026-11-02") });
     await Attendance.insertMany(
       ["2026-10-30", "2026-11-02", "2026-11-03"].map((key) => ({
-        userId: newHire.id,
+        userId: pia.id,
         date: day(key),
         timeIn: new Date(`${key}T00:30:00Z`),
         behavior: "On-Time",
       })),
     );
-    const res = await send(newHire, { amount: 20000, reason: "Hired" });
+    // A day after the start date is refused outright, with no code and no suggestion
+    const later = await send(pia, { ...FIRST_PAY, effectiveFrom: "2026-11-16", keepPayStart: true });
+    expect(later.status).toBe(400);
+    expect(later.body).toEqual({
+      message: "A first pay takes effect on the start date (November 2, 2026).",
+    });
+    const res = await send(pia, FIRST_PAY);
     expect(res.status).toBe(201);
     expect(res.body.request.effectiveFrom).toBe("2026-11-02");
   });

@@ -6,6 +6,8 @@
 //   Vice President, then the President, for everyone but those two. Who holds a step is
 //   worked out each time (stepHolders, from utils/approvers.js), never stored, so a new
 //   HR head takes over the requests waiting on the old one. No reliever takes a step.
+// - A first pay always counts from the employee's start date (FP-A). The start date may
+//   still be corrected in Edit Employee while the request is open: the pay follows it.
 // - Nobody decides their own pay. The sender doesn't approve either, not even through the
 //   employee an Admin is linked to. The one exception, marked on the request, is the main
 //   account on the President's change.
@@ -13,8 +15,10 @@
 // - A pay of 0, or one finer than a centavo, is refused, never rounded.
 // - The routes (routes/payChanges.js, C2) also use the checks at the end: the round and
 //   step a decision was made on (seenRefusal), who sees a request (reachedCaller, N6),
-//   the hold on a first pay with earlier attendance (FP3), and how a reply shows a
-//   request (requestView, with the 13th month effect).
+//   and how a reply shows a request (requestView, with the 13th month effect).
+// - The locks (C3, lockRefusal): what can't happen to a person while a pay change is open
+//   for them, or while pay changes wait on their step. Edit Employee can't empty a pay on
+//   record either (FP1, removesPayOnRecord).
 //
 // Every rule answers { error, status } when it refuses (status is the reply's). `request`
 // is a lean record. Days are "YYYY-MM-DD" keys in Manila, saved as that day at 00:00 UTC.
@@ -118,15 +122,32 @@ const MESSAGES = {
   noView: "Reload the page and try again.",
   staleView:
     "This pay change has changed since you opened it. Reload it and try again.",
-  payStartSuggested: (name, firstDay, payStart) =>
-    `${name} has attendance on ${longDate(firstDay)}, before the pay start date (${longDate(payStart)}). Start the pay on ${longDate(firstDay)}, or send it again to keep ${longDate(payStart)}.`,
+
+  // The locks (rules 21 to 25) and FP1 (C3)
+  departmentLocked: (name) =>
+    `${name}'s department can't change while a pay change is open. Wait for it to be decided, or cancel it.`,
+  positionLocked: (name) =>
+    `${name}'s position can't change while a pay change is open. Wait for it to be decided, or cancel it.`,
+  headLeaving: (name, department, count) =>
+    `${name} can't leave the ${department} department while ${payChangesWait(count)} for their approval. ${mustBeDecided(count)}, cancelled, or a new head picked first.`,
+  headRemoved: (name, department, count) =>
+    `${name} can't be removed as head of the ${department} department while ${payChangesWait(count)} for their approval. ${mustBeDecided(count)}, cancelled, or a new head picked first.`,
+  titleLocked: (name, title, count) =>
+    `${name} can't stop being ${title} while ${payChangesWait(count)} for their approval.`,
+  payOnRecord:
+    "A basic pay on record can't be removed. Send a pay change instead.",
 };
 
-// FP3's refusal code: the screen offers "Start on <day>" and "Keep <day>"
-const PAY_START_SUGGESTED = "PAY_START_SUGGESTED";
+// "1 pay change waits", "3 pay changes wait"
+const payChangesWait = (count) =>
+  count === 1 ? "1 pay change waits" : `${count} pay changes wait`;
+const mustBeDecided = (count) =>
+  count === 1 ? "It must be decided" : "They must be decided";
 
 // Saved as the cancel reason when returned changes are declined
 const DECLINED_REASON = "Declined the returned changes";
+// Saved as the cancel reason of the open request of an employee who is deleted (rule 28)
+const DELETED_REASON = "The employee was deleted";
 
 const refuse = (status, error) => ({ status, error });
 
@@ -220,7 +241,8 @@ const warningsFor = ({ amount, previousAmount, effectiveFrom }, todayKey) => {
 
 // Rules 6 to 8, 11 and 12 on a pay and its date, for every send, return and new round,
 // and again at the final approval. `kind` is the request's: a pay set or cleared some
-// other way since then is refused. Returns a refusal or { kind, amount, effectiveFrom,
+// other way since then is refused. FP-A: a first pay's date is the start date as it is
+// now, and may be left out. Returns a refusal or { kind, amount, effectiveFrom,
 // previousAmount }, with the day as a key and the pay in force that day before the
 // change (null for a first pay).
 const checkFigures = (input, kind, { employee, history, todayKey }) => {
@@ -590,16 +612,22 @@ const approveRequest = (request, caller, body, context) => {
     };
   }
 
-  // Rule 17: things may have changed since it was sent
+  // Rule 17: things may have changed since it was sent. FP-A: a first pay counts from
+  // the start date as it is now, which may have been corrected since; the request and
+  // its round are then saved with that day.
+  const isFirst = request.kind === KINDS.FIRST;
   const checked = checkFigures(
     {
       amount: request.amount,
-      effectiveFrom: toDateKey(request.effectiveFrom),
+      effectiveFrom: isFirst ? null : toDateKey(request.effectiveFrom),
     },
     request.kind,
     context,
   );
   if (checked.error) return refuse(400, MESSAGES.cantApprove(checked.error));
+  const approvedFrom = isFirst
+    ? { effectiveFrom: toDay(checked.effectiveFrom) }
+    : {};
 
   const { employee, history } = context;
   const { records, replacedAmount } = applyApproval({
@@ -614,9 +642,11 @@ const approveRequest = (request, caller, body, context) => {
       status: REQUEST_STATUS.APPROVED,
       open: false,
       step,
+      ...approvedFrom,
       rounds: changeRound(request, {
         chain,
         outcome: REQUEST_STATUS.APPROVED,
+        ...approvedFrom,
       }),
       replacedAmount,
       ...(sameAccount ? { sentAndApprovedBySameAccount: true } : {}),
@@ -736,7 +766,8 @@ const answerWithRound = (request, checked, action, sender, context) => {
   };
 };
 
-// Accepts the returned figures; the reason stays the same: { fields, warnings }
+// Accepts the returned figures; the reason stays the same: { fields, warnings }. FP-A: a
+// first pay takes the start date as it is now, not the day it was returned with.
 const acceptChanges = (request, sender, context) => {
   const refusal = notReturned(request);
   if (refusal) return refusal;
@@ -744,7 +775,8 @@ const acceptChanges = (request, sender, context) => {
   const checked = checkPayChangeRequest(
     {
       amount: returned.amount,
-      effectiveFrom: toDateKey(returned.effectiveFrom),
+      effectiveFrom:
+        request.kind === KINDS.FIRST ? null : toDateKey(returned.effectiveFrom),
       reason,
     },
     context,
@@ -869,6 +901,87 @@ const withRecords = (history, records) => {
   return sortHistory([...byDay.values()]);
 };
 
+// ---- The locks (rules 21 to 25, C3) and FP1 ----
+
+// The step a Vice President or a President holds, by their title
+const STAGE_OF_TITLE = {
+  [VICE_PRESIDENT]: STAGES.VICE_PRESIDENT,
+  [PRESIDENT]: STAGES.PRESIDENT,
+};
+
+// How many Pending requests wait on `userId` now, per stage: { HrHead: 2 }. `requests`
+// are the Pending requests (lean); `context` holds `people` and `dropdown`. Only steps
+// the person holds alone count: with two people on one title neither is picked, and
+// correcting a position is the way out, so that is never locked.
+const waitingOn = (requests, userId, context) => {
+  const counts = {};
+  for (const request of requests || []) {
+    const waiting = waitingStep(request, context);
+    if (
+      !waiting ||
+      waiting.holders.length !== 1 ||
+      !sameId(waiting.holders[0].userId, userId)
+    ) {
+      continue;
+    }
+    counts[waiting.stage] = (counts[waiting.stage] || 0) + 1;
+  }
+  return counts;
+};
+
+// Why something can't happen to a person now, or null (409, nothing saved).
+// `facts` are { name, hasOpenRequest, waiting }: whether a pay change is open (Pending or
+// Returned) for the person, and waitingOn's counts of the steps that wait on them.
+// `change` says what is about to happen, any of:
+// - movedFrom: the department they are moved out of (Edit Employee; "" for none)
+// - titleFrom, titleTo: "Vice President", "President" or null, before and after, when
+//   the position changes between them (Edit Employee)
+// - resignsAs: the title of someone about to be marked resigned
+// - removedFrom: the department they are removed from as head, with nobody picked in
+//   their place (Settings > Manage)
+// Rule 21: no department change while their own request is open (its chain was built
+// from who they were). Rule 22: nor becoming, or no longer being, the Vice President or
+// the President. Rule 23: the HR head can't leave HR, or be removed as its head with no
+// replacement, while pay changes wait on the HR head step (a new head picked in their
+// place takes those over, decision 1). Rules 24 and 25: the Vice President and the
+// President can't change position, or resign, while pay changes wait on their step.
+// A head who resigns or is deleted is not locked: the slot empties and the HR head step
+// waits for the next head (PC4).
+const lockRefusal = (
+  { name, hasOpenRequest = false, waiting = {} },
+  { movedFrom, titleFrom = null, titleTo = null, resignsAs = null, removedFrom } = {},
+) => {
+  const moves = movedFrom !== undefined;
+  const changesTitle = titleFrom !== titleTo;
+  if (hasOpenRequest && moves) {
+    return refuse(409, MESSAGES.departmentLocked(name));
+  }
+  if (hasOpenRequest && changesTitle) {
+    return refuse(409, MESSAGES.positionLocked(name));
+  }
+
+  const hrSteps = waiting[STAGES.HR_HEAD] || 0;
+  if (hrSteps > 0 && moves) {
+    return refuse(409, MESSAGES.headLeaving(name, movedFrom, hrSteps));
+  }
+  if (hrSteps > 0 && removedFrom !== undefined) {
+    return refuse(409, MESSAGES.headRemoved(name, removedFrom, hrSteps));
+  }
+
+  const leftTitle = resignsAs ?? (changesTitle ? titleFrom : null);
+  const titleSteps = (leftTitle && waiting[STAGE_OF_TITLE[leftTitle]]) || 0;
+  return titleSteps > 0
+    ? refuse(409, MESSAGES.titleLocked(name, leftTitle, titleSteps))
+    : null;
+};
+
+// FP1 (Q2-1): true when an Edit Employee save would empty a basic pay on record.
+// `newPay` is the checked pay of the save (null when it was sent blank, undefined when
+// it was not sent); `savedJob` the stored job description. A pay not yet set (none, or a
+// sign-up's starting 0 still marked "Pay needs an update") is not a pay on record.
+const removesPayOnRecord = (newPay, savedJob) =>
+  newPay === null && payKind(savedJob) === KINDS.CHANGE;
+
 // ---- What the routes check before acting (C2) ----
 
 // A round or step number as the screen sent it (a whole number from 1, or its digits),
@@ -925,38 +1038,6 @@ const reachedCaller = (request, caller, context) =>
   (decisionsBy(request, caller._id).length > 0 ||
     waitsOn(request, caller, context));
 
-// FP3 (Q2-3): the first day the employee has attendance before a first pay's start
-// date, on or after their start date (the hire date never moves, Q2-4), or null.
-// `checked` is { kind, effectiveFrom } with the day as a key; `attendanceDays` are day
-// keys with a time-in or time-out, in any order. A change has no unpaid days.
-const payStartSuggestion = ({ kind, effectiveFrom }, startKey, attendanceDays) => {
-  if (kind !== KINDS.FIRST || !startKey) return null;
-  const before = (attendanceDays || [])
-    .filter((dayKey) => dayKey >= startKey && dayKey < effectiveFrom)
-    .sort();
-  return before[0] ?? null;
-};
-
-// FP3 (decided k): a first pay is held when the employee has attendance before its pay
-// start date: 409 PAY_START_SUGGESTED with that first day. The requester answers by
-// sending it again from that day, or with `keepPayStart: true` (the resend is the
-// approval). A refusal with `code`, `suggestedPayStart` and `payStart`, or null.
-const payStartRefusal = (checked, { employee, attendanceDays }, keepPayStart) => {
-  if (keepPayStart === true) return null;
-  const startKey = toDateKey(employee?.job?.startDate);
-  const firstDay = payStartSuggestion(checked, startKey, attendanceDays);
-  if (!firstDay) return null;
-  return {
-    ...refuse(
-      409,
-      MESSAGES.payStartSuggested(employee.name, firstDay, checked.effectiveFrom),
-    ),
-    code: PAY_START_SUGGESTED,
-    suggestedPayStart: firstDay,
-    payStart: checked.effectiveFrom,
-  };
-};
-
 // ---- Replies (C2) ----
 
 // When a closed request closed: the cancel, or the last decision of its last round; null
@@ -978,14 +1059,23 @@ const manilaYear = (moment) =>
     ? Number(toDateKey(new Date(new Date(moment).getTime() + 8 * 3600000)).slice(0, 4))
     : null;
 
+// The day a request's pay counts from, as a key. FP-A: an open first pay follows the
+// employee's start date as it is now (it may have been corrected since the request was
+// sent); once approved, the request keeps the day it was approved from.
+const payDay = (request, job) =>
+  (request.open &&
+    request.kind === KINDS.FIRST &&
+    toDateKey(job?.startDate)) ||
+  toDateKey(request.effectiveFrom);
+
 // Answer 15, decision 8: an open request's 13th month effect for the year of its
 // effectivity date, as if it were approved now: { year, before, after }; a figure a flag
 // blocks (no basic pay before a first pay) is null. null for a closed request.
 const thirteenthMonthEffect = (request, { employee, history, todayKey }) => {
   if (!request.open || !employee) return null;
-  const effectiveFrom = toDateKey(request.effectiveFrom);
-  const year = Number(effectiveFrom.slice(0, 4));
   const job = employee.job || {};
+  const effectiveFrom = payDay(request, job);
+  const year = Number(effectiveFrom.slice(0, 4));
   const options = { year, todayKey, status: employee.status };
   const { records } = applyApproval({
     kind: request.kind,
@@ -1087,7 +1177,7 @@ const requestView = (
 ) => {
   const { employee, history = [], todayKey } = context;
   const job = employee?.job || {};
-  const effectiveFrom = toDateKey(request.effectiveFrom);
+  const effectiveFrom = payDay(request, job);
   const waiting = waitingStep(request, context);
   const view = {
     _id: String(request._id),
@@ -1177,6 +1267,7 @@ const historyView = (history) => {
 module.exports = {
   MESSAGES,
   DECLINED_REASON,
+  DELETED_REASON,
   stageInSentence,
   isPayAmount,
   addMonthsKey,
@@ -1201,14 +1292,14 @@ module.exports = {
   currentPay,
   payUntil,
   currentPayUpdates,
-  PAY_START_SUGGESTED,
   withRecords,
+  waitingOn,
+  lockRefusal,
+  removesPayOnRecord,
   seenRefusal,
   decisionsBy,
   waitsOn,
   reachedCaller,
-  payStartSuggestion,
-  payStartRefusal,
   closedAt,
   manilaYear,
   thirteenthMonthEffect,
