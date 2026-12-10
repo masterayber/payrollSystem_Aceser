@@ -5,11 +5,43 @@ import OvertimeModal from "../../components/Modals/Filing/Overtime/OvertimeModal
 import DeleteModal from "../../components/Modals/Delete/DeleteModal";
 import { IconPlus } from "@tabler/icons-react";
 import "../../styles/UserCSS/Filing.css";
+import "../../styles/UserCSS/Approvals.css";
 import API from "../../api";
 import { FilingContext } from "../../context/FilingContext";
 import ConfirmedMessageModal from "../../components/Modals/Confirmed/ConfirmedMessageModal";
 import { daysText, monthName } from "../../utils/leaveCredits";
 import { refusalText } from "../../utils/feedback";
+import {
+  FILING_TEXT,
+  canEditFiling,
+  filerLines,
+} from "../../utils/filingApprovals";
+
+// The filings of one of the filer's own lists, by id
+const byId = (filings) =>
+  Object.fromEntries(
+    (Array.isArray(filings) ? filings : []).map((filing) => [
+      filing._id,
+      filing,
+    ]),
+  );
+
+// The line under a row: where the filing stands ("Waiting: Celia Navarro (step 2 of
+// 2)"), a leave's reliever when it has one, and why Edit is gone. Nothing for a row with
+// no lines.
+const renderChainRow = (lines) =>
+  lines.length > 0 && (
+    <article className="table-content-container filing-chain-row">
+      {lines.map((line) => (
+        <p
+          key={line.key}
+          className={line.key === "step" ? "filing-chain-line" : undefined}
+        >
+          {line.text}
+        </p>
+      ))}
+    </article>
+  );
 
 const Filing = () => {
   const [isApplyLeaveOpen, setIsApplyLeaveOpen] = useState(false);
@@ -28,6 +60,10 @@ const Filing = () => {
   });
   // A refused delete: its text, shown in the red box of that table's card
   const [deleteError, setDeleteError] = useState({ type: null, text: "" });
+  // Where each filing stands on its approval chain, by id: the rows come from
+  // FilingContext (as stored); these add the names (who it waits for, the reliever)
+  const [chains, setChains] = useState({ leave: {}, overtime: {} });
+  const [chainError, setChainError] = useState("");
   const {
     leaveRequests: userLeaveRequests,
     overtimeRequests: userOvertimeRequests,
@@ -41,6 +77,21 @@ const Filing = () => {
       setCredits(data);
     } catch (error) {
       console.error("Error fetching leave credits:", error);
+    }
+  }, []);
+
+  // Reloaded with the lists; a failed reload keeps what was read before
+  const loadChains = useCallback(async () => {
+    try {
+      const [leave, overtime] = await Promise.all([
+        API.get("/api/filing/user-leave-requests"),
+        API.get("/api/filing/user-overtime-requests"),
+      ]);
+      setChains({ leave: byId(leave.data), overtime: byId(overtime.data) });
+      setChainError("");
+    } catch (error) {
+      console.error("Error fetching the approval steps:", error);
+      setChainError(refusalText(error, FILING_TEXT.stepsLoadFailed));
     }
   }, []);
 
@@ -87,7 +138,7 @@ const Filing = () => {
 
       setIsDeleteModalOpen(false);
       setDeleteTarget({ type: null, request: null });
-      await Promise.all([refreshFilingData(), loadCredits()]);
+      await Promise.all([refreshFilingData(), loadCredits(), loadChains()]);
 
       setTimeout(() => setIsConfirmedModalOpen(true), 300);
     } catch (err) {
@@ -98,16 +149,19 @@ const Filing = () => {
         text: refusalText(err, "Delete failed"),
       });
       // A request an admin already decided loses its buttons once the list reloads
-      if (err.response) refreshFilingData();
+      if (err.response) {
+        refreshFilingData();
+        loadChains();
+      }
     }
   };
 
   const handleUserLeaveRequests = async () => {
-    await Promise.all([refreshFilingData(), loadCredits()]);
+    await Promise.all([refreshFilingData(), loadCredits(), loadChains()]);
   };
 
   const handleUserOvertimeRequests = async () => {
-    await refreshFilingData();
+    await Promise.all([refreshFilingData(), loadChains()]);
   };
 
   const handleUserOvertimeLists = async (mode = "add") => {
@@ -128,7 +182,8 @@ const Filing = () => {
   useEffect(() => {
     refreshFilingData();
     loadCredits();
-  }, [refreshFilingData, loadCredits]);
+    loadChains();
+  }, [refreshFilingData, loadCredits, loadChains]);
 
   const leavePendingCount = userLeaveRequests.filter(
     (request) => request.status === "Pending",
@@ -211,6 +266,8 @@ const Filing = () => {
         </div>
       </div>
 
+      {chainError && <p className="feedback-message error">{chainError}</p>}
+
       <div className="table-container filing-table-card">
         <div className="table-title">
           <p>Leave Requests</p>
@@ -248,51 +305,64 @@ const Filing = () => {
               </article>
             </div>
           ) : (
-            userLeaveRequests.map((user) => (
-              <div key={user._id} className="table-content">
-                <article className="table-content-container">
-                  <p>{formatDate(user.appliedAt)}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{formatDate(user.startDate, user.endDate)}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{user.leaveType}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{user.leaveDetails}</p>
-                </article>
-                <article className="table-content-container">
-                  <span className="filing-status" data-status={user.status}>
-                    {user.status}
-                  </span>
-                </article>
-                <article className="table-content-container">
-                  {user.status === "Pending" && (
-                    <>
-                      <button
-                        className="btn action-button"
-                        type="button"
-                        aria-label={`Edit ${user.leaveType} leave request`}
-                        title="Edit leave request"
-                        onClick={() => handleEditLeave(user)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className="btn action-button"
-                        type="button"
-                        aria-label={`Delete ${user.leaveType} leave request`}
-                        title="Delete leave request"
-                        onClick={() => handleDeleteTarget(user, "leave")}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </article>
-              </div>
-            ))
+            userLeaveRequests.map((user) => {
+              // As read with its chain, once that has loaded; else as stored
+              const chain = chains.leave[user._id];
+              return (
+                <div key={user._id} className="table-content">
+                  <article className="table-content-container">
+                    <p>{formatDate(user.appliedAt)}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{formatDate(user.startDate, user.endDate)}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{user.leaveType}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{user.leaveDetails}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <span className="filing-status" data-status={user.status}>
+                      {user.status}
+                    </span>
+                  </article>
+                  {renderChainRow(chain ? filerLines(chain) : [])}
+                  <article className="table-content-container">
+                    {user.status === "Pending" && (
+                      <>
+                        {/* No Edit once a step approved it: the server refuses it (409) */}
+                        {canEditFiling(chain ?? user) && (
+                          <button
+                            className="btn action-button"
+                            type="button"
+                            aria-label={`Edit ${user.leaveType} leave request`}
+                            title="Edit leave request"
+                            onClick={() =>
+                              handleEditLeave({
+                                ...user,
+                                relieverName: chain?.relieverName,
+                              })
+                            }
+                          >
+                            Edit
+                          </button>
+                        )}
+                        <button
+                          className="btn action-button"
+                          type="button"
+                          aria-label={`Delete ${user.leaveType} leave request`}
+                          title="Delete leave request"
+                          onClick={() => handleDeleteTarget(user, "leave")}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </article>
+                </div>
+              );
+            })
           )}
         </div>
       </div>
@@ -335,52 +405,63 @@ const Filing = () => {
               </article>
             </div>
           ) : (
-            userOvertimeRequests.map((overtime) => (
-              <div key={overtime._id} className="table-content">
-                <article className="table-content-container">
-                  <p>{formatDate(overtime.selectedOvertime)}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{overtime.start}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{overtime.end}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{overtime.overtimeDetails}</p>
-                </article>
-                <article className="table-content-container">
-                  <span className="filing-status" data-status={overtime.status}>
-                    {overtime.status}
-                  </span>
-                </article>
-                <article className="table-content-container">
-                  {/* Only waiting requests can change; the server refuses the rest (409) */}
-                  {overtime.status === "Pending" && (
-                    <>
-                      <button
-                        className="btn action-button"
-                        type="button"
-                        aria-label="Edit overtime request"
-                        title="Edit overtime request"
-                        onClick={() => handleEditOvertime(overtime)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className="btn action-button"
-                        type="button"
-                        aria-label="Delete overtime request"
-                        title="Delete overtime request"
-                        onClick={() => handleDeleteTarget(overtime, "overtime")}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </article>
-              </div>
-            ))
+            userOvertimeRequests.map((overtime) => {
+              const chain = chains.overtime[overtime._id];
+              return (
+                <div key={overtime._id} className="table-content">
+                  <article className="table-content-container">
+                    <p>{formatDate(overtime.selectedOvertime)}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{overtime.start}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{overtime.end}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{overtime.overtimeDetails}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <span
+                      className="filing-status"
+                      data-status={overtime.status}
+                    >
+                      {overtime.status}
+                    </span>
+                  </article>
+                  {renderChainRow(chain ? filerLines(chain) : [])}
+                  <article className="table-content-container">
+                    {/* Only waiting requests can change; the server refuses the rest (409) */}
+                    {overtime.status === "Pending" && (
+                      <>
+                        {canEditFiling(chain ?? overtime) && (
+                          <button
+                            className="btn action-button"
+                            type="button"
+                            aria-label="Edit overtime request"
+                            title="Edit overtime request"
+                            onClick={() => handleEditOvertime(overtime)}
+                          >
+                            Edit
+                          </button>
+                        )}
+                        <button
+                          className="btn action-button"
+                          type="button"
+                          aria-label="Delete overtime request"
+                          title="Delete overtime request"
+                          onClick={() =>
+                            handleDeleteTarget(overtime, "overtime")
+                          }
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </article>
+                </div>
+              );
+            })
           )}
         </div>
       </div>

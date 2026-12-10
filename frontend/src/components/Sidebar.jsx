@@ -1,6 +1,7 @@
-import { Fragment, useState } from "react";
+import { Fragment, useContext, useState } from "react";
 import PropTypes from "prop-types";
 import { useNavigate, useLocation } from "react-router-dom";
+import { UserContext } from "../context/UserContext";
 import { isAdminRole } from "../utils/roles";
 import {
   IconLayoutDashboard,
@@ -26,6 +27,7 @@ import {
   IconCalculator,
   IconArrowsExchange,
   IconAdjustments,
+  IconRubberStamp,
 } from "@tabler/icons-react";
 
 // A page counts as showing on its own path and on paths below it (/employees/:userId)
@@ -35,12 +37,13 @@ const isPathActive = (pathname, path) =>
 // allowedPages comes from the server. Until it has loaded, show the role's menu.
 // A group with its own access key shows whole or not at all; a group without
 // one (HR, Logistics) keeps the children whose page keys are allowed, and
-// hides itself when none are.
+// hides itself when none are. An item with no page tick (`noTick`: Approvals) is
+// never dropped here; whoever builds the menu decides whether it is in it.
 const filterByAccess = (items, allowedPages) => {
   if (!Array.isArray(allowedPages)) return items;
 
   return items.flatMap((item) => {
-    if (allowedPages.includes(item.key)) return [item];
+    if (item.noTick || allowedPages.includes(item.key)) return [item];
     if (!item.children) return [];
 
     const children = item.children.filter((child) =>
@@ -135,9 +138,20 @@ const adminLogisticsGroup = {
   children: [...logisticsPages, logisticsSetupPage],
 };
 
+// Shown by itself to an employee who holds or may hold an approval step (`approves`
+// in the sign-in and /me replies); it has no page tick (plan decisions 10 and 20)
+const approvalsPage = {
+  name: "Approvals",
+  key: "approvals",
+  path: "/approvals",
+  icon: <IconRubberStamp stroke={1.75} />,
+  noTick: true,
+};
+
 function Sidebar({ role, allowedPages }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { userData } = useContext(UserContext);
 
   const [openGroups, setOpenGroups] = useState({});
 
@@ -195,6 +209,7 @@ function Sidebar({ role, allowedPages }) {
       path: "/filing",
       icon: <IconFiles stroke={1.75} />,
     },
+    ...(userData?.approves === true ? [approvalsPage] : []),
     {
       name: "Settings",
       key: "settings",

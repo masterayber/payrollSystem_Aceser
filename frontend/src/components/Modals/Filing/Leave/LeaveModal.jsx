@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import PropTypes from "prop-types";
 import CancelModal from "../../Cancel/CancelModal";
 import ConfirmModal from "../../Confirm/ConfirmModal";
 import ConfirmedMessageModal from "../../Confirmed/ConfirmedMessageModal";
 import "../../Modal.css";
+import "../../../../styles/UserCSS/Approvals.css";
 import Dropdown from "../../../Dropdown/Dropdown";
 import API from "../../../../api";
 
@@ -16,6 +17,12 @@ import {
 } from "../../../../utils/leaveCredits";
 import { LEAVE_TYPE_NAMES } from "../../../../utils/leaveTypes";
 import { refusalText } from "../../../../utils/feedback";
+import {
+  RELIEVER_TEXT,
+  relieverBody,
+  relieverChoices,
+  relieverHint,
+} from "../../../../utils/filingApprovals";
 
 const LeaveModal = ({
   mode,
@@ -25,6 +32,9 @@ const LeaveModal = ({
   onUpdateLeaveRequests,
 }) => {
   const isEdit = mode === "edit";
+  // The reliever stored on the leave being edited ("" for none, and on a new leave)
+  const storedRelieverId =
+    isEdit && request?.relieverId ? String(request.relieverId) : "";
   const initialFormData =
     isEdit && request
       ? {
@@ -36,12 +46,14 @@ const LeaveModal = ({
           endDate: request.endDate
             ? new Date(request.endDate).toISOString().slice(0, 10)
             : "",
+          relieverId: storedRelieverId,
         }
       : {
           leaveType: "",
           leaveDetails: "",
           startDate: "",
           endDate: "",
+          relieverId: "",
         };
 
   const [formData, setFormData] = useState(initialFormData);
@@ -53,6 +65,15 @@ const LeaveModal = ({
   const [isSingleDayLeave, setIsSingleDayLeave] = useState(
     isEdit ? formData.startDate === formData.endDate : false,
   );
+  // The reliever picker: who may be picked (null while loading), whether the filer
+  // holds an approval step (their reliever then approves in their place), and whether
+  // the two reads failed
+  const [relieverOptions, setRelieverOptions] = useState(null);
+  const [isStepHolder, setIsStepHolder] = useState(false);
+  const [relieverLoadFailed, setRelieverLoadFailed] = useState(false);
+  // True once the filer picked (or cleared) the reliever, so the default never
+  // overwrites their choice
+  const relieverTouched = useRef(false);
 
   useEffect(() => {
     document.documentElement.style.overflow = "hidden";
@@ -60,6 +81,42 @@ const LeaveModal = ({
       document.documentElement.style.overflow = "";
     };
   }, []);
+
+  // Who may be picked, and what the form knows of the filer. A new leave starts with
+  // the default reliever; an edit keeps the leave's own.
+  useEffect(() => {
+    let isCurrent = true;
+    const loadRelievers = async () => {
+      try {
+        const [options, form] = await Promise.all([
+          API.get("/api/filing/reliever-options"),
+          API.get("/api/filing/leave-form"),
+        ]);
+        if (!isCurrent) return;
+        const list = Array.isArray(options.data) ? options.data : [];
+        setRelieverOptions(list);
+        setIsStepHolder(form.data?.stepHolder === true);
+        const preset = form.data?.defaultRelieverId;
+        if (
+          !isEdit &&
+          preset &&
+          !relieverTouched.current &&
+          list.some((option) => String(option.userId) === String(preset))
+        ) {
+          setFormData((prev) => ({ ...prev, relieverId: String(preset) }));
+        }
+      } catch (err) {
+        console.error("Error fetching the reliever choices:", err);
+        if (!isCurrent) return;
+        setRelieverOptions([]);
+        setRelieverLoadFailed(true);
+      }
+    };
+    loadRelievers();
+    return () => {
+      isCurrent = false;
+    };
+  }, [isEdit]);
 
   // Any input change: the form now differs, and an earlier refusal no longer applies
   const markChanged = () => {
@@ -75,6 +132,12 @@ const LeaveModal = ({
 
   const handleLeaveTypeChange = (selectedType) => {
     setFormData((prev) => ({ ...prev, leaveType: selectedType }));
+    markChanged();
+  };
+
+  const handleRelieverChange = (relieverId) => {
+    relieverTouched.current = true;
+    setFormData((prev) => ({ ...prev, relieverId }));
     markChanged();
   };
 
@@ -124,11 +187,20 @@ const LeaveModal = ({
         return;
       }
 
-      // API adds the Authorization header and sends formData as JSON
+      // API adds the Authorization header and sends the body as JSON. The reliever
+      // goes with a new leave when one is picked, and with an edit only when it changed
+      // ("" clears it); nothing of it is sent while its choices could not be loaded.
+      const { relieverId, ...fields } = formData;
+      const body = {
+        ...fields,
+        ...(relieverLoadFailed
+          ? {}
+          : relieverBody(relieverId, { isEdit, stored: storedRelieverId })),
+      };
       if (isEdit) {
-        await API.patch(`/api/filing/edit-leave/${request._id}`, formData);
+        await API.patch(`/api/filing/edit-leave/${request._id}`, body);
       } else {
-        await API.post("/api/filing/apply-leave", formData);
+        await API.post("/api/filing/apply-leave", body);
       }
 
       setIsConfirmModalOpen(false);
@@ -197,6 +269,21 @@ const LeaveModal = ({
   };
 
   const creditNote = getCreditNote();
+
+  // The picker's choices and the one hint line under it (decision 13, decided ff)
+  const relieverLoaded = relieverOptions !== null && !relieverLoadFailed;
+  const choices = relieverLoaded
+    ? relieverChoices(relieverOptions, isEdit ? request : null)
+    : [];
+  // More than "None": there is somebody to pick, or somebody stored
+  const hasChoices = choices.length > 1;
+  const hint = relieverLoaded
+    ? relieverHint({
+        stepHolder: isStepHolder,
+        relieverId: formData.relieverId,
+        hasOptions: relieverOptions.length > 0,
+      })
+    : "";
 
   return ReactDOM.createPortal(
     <div className="modal filing-modal filing-leave-modal">
@@ -285,6 +372,35 @@ const LeaveModal = ({
                 />
               </div>
             </div>
+          </div>
+
+          {/* The last field: its list opens upward (Approvals.css), clear of the buttons */}
+          <div className="input-container reliever-picker">
+            <div className="label-container">
+              <span className="field-label">{RELIEVER_TEXT.label}</span>
+            </div>
+            {relieverOptions === null && (
+              <p className="reliever-picker-note">{RELIEVER_TEXT.loading}</p>
+            )}
+            {relieverLoaded &&
+              (hasChoices ? (
+                <Dropdown
+                  options={choices}
+                  value={formData.relieverId}
+                  onSelect={handleRelieverChange}
+                  placeholder={RELIEVER_TEXT.none}
+                />
+              ) : (
+                <p className="reliever-picker-note">
+                  {RELIEVER_TEXT.noColleague}
+                </p>
+              ))}
+            {relieverLoadFailed && (
+              <p className="feedback-message error">
+                {RELIEVER_TEXT.loadFailed}
+              </p>
+            )}
+            {hint && <p className="reliever-hint">{hint}</p>}
           </div>
 
           {creditNote && <p className="feedback-message">{creditNote}</p>}

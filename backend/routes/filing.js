@@ -44,14 +44,16 @@ const {
 } = require("../utils/approverLinks");
 const {
   MESSAGES: FILING_MESSAGES,
-  isChainOn,
   withChain,
   firstApprovedStep,
   waitingName,
   filingPageRefusal,
   filingPageDecision,
   relieverOptions,
+  leaveFormInfo,
+  filingRead,
   approvalsEntry,
+  filingPageEntry,
   loadFiler,
   loadDecisionContext,
   relieverRefusal,
@@ -144,16 +146,13 @@ const requireFilingPage = requireAdminPage("admin-filing");
 // signed the caller in
 const filingTick = requireFilingPage[requireFilingPage.length - 1];
 
-// A decision on a "leave" or "overtime" request. With the chain on (FC12), an Employee
-// goes on to the Approvals page rules (FC5); everyone else needs the Filing tick (FC8),
-// as today. Then an entry in the activity log (Admin decisions only: approved or
-// disapproved, by the status sent).
+// A decision on a "leave" or "overtime" request. An Employee goes on to the Approvals
+// page rules (FC5); everyone else needs the Filing tick (FC8). Then an entry in the
+// activity log (Admin decisions only: approved or disapproved, by the status sent).
 const decides = (kind) => [
   ...requireAuthenticated,
   (req, res, next) =>
-    isChainOn() && req.currentUser.role === "Employee"
-      ? next()
-      : filingTick(req, res, next),
+    req.currentUser.role === "Employee" ? next() : filingTick(req, res, next),
   logActivity((req) => decisionAction(kind, req.body?.status)),
 ];
 
@@ -164,58 +163,109 @@ const ownRecordRefusal = (res) =>
     .status(403)
     .json({ error: OWN_RECORD_MESSAGE, code: "OWN_EMPLOYEE_RECORD" });
 
+// Reads each filer once per request, as the chain reads them (loadFiler)
+const filerReader = (context) => {
+  const filers = new Map();
+  return async (userId) => {
+    const key = String(userId);
+    if (!filers.has(key)) {
+      filers.set(key, await loadFiler(userId, context.people));
+    }
+    return filers.get(key);
+  };
+};
+
+// The Admin Filing lists: each "leave" or "overtime" row as it was, plus where its chain
+// stands (filingPageEntry): `steps` with names and `step` (a Pending filing stored
+// without a chain reads with one from step 1, FC12; a decided one stays without),
+// `relieverName` (leave), `waiting`, and `canDecide`: whether the caller may decide it
+// on the Filing page now (FC8). The row's `userId` is only read here, not sent.
+const filingPageList = async (kind, apps, caller) => {
+  const context = await loadApprovalContext();
+  const filerOf = filerReader(context);
+  const list = [];
+  for (const { userId, ...app } of apps) {
+    // Only a Pending filing reads its filer
+    const filer = app.status === "Pending" ? await filerOf(userId) : null;
+    list.push({
+      ...app,
+      ...filingPageEntry(kind, app, filer, caller, context),
+    });
+  }
+  return list;
+};
+
+// The caller's own "leave" or "overtime" filings, newest first: each as stored, plus
+// where its chain stands (filingRead): `steps` with names and `step`, `relieverName`
+// (leave), and `waiting` ("Step 2 of 3: waiting for <name>")
+const ownFilings = async (kind, userId) => {
+  const docs = await DECIDE[kind].Model.find({ userId }).sort({
+    appliedAt: -1,
+  });
+  if (docs.length === 0) return [];
+  const context = await loadApprovalContext();
+  const filer = await loadFiler(userId, context.people);
+  return docs.map((doc) => {
+    const stored = doc.toJSON();
+    return { ...stored, ...filingRead(kind, stored, filer, context) };
+  });
+};
+
 // The role is read from the database (the guard loads it), not from the token,
 // so a token issued before a role change still works
 router.get("/", requireFilingPage, async (req, res) => {
   if (!isAdminRole(req.currentUser.role))
     return res.status(400).json({ msg: "Access Denied" });
 
-  // Super Admin and Admin requests never show in the list
-  const apps = await LeaveApplication.aggregate([
-    { $match: { userId: { $nin: await hiddenUserIds() } } },
-    {
-      $lookup: {
-        from: "employees",
-        localField: "userId",
-        foreignField: "userId",
-        as: "employee",
+  try {
+    // Super Admin and Admin requests never show in the list
+    const apps = await LeaveApplication.aggregate([
+      { $match: { userId: { $nin: await hiddenUserIds() } } },
+      {
+        $lookup: {
+          from: "employees",
+          localField: "userId",
+          foreignField: "userId",
+          as: "employee",
+        },
       },
-    },
-    {
-      $unwind: {
-        path: "$employee",
-        preserveNullAndEmptyArrays: true,
+      {
+        $unwind: {
+          path: "$employee",
+          preserveNullAndEmptyArrays: true,
+        },
       },
-    },
-    {
-      $project: {
-        leaveType: 1,
-        leaveDetails: 1,
-        startDate: 1,
-        endDate: 1,
-        status: 1,
-        appliedAt: 1,
-        employeeFirstName: "$employee.firstName",
-        employeeLastName: "$employee.lastName",
-        employeeEmail: "$employee.email",
+      {
+        $project: {
+          userId: 1,
+          leaveType: 1,
+          leaveDetails: 1,
+          startDate: 1,
+          endDate: 1,
+          status: 1,
+          appliedAt: 1,
+          relieverId: 1,
+          steps: 1,
+          step: 1,
+          employeeFirstName: "$employee.firstName",
+          employeeLastName: "$employee.lastName",
+          employeeEmail: "$employee.email",
+        },
       },
-    },
-    { $sort: { appliedAt: -1 } },
-  ]);
+      { $sort: { appliedAt: -1 } },
+    ]);
 
-  res.json(apps);
+    res.json(await filingPageList("leave", apps, req.currentUser));
+  } catch (err) {
+    replyServerError(res, "Error reading the leave requests:", err);
+  }
 });
 
-// Route for getting all the leave requests of the user
+// Route for getting all the leave requests of the user, each with where its chain
+// stands (ownFilings)
 router.get("/user-leave-requests", requirePage("filing"), async (req, res) => {
   try {
-    const leaveRequests = await LeaveApplication.find({
-      userId: req.user.userId,
-    }).sort({
-      appliedAt: -1,
-    });
-
-    res.json(leaveRequests);
+    res.json(await ownFilings("leave", req.user.userId));
   } catch (error) {
     replyServerError(res, "Error fetching the leave requests:", error);
   }
@@ -615,12 +665,13 @@ const releaseLeaveDays = async (app) => {
 };
 
 // Works out the update for a Pending filing, or a refusal: { update } or { status, error }.
-// - On the Approvals page (an Employee, with the switch on): only the person acting for
-//   the waiting step (its holder, or their reliever while they are on leave) decides
-//   it (FC5); Approve moves to the next step, the last one approves the filing (FC6),
-//   Disapprove ends it (FC7).
+// A filing stored without a chain gets one from step 1 first (FC12).
+// - On the Approvals page (an Employee): only the person acting for the waiting step
+//   (its holder, or their reliever while they are on leave) decides it (FC5); Approve
+//   moves to the next step, the last one approves the filing (FC6), Disapprove ends it
+//   (FC7).
 // - On the Filing page: an Admin decides only a filing nobody can act on, the main
-//   account any (FC8; with the switch off, any, as today). Either ends the chain.
+//   account any (FC8). Either ends the chain.
 const planDecision = async (kind, loaded, caller, status) => {
   const context = await loadDecisionContext();
   const filer = await loadFiler(loaded.userId, context.people);
@@ -822,19 +873,14 @@ router.get(
   },
 );
 
-// Route for getting overtime requests of the user
+// Route for getting overtime requests of the user, each with where its chain stands
+// (ownFilings)
 router.get(
   "/user-overtime-requests",
   requirePage("filing"),
   async (req, res) => {
     try {
-      const overtimeRequests = await OvertimeApplication.find({
-        userId: req.user.userId,
-      }).sort({
-        appliedAt: -1,
-      });
-
-      res.json(overtimeRequests);
+      res.json(await ownFilings("overtime", req.user.userId));
     } catch (error) {
       replyServerError(res, "Error fetching the overtime requests:", error);
     }
@@ -1002,40 +1048,47 @@ router.get("/overtime", requireFilingPage, async (req, res) => {
   if (!isAdminRole(req.currentUser.role))
     return res.status(400).json({ msg: "Access Denied" });
 
-  // Super Admin and Admin requests never show in the list
-  const apps = await OvertimeApplication.aggregate([
-    { $match: { userId: { $nin: await hiddenUserIds() } } },
-    {
-      $lookup: {
-        from: "employees",
-        localField: "userId",
-        foreignField: "userId",
-        as: "employee",
+  try {
+    // Super Admin and Admin requests never show in the list
+    const apps = await OvertimeApplication.aggregate([
+      { $match: { userId: { $nin: await hiddenUserIds() } } },
+      {
+        $lookup: {
+          from: "employees",
+          localField: "userId",
+          foreignField: "userId",
+          as: "employee",
+        },
       },
-    },
-    {
-      $unwind: {
-        path: "$employee",
-        preserveNullAndEmptyArrays: true,
+      {
+        $unwind: {
+          path: "$employee",
+          preserveNullAndEmptyArrays: true,
+        },
       },
-    },
-    {
-      $project: {
-        selectedOvertime: 1,
-        overtimeDetails: 1,
-        start: 1,
-        end: 1,
-        status: 1,
-        appliedAt: 1,
-        employeeFirstName: "$employee.firstName",
-        employeeLastName: "$employee.lastName",
-        employeeEmail: "$employee.email",
+      {
+        $project: {
+          userId: 1,
+          selectedOvertime: 1,
+          overtimeDetails: 1,
+          start: 1,
+          end: 1,
+          status: 1,
+          appliedAt: 1,
+          steps: 1,
+          step: 1,
+          employeeFirstName: "$employee.firstName",
+          employeeLastName: "$employee.lastName",
+          employeeEmail: "$employee.email",
+        },
       },
-    },
-    { $sort: { appliedAt: -1 } },
-  ]);
+      { $sort: { appliedAt: -1 } },
+    ]);
 
-  res.json(apps);
+    res.json(await filingPageList("overtime", apps, req.currentUser));
+  } catch (err) {
+    replyServerError(res, "Error reading the overtime requests:", err);
+  }
 });
 
 // RL1: who the caller may pick as the reliever on a leave: their default reliever first,
@@ -1050,6 +1103,21 @@ router.get("/reliever-options", requirePage("filing"), async (req, res) => {
   }
 });
 
+// What the leave form needs besides the reliever options (RL1, decided ff):
+// { stepHolder, defaultRelieverId }. `stepHolder`: the caller holds a filing step a
+// reliever can act for (a department head, an approver, the HR head; not the Vice
+// President or the President), so the form says their reliever also approves in their
+// place. `defaultRelieverId`: the reliever to prefill, or null.
+router.get("/leave-form", requirePage("filing"), async (req, res) => {
+  try {
+    const context = await loadApprovalContext();
+    const filer = await loadFiler(req.user.userId, context.people);
+    res.json(leaveFormInfo(filer, context));
+  } catch (err) {
+    replyServerError(res, "Error reading the leave form details:", err);
+  }
+});
+
 // The fields the Approvals page shows of each filing (never pay)
 const APPROVALS_FIELDS = {
   leave:
@@ -1061,9 +1129,9 @@ const APPROVALS_FIELDS = {
 // The caller's Approvals page (decision 10, FC5): the filings whose waiting step they act
 // for (as its holder, or as the reliever of a holder on an Approved leave, with
 // `actingFor` and that leave's last day), and those with a step they decided.
-// { leave: [...], overtime: [...] }, newest first; each with its steps, `waiting` and
-// `canDecide` (false while the chain is off: the Filing page decides). Admin accounts
-// decide on the Filing page, so theirs is empty.
+// { leave: [...], overtime: [...] }, newest first; each with its steps, `waiting` (as on
+// the Filing lists) and `canDecide` (the caller acts for the waiting step now). Admin
+// accounts decide on the Filing page, so theirs is empty.
 router.get("/approvals", requireAuthenticated, async (req, res) => {
   const caller = req.currentUser;
   if (isAdminRole(caller.role)) return res.json({ leave: [], overtime: [] });
@@ -1085,52 +1153,21 @@ router.get("/approvals", requireAuthenticated, async (req, res) => {
         .lean(),
     ]);
 
-    const filers = new Map();
-    const filerOf = async (userId) => {
-      const key = String(userId);
-      if (!filers.has(key)) {
-        filers.set(key, await loadFiler(userId, context.people));
-      }
-      return filers.get(key);
-    };
-    const nameOf = (userId) =>
-      context.people.find((person) => String(person.userId) === String(userId))
-        ?.name ?? null;
-
-    const entries = async (filings) => {
+    const filerOf = filerReader(context);
+    const entries = async (kind, filings) => {
       const shown = [];
       for (const stored of filings) {
         const filer = await filerOf(stored.userId);
-        const filing = withChain(stored, filer, context);
-        const entry = approvalsEntry(filing, filer, caller, context);
+        const entry = approvalsEntry(kind, stored, filer, caller, context);
         if (!entry) continue;
-        shown.push({
-          ...filing,
-          // The step trail names who decided and for whom (null for someone no
-          // longer Active)
-          steps: (filing.steps || []).map((entry) => ({
-            ...entry,
-            ...(entry.decidedBy
-              ? { decidedByName: nameOf(entry.decidedBy) }
-              : {}),
-            ...(entry.actingFor
-              ? { actingForName: nameOf(entry.actingFor) }
-              : {}),
-          })),
-          employeeName: filer.name ?? nameOf(stored.userId),
-          ...(stored.relieverId !== undefined
-            ? { relieverName: nameOf(stored.relieverId) }
-            : {}),
-          ...entry,
-          canDecide: entry.canDecide && isChainOn(),
-        });
+        shown.push({ ...stored, employeeName: filer.name ?? null, ...entry });
       }
       return shown;
     };
 
     res.json({
-      leave: await entries(leaves),
-      overtime: await entries(overtime),
+      leave: await entries("leave", leaves),
+      overtime: await entries("overtime", overtime),
     });
   } catch (err) {
     replyServerError(res, "Error reading the approvals:", err);

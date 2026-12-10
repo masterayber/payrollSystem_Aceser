@@ -31,6 +31,7 @@ import Payslips from "./pages/UserPage/Payslips";
 import Attendance from "./pages/UserPage/Attendance";
 import Calendar from "./pages/UserPage/Calendar";
 import Filing from "./pages/UserPage/Filing";
+import Approvals from "./pages/UserPage/Approvals";
 import Settings from "./pages/UserPage/Settings";
 
 // Logistics Pages
@@ -377,6 +378,19 @@ ReactDOM.createRoot(document.getElementById("root")).render(
                         >
                           <MainLayout>
                             <Filing />
+                          </MainLayout>
+                        </PrivateRoute>
+                      }
+                    />
+
+                    {/* No page tick: shown to whoever holds or may hold an approval
+                        step (the page sends anyone else home) */}
+                    <Route
+                      path="approvals"
+                      element={
+                        <PrivateRoute allowedRoles={["Employee"]}>
+                          <MainLayout>
+                            <Approvals />
                           </MainLayout>
                         </PrivateRoute>
                       }
