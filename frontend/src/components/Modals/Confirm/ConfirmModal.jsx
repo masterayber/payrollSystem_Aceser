@@ -10,6 +10,7 @@ const ConfirmModal = ({
   onConfirm,
   confirmText = "Confirm",
   cancelText = "Cancel",
+  danger = false,
 }) => {
   useEffect(() => {
     document.documentElement.style.overflow = "hidden";
@@ -30,7 +31,10 @@ const ConfirmModal = ({
           <button onClick={onClose} className="btn modal-button">
             {cancelText}
           </button>
-          <button onClick={onConfirm} className="btn modal-button">
+          <button
+            onClick={onConfirm}
+            className={`btn modal-button${danger ? " danger" : ""}`}
+          >
             {confirmText}
           </button>
         </div>
@@ -47,6 +51,8 @@ ConfirmModal.propTypes = {
   onConfirm: PropTypes.func,
   confirmText: PropTypes.string,
   cancelText: PropTypes.string,
+  // A red confirm button (Modal.css `.modal-button.danger`); only a Disapprove passes it
+  danger: PropTypes.bool,
 };
 
 export default ConfirmModal;

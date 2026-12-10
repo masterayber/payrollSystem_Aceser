@@ -233,7 +233,7 @@ const AdminFiling = () => {
                     {view.buttons && (
                       <>
                         <button
-                          className="btn action-button"
+                          className="btn action-button filing-disapprove"
                           type="button"
                           aria-label={`Disapprove leave request for ${getEmployeeName(request)}`}
                           title="Disapprove leave request"
@@ -334,7 +334,7 @@ const AdminFiling = () => {
                     {view.buttons && (
                       <>
                         <button
-                          className="btn action-button"
+                          className="btn action-button filing-disapprove"
                           type="button"
                           aria-label={`Disapprove overtime request for ${getEmployeeName(request)}`}
                           title="Disapprove overtime request"
@@ -375,7 +375,7 @@ const AdminFiling = () => {
           title={
             selectedRequestType === "overtime"
               ? selectedAction === "Approved"
-                ? "Approved Overtime"
+                ? "Approve Overtime"
                 : "Disapprove Overtime"
               : selectedAction === "Approved"
                 ? "Approve Leave"
@@ -391,6 +391,7 @@ const AdminFiling = () => {
           onConfirm={handleConfirmAction}
           confirmText={selectedAction === "Approved" ? "Approve" : "Disapprove"}
           cancelText="Cancel"
+          danger={selectedAction === "Disapproved"}
         />
       )}
 

@@ -15,6 +15,7 @@ const AddOptionModal = ({
   onAddOption,
   confirmText = "Add",
   error = "",
+  onType,
 }) => {
   const [option, setOption] = useState("");
   const [inputError, setInputError] = useState("");
@@ -35,6 +36,14 @@ const AddOptionModal = ({
     onAddOption(option);
   };
 
+  // Typing clears the red line: the box's own "Input cannot be empty", and through
+  // `onType` the page's refusal (the page clears its `error`)
+  const handleType = (e) => {
+    setOption(e.target.value);
+    setInputError("");
+    if (onType) onType();
+  };
+
   const redLine = inputError || error;
 
   return ReactDOM.createPortal(
@@ -51,7 +60,7 @@ const AddOptionModal = ({
             placeholder="Add Option"
             value={option}
             aria-invalid={redLine ? "true" : undefined}
-            onChange={(e) => setOption(e.target.value)}
+            onChange={handleType}
           />
         </div>
         {redLine && (
@@ -80,6 +89,8 @@ AddOptionModal.propTypes = {
   onAddOption: PropTypes.func.isRequired,
   confirmText: PropTypes.string,
   error: PropTypes.string,
+  // Called on every keystroke, so the page can clear the refusal it passed in `error`
+  onType: PropTypes.func,
 };
 
 export default AddOptionModal;

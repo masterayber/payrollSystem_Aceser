@@ -25,8 +25,9 @@ import "../../styles/UserCSS/Approvals.css";
 
 // The window that asks before a decision is saved: who filed it, what it is, and "for
 // Maricel Santos (on leave until Dec 9)" when the caller decides in a holder's place.
-// Cancel is outlined, so it does not look like the solid confirm button.
-const DecideWindow = ({ lines, saving, onClose, onConfirm }) => {
+// Cancel is outlined, so it does not look like the solid confirm button. A Disapprove's
+// confirm button is red (`danger`, Modal.css), an Approve's stays blue.
+const DecideWindow = ({ lines, danger, saving, onClose, onConfirm }) => {
   useEffect(() => {
     document.documentElement.style.overflow = "hidden";
     return () => {
@@ -63,7 +64,7 @@ const DecideWindow = ({ lines, saving, onClose, onConfirm }) => {
           <button
             type="button"
             onClick={onConfirm}
-            className="btn modal-button"
+            className={`btn modal-button${danger ? " danger" : ""}`}
             disabled={saving}
           >
             {lines.confirm}
@@ -84,6 +85,7 @@ DecideWindow.propTypes = {
     confirm: PropTypes.string.isRequired,
     cancel: PropTypes.string.isRequired,
   }).isRequired,
+  danger: PropTypes.bool,
   saving: PropTypes.bool,
   onClose: PropTypes.func.isRequired,
   onConfirm: PropTypes.func.isRequired,
@@ -300,6 +302,7 @@ const Approvals = () => {
       {asking && (
         <DecideWindow
           lines={decideWindow(asking.kind, asking.filing, asking.decision)}
+          danger={asking.decision === "Disapproved"}
           saving={isSaving}
           onClose={() => setAsking(null)}
           onConfirm={handleConfirm}

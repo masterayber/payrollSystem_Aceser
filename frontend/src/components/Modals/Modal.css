@@ -55,6 +55,20 @@
   border-radius: 10px;
 }
 
+/* The red confirm button: only a Disapprove uses it (the Approvals decide window and
+   Admin Filing's confirm window). Every other confirm button stays blue. */
+.modal-button.danger:not(:disabled) {
+  background-color: #b91c1c;
+  color: #ffffff;
+  box-shadow: 0 2px 4px rgba(185, 28, 28, 0.2);
+}
+
+.modal-button.danger:hover:not(:disabled),
+.modal-button.danger:active:not(:disabled) {
+  background-color: #991b1b;
+  box-shadow: 0 4px 8px rgba(185, 28, 28, 0.3);
+}
+
 .modal-checkbox {
   width: 20px;
   height: 20px;

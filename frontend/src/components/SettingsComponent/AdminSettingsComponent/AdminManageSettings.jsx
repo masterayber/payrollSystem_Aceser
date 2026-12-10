@@ -856,6 +856,7 @@ const AdminManageSettings = () => {
           }}
           onAddOption={handleConfirmAdd}
           error={boxError}
+          onType={() => setBoxError("")}
           disabled={currentDropdownType === "positions" && !selectedDepartment}
         />
       )}
@@ -874,6 +875,7 @@ const AdminManageSettings = () => {
           }}
           onEditOption={handleConfirmEdit}
           error={boxError}
+          onType={() => setBoxError("")}
           confirmText="Edit"
           cancelText="Cancel"
           currentOption={selectedOption}

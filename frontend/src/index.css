@@ -66,6 +66,12 @@ body,
   overflow-y: hidden;
 }
 
+/* Keep the scroll bar's space when a window hides the page's scroll bar
+   (overflow: hidden), so the page does not shift sideways */
+html {
+  scrollbar-gutter: stable;
+}
+
 #root {
   height: 100%;
   width: 100%;
