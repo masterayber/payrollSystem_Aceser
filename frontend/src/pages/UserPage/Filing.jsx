@@ -380,10 +380,10 @@ const Filing = () => {
               <p>Date</p>
             </article>
             <article className="table-header-container">
-              <p>Time In</p>
+              <p>Start</p>
             </article>
             <article className="table-header-container">
-              <p>Time Out</p>
+              <p>End</p>
             </article>
             <article className="table-header-container">
               <p>Details</p>
@@ -518,7 +518,7 @@ const Filing = () => {
           }
           message={
             deleteTarget.type === "leave"
-              ? `Are you sure you want to delete this leave request from ${deleteTarget.request?.leaveType || "this request"}? This action cannot be undone.`
+              ? `Are you sure you want to delete this ${deleteTarget.request?.leaveType || "leave"} request? This action cannot be undone.`
               : `Are you sure you want to delete this overtime request for ${formatFullMonthDate(deleteTarget.request?.selectedOvertime) || "this request"}? This action cannot be undone.`
           }
           onClose={() => setIsDeleteModalOpen(false)}
