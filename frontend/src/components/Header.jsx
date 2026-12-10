@@ -7,6 +7,7 @@ import PropTypes from "prop-types";
 import { isAdminRole } from "../utils/roles";
 import { accountFirstName, accountName } from "../utils/adminAccounts";
 import { endSession } from "../utils/session";
+import { hasPage } from "../utils/pageAccess";
 
 const logisticsTitles = [
   { name: "Logistics Dashboard", path: "/logistics/dashboard" },
@@ -73,6 +74,16 @@ function Header({ role }) {
   // The employee's name, then the account's own name (an Admin account has no employee
   // record), then the username
   const fullName = accountName(userData);
+
+  // The menu's one item (decision 6): your own Settings page, by role. It hides when
+  // that page is unticked in your page access, as the sidebar's Settings does.
+  const settingsPage = isAdminRole(role) ? "admin-settings" : "settings";
+  const showSettings = hasPage(userData, settingsPage);
+
+  const openSettings = () => {
+    setShowDropDown(false);
+    navigate(`/${settingsPage}`);
+  };
 
   const userMenuTitles = [
     {
@@ -201,11 +212,17 @@ function Header({ role }) {
           {showDropDown && (
             <div className="dropdown-overlay" ref={dropdownRef}>
               <p>{fullName}</p>
-              <div className="dropdown-options">
-                <button className="dropdown-item">Profile</button>
-                <button className="dropdown-item">Settings</button>
-                <button className="dropdown-item">About</button>
-              </div>
+              {showSettings && (
+                <div className="dropdown-options">
+                  <button
+                    type="button"
+                    className="dropdown-item"
+                    onClick={openSettings}
+                  >
+                    Settings
+                  </button>
+                </div>
+              )}
               <button className="btn" onClick={handleLogout}>
                 Log Out
               </button>

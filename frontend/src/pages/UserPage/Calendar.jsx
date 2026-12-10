@@ -3,6 +3,9 @@ import "../../styles/UserCSS/Calendar.css";
 import CalendarComponent from "../../components/CalendarComponent/CalendarComponent";
 import { UserContext } from "../../context/UserContext";
 import { isWeekendKey } from "../../utils/dateFormatter";
+import { manilaToday } from "../../utils/cutoff";
+import { hireDateKey } from "../../utils/employees";
+import { missingAbsentDays } from "../../utils/employeeCalendar";
 
 const Calendar = () => {
   const { userData } = useContext(UserContext);
@@ -10,13 +13,11 @@ const Calendar = () => {
 
   const [currentDate, setCurrentDate] = useState(new Date());
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const todayKey = manilaToday();
 
-  const formatDateISO = (date) =>
-    new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-      .toISOString()
-      .split("T")[0];
+  // Weekdays before the start date get no Absent mark and aren't counted (the
+  // account's creation date when the job description has none)
+  const startKey = hireDateKey(userData);
 
   // Weekend rows (e.g. the On-Leave rows an approved leave writes for Sat and
   // Sun) are left out, so the totals match the calendar's weekday-only marks
@@ -31,26 +32,6 @@ const Calendar = () => {
       recordDate.getFullYear() === currentDate.getFullYear()
     );
   });
-
-  const getWorkDaysInMonth = (year, month) => {
-    const days = [];
-    const date = new Date(year, month, 1);
-
-    while (date.getMonth() === month) {
-      const dateISO = formatDateISO(date);
-      if (!isWeekendKey(dateISO) && new Date(date) < today) {
-        days.push(dateISO);
-      }
-      date.setDate(date.getDate() + 1);
-    }
-
-    return days;
-  };
-
-  const workDaysList = getWorkDaysInMonth(
-    currentDate.getFullYear(),
-    currentDate.getMonth(),
-  );
 
   const attendanceMap = new Set(
     currentMonthAttendance.map((rec) => rec.date.split("T")[0]),
@@ -83,7 +64,7 @@ const Calendar = () => {
     if (behavior === "On-Leave") onLeaveDays++;
     if (behavior === "Absent") explicitAbsentDays++;
 
-    const isPastOrToday = new Date(dateKey + "T00:00:00") <= today;
+    const isPastOrToday = dateKey <= todayKey;
     const countsAsWorked = behavior !== "On-Leave" && behavior !== "Absent";
 
     if (isPastOrToday && countsAsWorked) {
@@ -91,9 +72,13 @@ const Calendar = () => {
     }
   });
 
-  const missingRecordDays = workDaysList.filter(
-    (date) => !attendanceMap.has(date),
-  ).length;
+  const missingRecordDays = missingAbsentDays(
+    currentDate.getFullYear(),
+    currentDate.getMonth(),
+    attendanceMap,
+    startKey,
+    todayKey,
+  );
 
   const absentDays = explicitAbsentDays + missingRecordDays;
 
@@ -142,6 +127,8 @@ const Calendar = () => {
           currentDate={currentDate}
           setCurrentDate={setCurrentDate}
           userId={userData._id}
+          startKey={startKey}
+          todayKey={todayKey}
         />
       </div>
     </div>

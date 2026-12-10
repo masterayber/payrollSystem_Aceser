@@ -236,6 +236,10 @@
   background: var(--purple-status);
 }
 
+.legend-badge.early-out {
+  background: var(--blue-status);
+}
+
 .today {
   box-shadow: inset 0 0 0 2px var(--main-color-1);
   font-weight: 700;

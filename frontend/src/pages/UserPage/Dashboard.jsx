@@ -8,8 +8,10 @@ import {
   isWeekendLeave,
 } from "../../utils/dateFormatter";
 import { calculateMonthlySummary } from "../../../../backend/utils/attendance/summary";
-import { calculateLeaveSummary } from "../../utils/leave/summary";
+import { leavesTakenDays } from "../../utils/leave/summary";
 import { calculateWeeklySummary } from "../../../../backend/utils/attendance/weeklySummary";
+import { manilaToday } from "../../utils/cutoff";
+import { daysText } from "../../utils/leaveCredits";
 import "../../styles/UserCSS/Dashboard.css";
 import TimeDate from "../../components/TimeDate/TimeDate";
 
@@ -38,8 +40,7 @@ const Dashboard = () => {
     setShowLeaveDropdown(false);
   };
 
-  const now = new Date();
-  const todayDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const todayDate = manilaToday();
 
   const attendanceData = [...(userData?.attendance || [])]
     .filter((att) => att.date <= todayDate)
@@ -48,8 +49,10 @@ const Dashboard = () => {
   const leaveRequestsData = userData?.leaveRequests || [];
 
   const attendanceSummary = calculateMonthlySummary(attendanceData);
-  const weeklySummary = calculateWeeklySummary(attendanceData);
-  const leaveSummary = calculateLeaveSummary(leaveRequestsData);
+  // Days with a time in and a time out, Monday to today (decision 2)
+  const weeklySummary = calculateWeeklySummary(attendanceData, todayDate);
+  // Approved leave, Monday to Friday, Jan 1 to today (decision 1)
+  const leavesTaken = leavesTakenDays(leaveRequestsData, todayDate);
 
   const todayAttendance = attendanceData.find(
     (record) => record.date === todayDate,
@@ -176,7 +179,7 @@ const Dashboard = () => {
           <div className="message-container">
             <div className="data-title">Attendance This Month</div>
             <div className="data-value">
-              {attendanceSummary.daysWorked} days
+              {daysText(attendanceSummary.daysWorked)}
             </div>
           </div>
         </div>
@@ -184,7 +187,7 @@ const Dashboard = () => {
         <div className="data-card dashboard-summary-card">
           <div className="message-container">
             <div className="data-title">Leaves Taken</div>
-            <div className="data-value">{leaveSummary.total} days</div>
+            <div className="data-value">{daysText(leavesTaken)}</div>
           </div>
         </div>
 
@@ -192,8 +195,7 @@ const Dashboard = () => {
           <div className="message-container">
             <div className="data-title">Attendance This Week</div>
             <div className="data-value">
-              {weeklySummary.onTime + weeklySummary.late + weeklySummary.absent}{" "}
-              days
+              {daysText(weeklySummary.daysWorked)}
             </div>
           </div>
         </div>

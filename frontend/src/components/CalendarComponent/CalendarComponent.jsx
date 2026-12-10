@@ -3,6 +3,8 @@ import PropTypes from "prop-types";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { isWeekendKey } from "../../utils/dateFormatter";
 import { holidayDayLabel, holidaysByDate } from "../../utils/holidays";
+import { manilaToday } from "../../utils/cutoff";
+import { countsAsAbsent } from "../../utils/employeeCalendar";
 import "./CalendarComponent.css";
 
 const CalendarComponent = ({
@@ -15,6 +17,11 @@ const CalendarComponent = ({
   // calendar-holiday mark and its label adds the holiday's name and type; without it the
   // grid is exactly as before.
   holidays,
+  // Optional (the employee Calendar): the start date and today as "YYYY-MM-DD". A
+  // weekday with no record before the start date gets no Absent mark; without a start
+  // date every past weekday with no record is Absent, as before.
+  startKey = "",
+  todayKey,
 }) => {
   const [selectedDay, setSelectedDay] = useState(null);
   const [internalDate, setInternalDate] = useState(new Date());
@@ -63,14 +70,6 @@ const CalendarComponent = ({
     // leave writes an On-Leave row for every day in its range)
     if (isWeekendKey(dateStr)) return null;
 
-    const dateObj = new Date(
-      currentDate.getFullYear(),
-      currentDate.getMonth(),
-      day,
-    );
-    const todayObj = new Date();
-    todayObj.setHours(0, 0, 0, 0);
-
     const attendance = attendanceData.find((record) => {
       const recordDate = record.date.split("T")[0];
       const [y, m] = recordDate.split("-").map(Number);
@@ -85,7 +84,9 @@ const CalendarComponent = ({
 
     if (attendance) return attendance.behavior;
 
-    if (dateObj < todayObj) return "Absent";
+    if (countsAsAbsent(dateStr, startKey, todayKey || manilaToday())) {
+      return "Absent";
+    }
 
     return null;
   };
@@ -268,6 +269,10 @@ const CalendarComponent = ({
             <div className="legend-badge half-day"></div>
             <span>Half-Day</span>
           </div>
+          <div className="legend-item">
+            <div className="legend-badge early-out"></div>
+            <span>Early-Out</span>
+          </div>
         </div>
       )}
     </div>
@@ -282,6 +287,8 @@ CalendarComponent.propTypes = {
   setCurrentDate: PropTypes.func,
   userId: PropTypes.string,
   isAdmin: PropTypes.bool,
+  startKey: PropTypes.string,
+  todayKey: PropTypes.string,
   holidays: PropTypes.arrayOf(
     PropTypes.shape({
       date: PropTypes.string,
