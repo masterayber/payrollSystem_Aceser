@@ -58,6 +58,19 @@ const CHECK_EVERY_MONTHS = 6;
 // "An SSS", "A PhilHealth", "A Pag-IBIG", "A Withholding tax"
 const withArticle = (label) => `${label === "SSS" ? "An" : "A"} ${label}`;
 
+// "January 1, 2027" for "2027-01-01" (the same format as payChange.js's longDate); the
+// key itself when it is not a real day
+const longDayKey = (dayKey) => {
+  const date = new Date(`${dayKey}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return String(dayKey);
+  return date.toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+};
+
 const MESSAGES = {
   saved: "Table saved as a draft.",
   updated: "Draft updated.",
@@ -88,7 +101,8 @@ const MESSAGES = {
   lastRowOpen:
     'Leave "up to" empty on the last row, so it covers every higher amount.',
   taken: (kind, dateKey) =>
-    `${withArticle(kindLabel(kind))} table already starts on ${dateKey}.`,
+    `${withArticle(kindLabel(kind))} table already starts on ` +
+    `${longDayKey(dateKey)}.`,
 
   notFound: "Table not found.",
   confirmedLocked:

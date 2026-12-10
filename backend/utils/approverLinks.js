@@ -154,9 +154,10 @@ const shortPerson = (userId, context) => {
     : null;
 };
 
-// Why a row has no approver picker, or null: "president", "vice-president" (their
-// filings stay on the Filing page, decision 14), "board" (decided by the President),
-// "head" (a department head or the HR head: the VP decides)
+// Why a row has no approver picker, or null: "president" (their own filings stay on
+// the Filing page, decision 14), "vice-president" (decided by the President, since F1),
+// "board" (decided by the President), "head" (a department head or the HR head: the
+// VP decides)
 const FIXED = {
   [CHAIN_KINDS.PRESIDENT]: "president",
   [CHAIN_KINDS.VICE_PRESIDENT]: "vice-president",
