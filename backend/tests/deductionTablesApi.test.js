@@ -80,6 +80,13 @@ const BRACKETS = [
 
 // Far from today on purpose, so no test depends on the day it runs
 const PAST = "2020-01-01";
+// PAST as the refusals print it ("January 1, 2020")
+const PAST_LONG = new Date(`${PAST}T00:00:00Z`).toLocaleDateString("en-US", {
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
 const FUTURE = "2099-01-01";
 
 const day = (key) => new Date(`${key}T00:00:00Z`);
@@ -640,10 +647,10 @@ describe("POST /api/deductions/tables", () => {
 
   describe("one version per kind per day", () => {
     it.each([
-      ["sss", "An SSS table already starts on 2099-01-01."],
-      ["philhealth", "A PhilHealth table already starts on 2099-01-01."],
-      ["pagibig", "A Pag-IBIG table already starts on 2099-01-01."],
-      ["tax", "A Withholding tax table already starts on 2099-01-01."],
+      ["sss", "An SSS table already starts on January 1, 2099."],
+      ["philhealth", "A PhilHealth table already starts on January 1, 2099."],
+      ["pagibig", "A Pag-IBIG table already starts on January 1, 2099."],
+      ["tax", "A Withholding tax table already starts on January 1, 2099."],
     ])("refuses a second %s table on the same date with 409", async (kind, message) => {
       expect((await add(boss, body(kind, FUTURE))).status).toBe(201);
 
@@ -661,7 +668,7 @@ describe("POST /api/deductions/tables", () => {
 
       expect(res.status).toBe(409);
       expect(res.body).toEqual({
-        message: `An SSS table already starts on ${PAST}.`,
+        message: `An SSS table already starts on ${PAST_LONG}.`,
       });
     });
 
@@ -681,7 +688,7 @@ describe("POST /api/deductions/tables", () => {
 
       expect(res.status).toBe(409);
       expect(res.body).toEqual({
-        message: "An SSS table already starts on 2099-01-01.",
+        message: "An SSS table already starts on January 1, 2099.",
       });
       expect(await DeductionTable.countDocuments()).toBe(1);
     });
@@ -755,12 +762,12 @@ describe("PUT /api/deductions/tables/:id", () => {
     const taken = await edit(boss, draft._id, body("sss", PAST));
     expect(taken.status).toBe(409);
     expect(taken.body).toEqual({
-      message: `An SSS table already starts on ${PAST}.`,
+      message: `An SSS table already starts on ${PAST_LONG}.`,
     });
     const takenKind = await edit(boss, draft._id, body("tax", "2099-03-01"));
     expect(takenKind.status).toBe(409);
     expect(takenKind.body).toEqual({
-      message: "A Withholding tax table already starts on 2099-03-01.",
+      message: "A Withholding tax table already starts on March 1, 2099.",
     });
     expect(await storedTables()).toBe(before);
   });

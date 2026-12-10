@@ -147,16 +147,16 @@ describe("the messages", () => {
 
   it("name the kind and the date of a table that is already there", () => {
     expect(MESSAGES.taken("sss", "2027-01-01")).toBe(
-      "An SSS table already starts on 2027-01-01.",
+      "An SSS table already starts on January 1, 2027.",
     );
     expect(MESSAGES.taken("philhealth", "2027-01-01")).toBe(
-      "A PhilHealth table already starts on 2027-01-01.",
+      "A PhilHealth table already starts on January 1, 2027.",
     );
     expect(MESSAGES.taken("pagibig", "2027-01-01")).toBe(
-      "A Pag-IBIG table already starts on 2027-01-01.",
+      "A Pag-IBIG table already starts on January 1, 2027.",
     );
     expect(MESSAGES.taken("tax", "2027-01-01")).toBe(
-      "A Withholding tax table already starts on 2027-01-01.",
+      "A Withholding tax table already starts on January 1, 2027.",
     );
   });
 
