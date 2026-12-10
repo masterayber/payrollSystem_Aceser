@@ -15,6 +15,7 @@ const EditOptionModal = ({
   cancelText,
   currentOption,
   error = "",
+  onType,
 }) => {
   const [option, setOption] = useState(currentOption || "");
   const [inputError, setInputError] = useState("");
@@ -39,6 +40,14 @@ const EditOptionModal = ({
     onEditOption(option);
   };
 
+  // Typing clears the red line: the box's own "Input cannot be empty", and through
+  // `onType` the page's refusal (the page clears its `error`)
+  const handleType = (e) => {
+    setOption(e.target.value);
+    setInputError("");
+    if (onType) onType();
+  };
+
   const redLine = inputError || error;
 
   return ReactDOM.createPortal(
@@ -55,7 +64,7 @@ const EditOptionModal = ({
             placeholder="Edit Option"
             value={option}
             aria-invalid={redLine ? "true" : undefined}
-            onChange={(e) => setOption(e.target.value)}
+            onChange={handleType}
           />
         </div>
         {redLine && (
@@ -86,6 +95,8 @@ EditOptionModal.propTypes = {
   cancelText: PropTypes.string,
   currentOption: PropTypes.string,
   error: PropTypes.string,
+  // Called on every keystroke, so the page can clear the refusal it passed in `error`
+  onType: PropTypes.func,
 };
 
 export default EditOptionModal;

@@ -248,15 +248,37 @@
   font-size: 12px;
 }
 
+/* "No" is red wherever a filing is refused: the card's DISAPPROVE is a red outline, the
+   decide window's is solid red (Modal.css `.modal-button.danger`) */
 .approvals-page .approvals-button.approvals-disapprove {
-  border: 1px solid var(--default-button-color);
+  border: 1px solid #b91c1c;
   background: var(--neutral-color-0);
-  color: var(--default-button-color);
+  color: #b91c1c;
   box-shadow: none;
 }
 
 .approvals-page .approvals-button.approvals-disapprove:hover:not(:disabled) {
   background: var(--neutral-color-20);
+  color: #991b1b;
+  border-color: #991b1b;
+}
+
+/* Admin Filing's Disapprove X: solid red beside the blue Approve tick */
+.admin-filing-page
+  .filing-review-table
+  .action-button.filing-disapprove:not(:disabled) {
+  background-color: #b91c1c;
+  box-shadow: 0 2px 4px rgba(185, 28, 28, 0.2);
+}
+
+.admin-filing-page
+  .filing-review-table
+  .action-button.filing-disapprove:hover:not(:disabled),
+.admin-filing-page
+  .filing-review-table
+  .action-button.filing-disapprove:active:not(:disabled) {
+  background-color: #991b1b;
+  box-shadow: 0 4px 8px rgba(185, 28, 28, 0.3);
 }
 
 /* ---- The decide window (the look of the app's confirm modal, Modal.css) ---- */
