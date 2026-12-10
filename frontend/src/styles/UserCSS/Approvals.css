@@ -1,0 +1,404 @@
+/* The filing approval chain on screen (PR F2): the employee Approvals page and its
+   decide window, the step trail (components/Filing/StepTrail.jsx), the line under a row
+   of the Filing tables (employee and Admin), and the leave form's reliever hints. */
+
+/* ---- The step trail: "✓ Ramon Domingo › Waiting: you › Vice President". One line of
+   text that wraps; each step is coloured by its state, and its words say the same. ---- */
+
+.step-trail {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--neutral-color-80);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.step-trail-step {
+  display: inline;
+}
+
+.step-trail-separator {
+  color: var(--neutral-color-50);
+}
+
+.step-trail-step[data-state="approved"] .step-trail-text {
+  color: var(--neutral-color-100);
+}
+
+.step-trail-step[data-state="disapproved"] .step-trail-text {
+  color: #991b1b;
+  font-weight: 600;
+}
+
+.step-trail-step[data-state="yours"] .step-trail-text {
+  color: var(--default-button-color);
+  font-weight: 700;
+}
+
+.step-trail-step[data-state="waiting"] .step-trail-text {
+  color: var(--neutral-color-100);
+  font-weight: 600;
+}
+
+/* The steps after the waiting one: the stage only, muted */
+.step-trail-step[data-state="later"] .step-trail-text {
+  color: var(--neutral-color-70);
+}
+
+/* A step nobody can act on, on the Admin Filing page: "... can't act now: decide here"
+   (the red of the app's error messages) */
+.step-trail-step[data-state="stuck"] .step-trail-text {
+  color: #991b1b;
+  font-weight: 600;
+}
+
+/* ---- The Approvals page ---- */
+
+.approvals-page {
+  align-items: stretch;
+}
+
+/* The top bar has no title for this page (Header.jsx lists none), so its name and photo
+   would slide to the left: keep them on the right */
+.header > .user-header:only-child {
+  margin-left: auto;
+}
+
+.approvals-page .approvals-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px;
+  border-radius: 1rem;
+  background: var(--gray-50);
+}
+
+.approvals-page .approvals-title {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.approvals-page .approvals-shell > .feedback-message {
+  margin: 0;
+}
+
+.approvals-page .approvals-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--gray-200);
+}
+
+.approvals-page .approvals-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--neutral-color-80);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.approvals-page .approvals-tab:hover {
+  background: var(--neutral-color-20);
+}
+
+.approvals-page .approvals-tab:focus-visible {
+  outline: 2px solid var(--main-color-1);
+  outline-offset: 2px;
+}
+
+.approvals-page .approvals-tab.active {
+  border-bottom-color: var(--main-color-1);
+  color: var(--default-button-color);
+}
+
+/* How many filings of the tab wait for the caller */
+.approvals-page .approvals-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--default-button-color);
+  color: #ffffff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.approvals-page .approvals-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.approvals-page .approvals-section-title {
+  color: var(--neutral-color-100);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.approvals-page .approvals-empty {
+  padding: 20px;
+  border: 1px dashed var(--gray-200);
+  border-radius: var(--border-radius);
+  color: var(--neutral-color-80);
+  font-size: 14px;
+  text-align: center;
+}
+
+.approvals-page .approvals-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--border-radius);
+  background: var(--neutral-color-0);
+}
+
+.approvals-page .approvals-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.approvals-page .approvals-card-name {
+  min-width: 0;
+  color: var(--neutral-color-100);
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.approvals-page .approvals-card-what {
+  color: var(--neutral-color-100);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.approvals-page .approvals-card-line {
+  color: var(--neutral-color-80);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.approvals-page .approvals-card .step-trail {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--gray-200);
+}
+
+.approvals-page .approvals-status {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: 26px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--neutral-color-20);
+  color: var(--neutral-color-90);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.approvals-page .approvals-status[data-status="Pending"] {
+  border-color: var(--main-color-1);
+  color: var(--default-button-color);
+}
+
+.approvals-page .approvals-status[data-status="Approved"] {
+  border-color: var(--main-color-4);
+}
+
+.approvals-page .approvals-status[data-status="Disapproved"] {
+  border-color: var(--red-status);
+}
+
+.approvals-page .approvals-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.approvals-page .approvals-button {
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: 12px;
+}
+
+.approvals-page .approvals-button.approvals-disapprove {
+  border: 1px solid var(--default-button-color);
+  background: var(--neutral-color-0);
+  color: var(--default-button-color);
+  box-shadow: none;
+}
+
+.approvals-page .approvals-button.approvals-disapprove:hover:not(:disabled) {
+  background: var(--neutral-color-20);
+}
+
+/* ---- The decide window (the look of the app's confirm modal, Modal.css) ---- */
+
+.approvals-decide .modal-content {
+  width: min(calc(100% - 32px), 560px);
+}
+
+.approvals-decide .message p + p {
+  margin-top: 10px;
+}
+
+.approvals-decide .approvals-decide-what {
+  font-weight: 600;
+}
+
+/* "for Maricel Santos (on leave until Dec 9)" */
+.approvals-decide .approvals-acting-for {
+  color: var(--default-button-color);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Cancel is outlined, so it does not look like the solid confirm button */
+.approvals-decide .modal-button.approvals-cancel:not(:disabled) {
+  border: 1px solid var(--default-button-color);
+  background: var(--neutral-color-0);
+  color: var(--default-button-color);
+  box-shadow: none;
+}
+
+.approvals-decide .modal-button.approvals-cancel:hover:not(:disabled) {
+  background: var(--neutral-color-20);
+}
+
+/* ---- The line under a row of the Filing tables: where the filing stands (the employee
+   list: "Waiting: Celia Navarro (step 2 of 2)"; the Admin page: the step trail). It spans
+   the row on a second grid line; placed by `grid-row`, so the Action cell stays the row's
+   last cell (Filing.css and AdminFiling.css space its buttons by :last-child). ---- */
+
+.employee-filing-page .filing-table .table-content-container.filing-chain-row,
+.admin-filing-page
+  .filing-review-table
+  .table-content-container.filing-chain-row {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 0;
+  padding: 0 12px 12px;
+  overflow: visible;
+}
+
+.employee-filing-page
+  .filing-table
+  .table-content-container.filing-chain-row
+  > p {
+  overflow: visible;
+  color: var(--neutral-color-80);
+  font-size: 13px;
+  line-height: 1.5;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.employee-filing-page
+  .filing-table
+  .table-content-container.filing-chain-row
+  > p.filing-chain-line {
+  color: var(--neutral-color-100);
+  font-weight: 600;
+}
+
+/* ---- The leave form: the Reliever picker and the one hint line under it ---- */
+
+.filing-leave-modal .reliever-hint {
+  color: var(--neutral-color-80);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.filing-leave-modal .reliever-picker-note {
+  min-height: 44px;
+  padding: 10px 15px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--border-radius);
+  background: var(--neutral-color-20);
+  color: var(--neutral-color-80);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.filing-leave-modal .input-container > .feedback-message {
+  margin: 0;
+}
+
+/* The Reliever picker is the form's last field: its list opens upward, so it never
+   covers Cancel and Apply or makes the window longer */
+.filing-leave-modal .reliever-picker .dropdown-list {
+  top: auto;
+  bottom: 100%;
+  max-height: 240px;
+  margin: 0 0 3px;
+}
+
+/* A short screen (a laptop at 1536 x 639): the form is drawn tighter, so Cancel and
+   Apply show without scrolling */
+@media (max-height: 720px) {
+  .filing-modal.filing-leave-modal .filing-modal-content {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+
+  .filing-modal.filing-leave-modal .filing-modal-title {
+    font-size: 20px;
+  }
+
+  .filing-modal.filing-leave-modal .filing-modal-form {
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .filing-modal.filing-leave-modal .filing-modal-form > .feedback-message {
+    margin: 0;
+  }
+
+  .filing-modal.filing-leave-modal .modal-buttons {
+    margin-top: 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  .approvals-page .approvals-shell {
+    padding: 16px;
+  }
+
+  .approvals-page .approvals-card-actions {
+    justify-content: stretch;
+  }
+
+  .approvals-page .approvals-button {
+    flex: 1 1 0;
+  }
+}

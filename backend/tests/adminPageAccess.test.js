@@ -225,9 +225,13 @@ describe("each admin route checks its page key (rule 5)", () => {
       // The Super Admin always passes
       passed(await send(verb, url, sa.token, body));
 
-      // An Employee is still refused as before
+      // An Employee is still refused as before. Except on the two filing decisions: an
+      // Employee goes on to the Approvals page rules there (the chain is always on since
+      // F2), so the body's status is refused, 400. Who may then decide (FC5) is proved in
+      // filingApprovers.test.js.
+      const decidesFiling = /^\/api\/filing\/(leave|overtime)\/[^/]+\/status$/;
       const refusedEmployee = await send(verb, url, ana.token, body);
-      expect(refusedEmployee.status).toBe(403);
+      expect(refusedEmployee.status).toBe(decidesFiling.test(url) ? 400 : 403);
     },
   );
 

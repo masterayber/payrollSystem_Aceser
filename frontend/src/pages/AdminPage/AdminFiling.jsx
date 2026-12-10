@@ -4,10 +4,25 @@ import API from "../../api";
 import { IconCircleX, IconCircleCheck } from "@tabler/icons-react";
 import ConfirmModal from "../../components/Modals/Confirm/ConfirmModal";
 import ConfirmedMessageModal from "../../components/Modals/Confirmed/ConfirmedMessageModal";
+import StepTrail from "../../components/Filing/StepTrail";
+import { filingPageView } from "../../utils/filingApprovals";
 import "../../styles/UserCSS/Filing.css";
 import "../../styles/AdminCSS/AdminFiling.css";
+import "../../styles/UserCSS/Approvals.css";
+
+// The line under a row: the filing's step trail, and nothing else ("✓ Ramon Domingo ›
+// Waiting: Celia Navarro"; a step nobody can act on reads "... can't act now: decide
+// here" in red). Nothing for a row with no trail (an old decided filing).
+const renderChainRow = (steps) =>
+  steps.length > 0 && (
+    <article className="table-content-container filing-chain-row">
+      <StepTrail steps={steps} />
+    </article>
+  );
 
 const AdminFiling = () => {
+  // The main account decides any Pending filing; an Admin only one nobody can act on
+  // (the server says which, in each filing's `canDecide`)
   const [leaveRequests, setLeaveRequests] = useState([]);
   const [overtimeRequests, setOvertimeRequests] = useState([]);
   const [selectedRequest, setSelectedRequest] = useState(null);
@@ -99,6 +114,11 @@ const AdminFiling = () => {
       setSelectedRequest(null);
       setSelectedAction("");
       setSelectedRequestType(null);
+      // A refusal means the filing moved on (someone can act on it now, or it was
+      // decided): show it as it is
+      if (err.response) {
+        await Promise.all([fetchLeaveRequests(), fetchOvertimeRequests()]);
+      }
     }
   };
 
@@ -181,31 +201,36 @@ const AdminFiling = () => {
               No leave requests found.
             </p>
           ) : (
-            sortedLeaveRequests.map((request) => (
-              <div className="table-content" key={request._id}>
-                <article className="table-content-container">
-                  <p>{getEmployeeName(request)}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{formatFullMonthDate(request.appliedAt)}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{formatDate(request.startDate, request.endDate)}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{request.leaveType}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{request.leaveDetails}</p>
-                </article>
-                <article className="table-content-container">
-                  <span className="filing-status" data-status={request.status}>
-                    {request.status}
-                  </span>
-                </article>
-                <article className="table-content-container">
-                  {request.status !== "Disapproved" &&
-                    request.status !== "Approved" && (
+            sortedLeaveRequests.map((request) => {
+              const view = filingPageView(request);
+              return (
+                <div className="table-content" key={request._id}>
+                  <article className="table-content-container">
+                    <p>{getEmployeeName(request)}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{formatFullMonthDate(request.appliedAt)}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{formatDate(request.startDate, request.endDate)}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{request.leaveType}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{request.leaveDetails}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <span
+                      className="filing-status"
+                      data-status={request.status}
+                    >
+                      {request.status}
+                    </span>
+                  </article>
+                  {renderChainRow(view.steps)}
+                  <article className="table-content-container">
+                    {view.buttons && (
                       <>
                         <button
                           className="btn action-button"
@@ -215,7 +240,6 @@ const AdminFiling = () => {
                           onClick={() =>
                             handleActionClick(request, "Disapproved")
                           }
-                          disabled={request.status !== "Pending"}
                         >
                           <IconCircleX stroke={2} />
                         </button>
@@ -226,15 +250,15 @@ const AdminFiling = () => {
                           aria-label={`Approve leave request for ${getEmployeeName(request)}`}
                           title="Approve leave request"
                           onClick={() => handleActionClick(request, "Approved")}
-                          disabled={request.status !== "Pending"}
                         >
                           <IconCircleCheck stroke={2} />
                         </button>
                       </>
                     )}
-                </article>
-              </div>
-            ))
+                  </article>
+                </div>
+              );
+            })
           )}
         </div>
       </div>
@@ -278,31 +302,36 @@ const AdminFiling = () => {
               No overtime requests found.
             </p>
           ) : (
-            sortedOvertimeRequests.map((request) => (
-              <div className="table-content" key={request._id}>
-                <article className="table-content-container">
-                  <p>{getEmployeeName(request)}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{formatFullMonthDate(request.appliedAt)}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{request.start}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{request.end}</p>
-                </article>
-                <article className="table-content-container">
-                  <p>{request.overtimeDetails}</p>
-                </article>
-                <article className="table-content-container">
-                  <span className="filing-status" data-status={request.status}>
-                    {request.status}
-                  </span>
-                </article>
-                <article className="table-content-container">
-                  {request.status !== "Disapproved" &&
-                    request.status !== "Approved" && (
+            sortedOvertimeRequests.map((request) => {
+              const view = filingPageView(request);
+              return (
+                <div className="table-content" key={request._id}>
+                  <article className="table-content-container">
+                    <p>{getEmployeeName(request)}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{formatFullMonthDate(request.appliedAt)}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{request.start}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{request.end}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <p>{request.overtimeDetails}</p>
+                  </article>
+                  <article className="table-content-container">
+                    <span
+                      className="filing-status"
+                      data-status={request.status}
+                    >
+                      {request.status}
+                    </span>
+                  </article>
+                  {renderChainRow(view.steps)}
+                  <article className="table-content-container">
+                    {view.buttons && (
                       <>
                         <button
                           className="btn action-button"
@@ -316,7 +345,6 @@ const AdminFiling = () => {
                               "overtime",
                             )
                           }
-                          disabled={request.status !== "Pending"}
                         >
                           <IconCircleX stroke={2} />
                         </button>
@@ -329,15 +357,15 @@ const AdminFiling = () => {
                           onClick={() =>
                             handleActionClick(request, "Approved", "overtime")
                           }
-                          disabled={request.status !== "Pending"}
                         >
                           <IconCircleCheck stroke={2} />
                         </button>
                       </>
                     )}
-                </article>
-              </div>
-            ))
+                  </article>
+                </div>
+              );
+            })
           )}
         </div>
       </div>

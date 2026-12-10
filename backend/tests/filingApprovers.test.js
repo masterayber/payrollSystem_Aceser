@@ -1,7 +1,10 @@
-// Filings on their approval chain through the API (approvers and roles plan, PR F1;
-// routes/filing.js, utils/filingApproval.js): the chain saved at send (FC3), the decide
-// routes walking it (FC5 to FC11), the Filing page safety net (FC8), old filings (FC12),
-// the switch off (as today), and GET /api/filing/approvals. The worked examples (plan
+// Filings on their approval chain through the API (approvers and roles plan, PRs F1 and
+// F2; routes/filing.js, utils/filingApproval.js): the chain saved at send (FC3), the
+// decide routes walking it (FC5 to FC11), the Filing page safety net (FC8), old filings
+// (FC12, on decide and on read), the chain always on (F2 removed F1's switch), and what
+// the screens read: GET /api/filing/approvals, the Admin Filing lists (GET /api/filing
+// and /api/filing/overtime), the filer's own lists (GET /api/filing/user-leave-requests
+// and /user-overtime-requests) and GET /api/filing/leave-form. The worked examples (plan
 // 2.7) run on real records, with a real Approved leave of Maricel's naming a reliever.
 // Who holds and who acts for a step as pure data: approvers.test.js, filingChain.test.js.
 // The reliever picker (RL1 to RL3) and `approves`: relieverApi.test.js.
@@ -21,7 +24,7 @@ const ActivityLog = require("../models/activityLog");
 const Attendance = require("../models/attendance");
 const LeaveApplication = require("../models/leaveApplication");
 const OvertimeApplication = require("../models/overtimeApplication");
-const { setChainOn } = require("../utils/filingApproval");
+const filingApproval = require("../utils/filingApproval");
 const { manilaToday } = require("../utils/leaveCredits");
 
 const LWOP = "Leave Without Pay (LWOP)";
@@ -159,6 +162,63 @@ const trail = (filing) =>
       .join(" "),
   );
 
+// A person as the replies name them
+const named = (who) => ({ userId: who.id, name: who.name });
+// A stored day as the replies give it ("YYYY-MM-DD")
+const dayKey = (date) => date.toISOString().slice(0, 10);
+
+// A Pending leave stored as before F1: no `steps`, no `step`
+const oldLeave = async (who, fields = {}) => {
+  const [old] = await LeaveApplication.insertMany([
+    {
+      userId: who.id,
+      leaveType: LWOP,
+      leaveDetails: "Filed before F1",
+      startDate: new Date("2027-03-01T00:00:00Z"),
+      endDate: new Date("2027-03-01T00:00:00Z"),
+      ...fields,
+    },
+  ]);
+  expect(old.steps).toBeUndefined();
+  return old;
+};
+const oldOvertime = async (who, fields = {}) => {
+  const [old] = await OvertimeApplication.insertMany([
+    {
+      userId: who.id,
+      selectedOvertime: new Date("2027-03-01T00:00:00Z"),
+      end: "20:00",
+      ...fields,
+    },
+  ]);
+  expect(old.steps).toBeUndefined();
+  return old;
+};
+
+// The lists the screens read
+const read = async (url, who) => {
+  const res = await call("get", url, who);
+  expect(res.status).toBe(200);
+  return res.body;
+};
+const approvalsOf = (who) => read("/api/filing/approvals", who);
+const LISTS = {
+  leave: { page: "/api/filing", own: "/api/filing/user-leave-requests" },
+  overtime: {
+    page: "/api/filing/overtime",
+    own: "/api/filing/user-overtime-requests",
+  },
+};
+// One filing from the Admin Filing list as `who` sees it, and from its filer's own list
+const onFilingPage = async (who, kind, filing) =>
+  (await read(LISTS[kind].page, who)).find(
+    (entry) => entry._id === String(filing._id),
+  );
+const onOwnList = async (who, kind, filing) =>
+  (await read(LISTS[kind].own, who)).find(
+    (entry) => entry._id === String(filing._id),
+  );
+
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri());
@@ -166,7 +226,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   lastNumber = 0;
-  setChainOn(true);
   boss = await account({ username: "admin", role: "Super Admin" });
   rhea = await account({
     username: "hr.rhea",
@@ -216,7 +275,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  setChainOn(false);
   await Promise.all(
     [
       User,
@@ -576,18 +634,11 @@ describe("FC10: no edit once a step approved it", () => {
   });
 });
 
-describe("FC12: a Pending filing from before F1", () => {
+describe("FC12: a Pending filing stored without steps (from before F1)", () => {
+  const CHAIN = ["Head Pending", "HrHead Waiting", "VicePresident Waiting"];
+
   it("gets its chain from step 1 when it is decided", async () => {
-    const [old] = await LeaveApplication.insertMany([
-      {
-        userId: db.rowena.id,
-        leaveType: LWOP,
-        leaveDetails: "Filed before F1",
-        startDate: new Date("2027-03-01T00:00:00Z"),
-        endDate: new Date("2027-03-01T00:00:00Z"),
-      },
-    ]);
-    expect(old.steps).toBeUndefined();
+    const old = await oldLeave(db.rowena);
     expect((await decide(db.maricel, "leave", old)).status).toBe(403);
     const res = await decide(db.ramon, "leave", old);
     expect([res.status, res.body.step]).toEqual([200, 2]);
@@ -597,99 +648,620 @@ describe("FC12: a Pending filing from before F1", () => {
       "VicePresident Waiting",
     ]);
   });
+
+  it("reads at step 1 with who it waits for: Approvals, the Filing lists, the filer's own list; reading saves nothing", async () => {
+    const old = {
+      leave: await oldLeave(db.rowena),
+      overtime: await oldOvertime(db.rowena),
+    };
+    const waiting = {
+      step: 1,
+      stage: "Head",
+      holder: named(db.ramon),
+      actor: named(db.ramon),
+      actingFor: null,
+    };
+
+    const approvals = await approvalsOf(db.ramon);
+    for (const kind of ["leave", "overtime"]) {
+      const shown = {
+        approvals: approvals[kind].find(
+          (entry) => entry._id === String(old[kind]._id),
+        ),
+        admin: await onFilingPage(rhea, kind, old[kind]),
+        main: await onFilingPage(boss, kind, old[kind]),
+        own: await onOwnList(db.rowena, kind, old[kind]),
+      };
+      for (const entry of Object.values(shown)) {
+        expect(trail(entry)).toEqual(CHAIN);
+        expect(entry.step).toBe(1);
+        expect(entry.waiting).toEqual(waiting);
+      }
+      expect([
+        shown.approvals.canDecide,
+        shown.admin.canDecide,
+        shown.main.canDecide,
+        shown.own.canDecide,
+      ]).toEqual([true, false, true, undefined]);
+    }
+
+    for (const saved of [
+      await stored(LeaveApplication, old.leave),
+      await stored(OvertimeApplication, old.overtime),
+    ]) {
+      expect([saved.steps, saved.step]).toEqual([undefined, undefined]);
+    }
+  });
+
+  it("a decided filing stored without steps stays without them", async () => {
+    const old = {
+      leave: await oldLeave(db.rowena, { status: "Approved" }),
+      overtime: await oldOvertime(db.rowena, { status: "Disapproved" }),
+    };
+    for (const kind of ["leave", "overtime"]) {
+      for (const entry of [
+        await onFilingPage(rhea, kind, old[kind]),
+        await onFilingPage(boss, kind, old[kind]),
+        await onOwnList(db.rowena, kind, old[kind]),
+      ]) {
+        expect("steps" in entry || "step" in entry).toBe(false);
+        expect(entry.waiting).toBeNull();
+        expect(entry.canDecide ?? false).toBe(false);
+      }
+    }
+    expect(await approvalsOf(db.ramon)).toEqual({ leave: [], overtime: [] });
+  });
 });
 
-describe("the switch off (until F2): the Filing page decides everything, as today", () => {
-  beforeEach(() => setChainOn(false));
-
-  it("an Admin decides at step 1; the reply is the filing; the steps record it", async () => {
-    const leave = await fileLeave(db.rowena);
-    const res = await decide(rhea, "leave", leave);
-    expect([res.status, res.body._id, res.body.status]).toEqual([
-      200,
-      leave._id,
-      "Approved",
-    ]);
-    expect(trail(await stored(LeaveApplication, leave))).toEqual([
-      "Head Approved Filing page",
-      "HrHead Skipped decided on the Filing page",
-      "VicePresident Skipped decided on the Filing page",
-    ]);
-    expect(await ActivityLog.countDocuments({ action: "leave.approve" })).toBe(
-      1,
-    );
+describe("the chain is always on (F2 removed F1's switch)", () => {
+  it("no switch is exported", () => {
+    for (const name of ["SWITCH", "isChainOn", "setChainOn"]) {
+      expect(filingApproval[name]).toBeUndefined();
+    }
   });
 
-  it("an Employee, the step holder included, can't decide: 403", async () => {
-    const leave = await fileLeave(db.rowena);
-    const res = await decide(db.ramon, "leave", leave);
-    expect([res.status, res.body]).toEqual([
-      403,
-      { message: "Admin access required" },
-    ]);
+  it("with no set-up: the step holder decides; any other Employee gets FC5's refusal, not 'Admin access required'; an Admin waits", async () => {
+    const overtime = await fileOvertime(db.rowena);
+    const waits = {
+      error: "This overtime request is waiting for Ramon Domingo.",
+    };
+    expect((await approvalsOf(db.ramon)).overtime[0].canDecide).toBe(true);
+
+    for (const who of [db.oscar, db.rowena, rhea]) {
+      const res = await decide(who, "overtime", overtime);
+      expect([res.status, res.body]).toEqual([403, waits]);
+    }
+    const res = await decide(db.ramon, "overtime", overtime);
+    expect([res.status, res.body.step, res.body.done]).toEqual([200, 2, false]);
   });
 
-  it("the Admin's own linked employee stays refused", async () => {
+  it("the decide routes still need a sign-in, and an Admin the Filing tick", async () => {
+    const leave = await fileLeave(db.gregorio);
+    const noTick = await account({
+      username: "hr.notick",
+      role: "Admin",
+      pageAccess: [],
+    });
+    const res = await decide(noTick, "leave", leave);
+    expect([res.status, res.body.code]).toEqual([403, "PAGE_ACCESS_DENIED"]);
+    const unsigned = await request(app)
+      .patch(`/api/filing/leave/${leave._id}/status`)
+      .send({ status: "Approved" });
+    expect(unsigned.status).toBe(401);
+    expect((await stored(LeaveApplication, leave)).status).toBe("Pending");
+  });
+});
+
+describe("FC8: an Admin's own linked employee", () => {
+  it("stays refused on the decide route, even when nobody can act; the list leaves that check to the route", async () => {
     const linked = await account({
       username: "aquino.admin",
       role: "Admin",
       pageAccess: ["admin-filing"],
       linkedEmployeeId: db.rowena.user._id,
     });
+    // Ramon is on leave with no reliever: nobody can act on Rowena's step 1
+    await awayToday(db.ramon);
     const leave = await fileLeave(db.rowena);
+    expect((await onFilingPage(linked, "leave", leave)).canDecide).toBe(true);
+
     const res = await decide(linked, "leave", leave);
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe("OWN_EMPLOYEE_RECORD");
+    expect([res.status, res.body]).toEqual([
+      403,
+      {
+        error: "You can't act on your own employee record.",
+        code: "OWN_EMPLOYEE_RECORD",
+      },
+    ]);
+    expect((await stored(LeaveApplication, leave)).status).toBe("Pending");
+    expect((await decide(rhea, "leave", leave)).status).toBe(200);
   });
 });
 
 describe("GET /api/filing/approvals", () => {
-  const list = async (who) => {
-    const res = await call("get", "/api/filing/approvals", who);
-    expect(res.status).toBe(200);
-    return res.body;
-  };
-
   it("the step holder sees the filing waiting on them; others don't", async () => {
     const leave = await fileLeave(db.rowena);
-    const ramon = await list(db.ramon);
+    const ramon = await approvalsOf(db.ramon);
     expect(ramon.leave.map((entry) => entry._id)).toEqual([leave._id]);
     expect(ramon.leave[0]).toMatchObject({
       employeeName: "Rowena Aquino",
+      relieverName: null,
+      step: 1,
       canDecide: true,
-      waiting: { step: 1, stage: "Head", actingFor: null },
+    });
+    // The same `waiting` as on the Filing lists and the filer's own list, with `actor`
+    expect(ramon.leave[0].waiting).toEqual({
+      step: 1,
+      stage: "Head",
+      holder: named(db.ramon),
+      actor: named(db.ramon),
+      actingFor: null,
     });
     expect(ramon.leave[0].basicPay).toBeUndefined();
-    expect((await list(db.maricel)).leave).toEqual([]);
-    expect((await list(db.oscar)).leave).toEqual([]);
-    expect(await list(rhea)).toEqual({ leave: [], overtime: [] });
+    expect((await approvalsOf(db.maricel)).leave).toEqual([]);
+    expect((await approvalsOf(db.oscar)).leave).toEqual([]);
+    expect(await approvalsOf(rhea)).toEqual({ leave: [], overtime: [] });
   });
 
   it("a reliever sees it with the holder and the leave's last day; the decider keeps it after", async () => {
-    await awayToday(db.maricel, { relieverId: db.paolo.user._id });
+    const away = await awayToday(db.maricel, { relieverId: db.paolo.user._id });
     const leave = await fileLeave(db.rowena);
     await decide(db.ramon, "leave", leave);
-    const paolo = await list(db.paolo);
-    expect(paolo.leave[0].waiting.actingFor).toEqual({
-      userId: db.maricel.id,
-      name: "Maricel Santos",
-      onLeaveUntil: dayFromToday(2).toISOString().slice(0, 10),
-    });
-    const ramon = await list(db.ramon);
+    const waiting = {
+      step: 2,
+      stage: "HrHead",
+      holder: named(db.maricel),
+      actor: named(db.paolo),
+      actingFor: { ...named(db.maricel), onLeaveUntil: dayKey(away.endDate) },
+    };
+    const paolo = await approvalsOf(db.paolo);
+    expect(paolo.leave[0].waiting).toEqual(waiting);
+    expect(paolo.leave[0].canDecide).toBe(true);
+
+    const ramon = await approvalsOf(db.ramon);
     expect([ramon.leave.length, ramon.leave[0].canDecide]).toEqual([1, false]);
+    expect(ramon.leave[0].waiting).toEqual(waiting);
     expect(ramon.leave[0].steps[0]).toMatchObject({
       status: "Approved",
       decidedByName: "Ramon Domingo",
     });
   });
 
-  it("with the switch off it lists them but nobody can decide there", async () => {
-    setChainOn(false);
+  it("an overtime request is listed for its step holder, who can decide it there", async () => {
     await fileOvertime(db.rowena);
-    const ramon = await list(db.ramon);
+    const ramon = await approvalsOf(db.ramon);
     expect([ramon.overtime.length, ramon.overtime[0].canDecide]).toEqual([
       1,
-      false,
+      true,
     ]);
+    expect("relieverName" in ramon.overtime[0]).toBe(false);
+  });
+});
+
+describe("the Admin Filing lists: GET /api/filing and /api/filing/overtime", () => {
+  const DENIED = {
+    message: "You do not have access to this page",
+    code: "PAGE_ACCESS_DENIED",
+  };
+  const CHAIN = [
+    { stage: "Head", status: "Pending" },
+    { stage: "HrHead", status: "Waiting" },
+    { stage: "VicePresident", status: "Waiting" },
+  ];
+  const toStep2 = async () => {
+    const leave = await fileLeave(db.rowena);
+    expect((await decide(db.ramon, "leave", leave)).status).toBe(200);
+    return leave;
+  };
+
+  it("leave: every field it had, plus the chain; an Admin can't decide while the holder can act, the main account can", async () => {
+    const leave = await fileLeave(db.rowena, { relieverId: db.oscar.id });
+    const forAdmin = await onFilingPage(rhea, "leave", leave);
+    expect(forAdmin).toEqual({
+      _id: leave._id,
+      leaveType: LWOP,
+      leaveDetails: "Personal",
+      startDate: "2027-03-01T00:00:00.000Z",
+      endDate: "2027-03-03T00:00:00.000Z",
+      status: "Pending",
+      appliedAt: leave.appliedAt,
+      employeeFirstName: "Rowena",
+      employeeLastName: "Aquino",
+      employeeEmail: "raquino@example.com",
+      relieverId: db.oscar.id,
+      relieverName: "Oscar Lim",
+      steps: CHAIN,
+      step: 1,
+      waiting: {
+        step: 1,
+        stage: "Head",
+        holder: { userId: db.ramon.id, name: "Ramon Domingo" },
+        actor: { userId: db.ramon.id, name: "Ramon Domingo" },
+        actingFor: null,
+      },
+      canDecide: false,
+    });
+    expect(await onFilingPage(boss, "leave", leave)).toEqual({
+      ...forAdmin,
+      canDecide: true,
+    });
+  });
+
+  it("overtime: the same, with no reliever", async () => {
+    const overtime = await fileOvertime(db.rowena);
+    const forAdmin = await onFilingPage(rhea, "overtime", overtime);
+    expect(forAdmin).toEqual({
+      _id: overtime._id,
+      selectedOvertime: "2027-03-01T00:00:00.000Z",
+      overtimeDetails: "Pour",
+      start: "18:00",
+      end: "20:00",
+      status: "Pending",
+      appliedAt: overtime.appliedAt,
+      employeeFirstName: "Rowena",
+      employeeLastName: "Aquino",
+      employeeEmail: "raquino@example.com",
+      steps: CHAIN,
+      step: 1,
+      waiting: {
+        step: 1,
+        stage: "Head",
+        holder: named(db.ramon),
+        actor: named(db.ramon),
+        actingFor: null,
+      },
+      canDecide: false,
+    });
+    expect(await onFilingPage(boss, "overtime", overtime)).toEqual({
+      ...forAdmin,
+      canDecide: true,
+    });
+  });
+
+  it("FC8, FC9: an Admin can decide when nobody can act (the holder away with no reliever, or no holder); the trail names who decided", async () => {
+    await awayToday(db.maricel);
+    const leave = await toStep2();
+    const entry = await onFilingPage(rhea, "leave", leave);
+    expect(entry.waiting).toEqual({
+      step: 2,
+      stage: "HrHead",
+      holder: named(db.maricel),
+      actor: null,
+      actingFor: null,
+    });
+    expect([entry.step, entry.canDecide, entry.relieverName]).toEqual([
+      2,
+      true,
+      null,
+    ]);
+    expect("relieverId" in entry).toBe(false);
+    expect(entry.steps[0]).toEqual({
+      stage: "Head",
+      status: "Approved",
+      decidedBy: db.ramon.id,
+      decidedByName: "Ramon Domingo",
+      decidedAt: expect.any(String),
+      via: "Approvals",
+    });
+
+    // Operations loses its head: Oscar's overtime has no holder at step 1
+    await Dropdown.updateOne(
+      {},
+      { $unset: { "departmentHeads.Operations": "" } },
+    );
+    const overtime = await fileOvertime(db.oscar);
+    const stuck = await onFilingPage(rhea, "overtime", overtime);
+    expect(stuck.waiting).toEqual({
+      step: 1,
+      stage: "Head",
+      holder: null,
+      actor: null,
+      actingFor: null,
+    });
+    expect(stuck.canDecide).toBe(true);
+    expect((await decide(rhea, "overtime", overtime)).status).toBe(200);
+  });
+
+  it("RA7: while a reliever acts, the actor is the reliever and actingFor the holder with her leave's last day; an Admin can't decide", async () => {
+    const away = await awayToday(db.maricel, { relieverId: db.paolo.user._id });
+    const leave = await toStep2();
+    const waiting = {
+      step: 2,
+      stage: "HrHead",
+      holder: { userId: db.maricel.id, name: "Maricel Santos" },
+      actor: { userId: db.paolo.id, name: "Paolo Garcia" },
+      actingFor: {
+        userId: db.maricel.id,
+        name: "Maricel Santos",
+        onLeaveUntil: dayKey(away.endDate),
+      },
+    };
+    const forAdmin = await onFilingPage(rhea, "leave", leave);
+    expect([forAdmin.waiting, forAdmin.canDecide]).toEqual([waiting, false]);
+    const forMain = await onFilingPage(boss, "leave", leave);
+    expect([forMain.waiting, forMain.canDecide]).toEqual([waiting, true]);
+    expect((await decide(rhea, "leave", leave)).body.error).toBe(
+      "This leave is waiting for Paolo Garcia.",
+    );
+
+    // After Paolo's approval the trail reads "Paolo Garcia for Maricel Santos"
+    expect((await decide(db.paolo, "leave", leave)).status).toBe(200);
+    const after = await onFilingPage(rhea, "leave", leave);
+    expect(after.steps[1]).toEqual({
+      stage: "HrHead",
+      status: "Approved",
+      decidedBy: db.paolo.id,
+      decidedByName: "Paolo Garcia",
+      actingFor: db.maricel.id,
+      actingForName: "Maricel Santos",
+      decidedAt: expect.any(String),
+      via: "Approvals",
+    });
+    expect(after.waiting).toEqual({
+      step: 3,
+      stage: "VicePresident",
+      holder: named(db.celia),
+      actor: named(db.celia),
+      actingFor: null,
+    });
+  });
+
+  it("the President's own filing has no chain: nothing waits, and the Filing page decides it", async () => {
+    const leave = await fileLeave(db.gregorio);
+    for (const who of [rhea, boss]) {
+      expect(await onFilingPage(who, "leave", leave)).toMatchObject({
+        steps: [],
+        step: 0,
+        waiting: null,
+        canDecide: true,
+      });
+    }
+  });
+
+  it("a decided filing: nothing waits and nobody decides it again; the trail stays", async () => {
+    const leave = await fileLeave(db.ramon);
+    expect((await decide(db.celia, "leave", leave)).body.done).toBe(true);
+    for (const who of [rhea, boss]) {
+      const entry = await onFilingPage(who, "leave", leave);
+      expect(entry).toMatchObject({
+        status: "Approved",
+        step: 1,
+        waiting: null,
+        canDecide: false,
+      });
+      expect(entry.steps).toEqual([
+        {
+          stage: "VicePresident",
+          status: "Approved",
+          decidedBy: db.celia.id,
+          decidedByName: "Celia Navarro",
+          decidedAt: expect.any(String),
+          via: "Approvals",
+        },
+      ]);
+    }
+  });
+
+  it("who may read them: the main account and an Admin with the Filing tick; never pay or the filer's account id", async () => {
+    await fileLeave(db.rowena);
+    await fileOvertime(db.rowena);
+    const noTick = await account({
+      username: "hr.notick",
+      role: "Admin",
+      pageAccess: [],
+    });
+    for (const url of [LISTS.leave.page, LISTS.overtime.page]) {
+      const employee = await call("get", url, db.ramon);
+      expect([employee.status, employee.body]).toEqual([
+        403,
+        { message: "Admin access required" },
+      ]);
+      const admin = await call("get", url, noTick);
+      expect([admin.status, admin.body]).toEqual([403, DENIED]);
+      expect((await request(app).get(url)).status).toBe(401);
+
+      const [entry] = await read(url, rhea);
+      expect("userId" in entry || "basicPay" in entry).toBe(false);
+      expect(JSON.stringify(entry)).not.toContain("43210");
+    }
+  });
+});
+
+describe("the filer's own lists: GET /api/filing/user-leave-requests and /user-overtime-requests", () => {
+  it("leave: as stored, plus the reliever's name and who it waits for ('Step 1 of 3: waiting for Ramon Domingo'); no canDecide", async () => {
+    const leave = await fileLeave(db.rowena, { relieverId: db.oscar.id });
+    const list = await read(LISTS.leave.own, db.rowena);
+    expect(list).toEqual([
+      {
+        _id: leave._id,
+        userId: db.rowena.id,
+        leaveType: LWOP,
+        leaveDetails: "Personal",
+        startDate: "2027-03-01T00:00:00.000Z",
+        endDate: "2027-03-03T00:00:00.000Z",
+        status: "Pending",
+        appliedAt: leave.appliedAt,
+        relieverId: db.oscar.id,
+        relieverName: "Oscar Lim",
+        steps: [
+          { stage: "Head", status: "Pending" },
+          { stage: "HrHead", status: "Waiting" },
+          { stage: "VicePresident", status: "Waiting" },
+        ],
+        step: 1,
+        __v: 0,
+        waiting: {
+          step: 1,
+          stage: "Head",
+          holder: { userId: db.ramon.id, name: "Ramon Domingo" },
+          actor: { userId: db.ramon.id, name: "Ramon Domingo" },
+          actingFor: null,
+        },
+      },
+    ]);
+    // Every stored field reads as it did before (the reply to the filing)
+    expect(list[0]).toMatchObject(leave);
+  });
+
+  it("at step 2 while a reliever acts: 'Step 2 of 3: waiting for Paolo Garcia (for Maricel Santos, on leave)'", async () => {
+    const away = await awayToday(db.maricel, { relieverId: db.paolo.user._id });
+    const leave = await fileLeave(db.rowena);
+    await decide(db.ramon, "leave", leave);
+    const entry = await onOwnList(db.rowena, "leave", leave);
+    expect([entry.step, entry.steps.length, entry.relieverName]).toEqual([
+      2,
+      3,
+      null,
+    ]);
+    expect(entry.steps[0]).toMatchObject({
+      status: "Approved",
+      decidedByName: "Ramon Domingo",
+    });
+    expect(entry.waiting).toEqual({
+      step: 2,
+      stage: "HrHead",
+      holder: named(db.maricel),
+      actor: named(db.paolo),
+      actingFor: { ...named(db.maricel), onLeaveUntil: dayKey(away.endDate) },
+    });
+  });
+
+  it("overtime: as stored plus who it waits for, no relieverName; once decided nothing waits", async () => {
+    const overtime = await fileOvertime(db.rowena);
+    const list = await read(LISTS.overtime.own, db.rowena);
+    expect(list).toEqual([
+      {
+        ...overtime,
+        waiting: {
+          step: 1,
+          stage: "Head",
+          holder: named(db.ramon),
+          actor: named(db.ramon),
+          actingFor: null,
+        },
+      },
+    ]);
+    expect(overtime).toMatchObject({ userId: db.rowena.id, step: 1 });
+
+    await decide(db.ramon, "overtime", overtime, "Disapproved");
+    const after = await onOwnList(db.rowena, "overtime", overtime);
+    expect([after.status, after.step, after.waiting]).toEqual([
+      "Disapproved",
+      1,
+      null,
+    ]);
+    expect(after.steps[0]).toMatchObject({
+      status: "Disapproved",
+      decidedByName: "Ramon Domingo",
+    });
+  });
+
+  it("FC9: with nobody to act it waits on nobody; the President's own has no chain", async () => {
+    await awayToday(db.ramon);
+    const leave = await fileLeave(db.rowena);
+    expect((await onOwnList(db.rowena, "leave", leave)).waiting).toEqual({
+      step: 1,
+      stage: "Head",
+      holder: named(db.ramon),
+      actor: null,
+      actingFor: null,
+    });
+    const own = await fileLeave(db.gregorio);
+    expect(await onOwnList(db.gregorio, "leave", own)).toMatchObject({
+      steps: [],
+      step: 0,
+      waiting: null,
+    });
+  });
+
+  it("only the caller's own filings; needs a sign-in and the Filing page", async () => {
+    await fileLeave(db.rowena);
+    await fileOvertime(db.rowena);
+    await User.updateOne({ _id: db.oscar.id }, { pageAccess: [] });
+    for (const url of [LISTS.leave.own, LISTS.overtime.own]) {
+      expect(await read(url, db.ramon)).toEqual([]);
+      expect(await read(url, rhea)).toEqual([]);
+      const refused = await call("get", url, db.oscar);
+      expect([refused.status, refused.body.code]).toEqual([
+        403,
+        "PAGE_ACCESS_DENIED",
+      ]);
+      expect((await request(app).get(url)).status).toBe(401);
+    }
+  });
+});
+
+describe("GET /api/filing/leave-form (RL1, decided ff)", () => {
+  const form = (who) => read("/api/filing/leave-form", who);
+
+  it("stepHolder: a department head, the HR head and an approver; not a regular employee, the Vice President or the President (RA5)", async () => {
+    await setJob(db.rowena, { approverId: db.oscar.user._id });
+    const holds = {};
+    for (const [name, who] of Object.entries(db)) {
+      holds[name] = (await form(who)).stepHolder;
+    }
+    expect(holds).toEqual({
+      ramon: true,
+      maricel: true,
+      oscar: true,
+      rowena: false,
+      angelica: false,
+      paolo: false,
+      clara: false,
+      celia: false,
+      gregorio: false,
+    });
+  });
+
+  it("an approver who no longer qualifies, or a head who was replaced, is no step holder", async () => {
+    await setJob(db.rowena, { approverId: db.oscar.user._id });
+    await setJob(db.oscar, { department: "HR" });
+    await Dropdown.updateOne({}, { "departmentHeads.HR": db.paolo.id });
+    expect((await form(db.oscar)).stepHolder).toBe(false);
+    expect((await form(db.maricel)).stepHolder).toBe(false);
+    expect((await form(db.paolo)).stepHolder).toBe(true);
+  });
+
+  it("defaultRelieverId: the default reliever while still a reliever option, else null", async () => {
+    expect(await form(db.maricel)).toEqual({
+      stepHolder: true,
+      defaultRelieverId: null,
+    });
+
+    await setJob(db.maricel, { relieverId: db.paolo.user._id });
+    expect(await form(db.maricel)).toEqual({
+      stepHolder: true,
+      defaultRelieverId: db.paolo.id,
+    });
+    // The same person the picker lists first
+    const options = await read("/api/filing/reliever-options", db.maricel);
+    expect(options[0]).toEqual({ userId: db.paolo.id, name: "Paolo Garcia" });
+
+    // Paolo moves to Operations: no longer an option, so nothing to prefill
+    await setJob(db.paolo, { department: "Operations" });
+    expect((await form(db.maricel)).defaultRelieverId).toBeNull();
+
+    // Back in HR but resigned: the same
+    await setJob(db.paolo, { department: "HR" });
+    expect((await form(db.maricel)).defaultRelieverId).toBe(db.paolo.id);
+    await User.updateOne({ _id: db.paolo.id }, { status: "Resigned" });
+    expect((await form(db.maricel)).defaultRelieverId).toBeNull();
+  });
+
+  it("needs a sign-in and the Filing page; an Admin account holds no step", async () => {
+    expect((await request(app).get("/api/filing/leave-form")).status).toBe(401);
+    await User.updateOne({ _id: db.ramon.id }, { pageAccess: [] });
+    const refused = await call("get", "/api/filing/leave-form", db.ramon);
+    expect([refused.status, refused.body]).toEqual([
+      403,
+      {
+        message: "You do not have access to this page",
+        code: "PAGE_ACCESS_DENIED",
+      },
+    ]);
+    expect(await form(rhea)).toEqual({
+      stepHolder: false,
+      defaultRelieverId: null,
+    });
   });
 });

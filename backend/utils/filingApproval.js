@@ -1,10 +1,13 @@
 // Filings on their approval chain (plan "approvers and roles refresh", F1: FC5 to FC12,
 // RL1 to RL3, decision 10). utils/filingChain.js builds and walks the chain and
 // utils/approvers.js says who holds and who acts for a step; this file adds:
-// - the switch (FC12): off until F2, so the Filing page decides every filing as today
+// - the chain of a Pending filing stored without one (FC12). The chain is always on
+//   (F2 removed the switch F1 kept it behind).
 // - the Filing page and main account decisions (FC8), which end the chain at once
-// - the reliever picker and its checks (RL1, RL2)
+// - the reliever picker and its checks (RL1, RL2), and what the leave form shows
 // - who sees the Approvals page (`approves`, decision 10)
+// - what the screens read of a filing: its step trail with names, the step it waits
+//   on and who can decide it (the Approvals page, the Filing lists, the filer's own)
 // - the reads under "Database": the filer as they are now, the reliever's leaves, and
 //   everything a decision reads (loadApprovalContext from utils/approverLinks.js)
 // Every check answers { status, error } when it refuses (status is the reply's).
@@ -30,15 +33,6 @@ const {
 const { loadApprovalContext } = require("./approverLinks");
 const { toDateKey } = require("./leaveCredits");
 const { normalize } = require("./logisticsAccess");
-
-// FC12: the chain is off until F2 turns it on. While off, the Filing page decides every
-// filing (FC8 without the "nobody can act" limit) and the Approvals page decides none.
-// Tests turn it on with setChainOn(true).
-const SWITCH = { on: false };
-const isChainOn = () => SWITCH.on;
-const setChainOn = (on) => {
-  SWITCH.on = Boolean(on);
-};
 
 const KIND_LABELS = { leave: "leave", overtime: "overtime request" };
 
@@ -67,12 +61,13 @@ const findPerson = (userId, people) =>
 
 // ---- The chain on a filing ----
 
-// FC12: a Pending filing from before F1 has no `steps`; with the switch on it gets its
-// chain from step 1, built as people are now (decision 12). Answers the filing as it
-// should be read, never saved here (the decision saves it).
+// FC12: a Pending filing stored without `steps` (filed before F1) gets its chain from
+// step 1, built as people are now (decision 12), each time it is read or decided.
+// Answers the filing as it should be read, never saved here (the decision saves it). A
+// decided filing without `steps` stays without them.
 const withChain = (filing, filer, context) => {
   if (!filing || Array.isArray(filing.steps)) return filing;
-  if (!isChainOn() || filing.status !== FILING_STATUS.PENDING) return filing;
+  if (filing.status !== FILING_STATUS.PENDING) return filing;
   return { ...filing, ...buildFilingChain(filer, context) };
 };
 
@@ -98,10 +93,10 @@ const nobodyCanAct = (filing, filer, context) => {
 
 // FC8: who may decide a filing on the Filing page, before anything is saved: null when
 // the caller may, else a refusal. The main account may decide any filing at any step;
-// an Admin only while nobody can act on its waiting step. With the switch off, any
-// Admin with the Filing tick (as today). The own linked employee check is the route's.
+// an Admin only while nobody can act on its waiting step (or it has no chain: the
+// President's own). The own linked employee check is the route's.
 const filingPageRefusal = (kind, filing, filer, caller, context) => {
-  if (!isChainOn() || isSuperAdmin(caller.role)) return null;
+  if (isSuperAdmin(caller.role)) return null;
   const waiting = waitingFilingStep(filing, filer, context);
   if (!waiting || waiting.actor === null) return null;
   return refuse(403, MESSAGES.waitingFor(kind, waitingName(waiting)));
@@ -210,6 +205,13 @@ const lowerStepHolders = (context) => {
   return [...holders.values()];
 };
 
+// The step holders a reliever can act for (RA1, RA5): lowerStepHolders, but nobody of
+// the Board
+const relievedHolders = (context) =>
+  lowerStepHolders(context).filter(
+    (holder) => !isBoardDepartment(holder.department),
+  );
+
 // Decision 10: whether `userId` holds or may hold a filing or pay step: a department
 // head, an approver, the HR head, the Vice President or the President, or a reliever who
 // may act: the default reliever of a step holder below the VP (not in the Board, RA5),
@@ -222,9 +224,7 @@ const approvesFor = (userId, context, holderLeaves) => {
   const isMe = (person) => sameId(person?.userId, userId);
   if (holdersOf(PRESIDENT, people).some(isMe)) return true;
   if (holdersOf(VICE_PRESIDENT, people).some(isMe)) return true;
-  const holders = lowerStepHolders(context).filter(
-    (holder) => !isBoardDepartment(holder.department),
-  );
+  const holders = relievedHolders(context);
   if (holders.some(isMe)) return true;
   const sameDepartment = (holder) => sameText(holder.department, me.department);
   if (holders.some((h) => sameId(h.relieverId, userId) && sameDepartment(h))) {
@@ -237,50 +237,132 @@ const approvesFor = (userId, context, holderLeaves) => {
   });
 };
 
-// ---- The Approvals page list ----
+// ---- The leave form (RL1, decided ff) ----
+
+// What the leave form shows `filer` besides the reliever options:
+// - stepHolder: they hold a filing step a reliever can act for (a department head, an
+//   approver, the HR head; never a Board member, so not the Vice President or the
+//   President, RA5). The form then says their reliever also approves in their place.
+// - defaultRelieverId: their default reliever while that person is still one of their
+//   reliever options (the form prefills it, RL1), else null
+const leaveFormInfo = (filer, context) => {
+  const preset = relieverOptions(filer, context.people).find((option) =>
+    sameId(option.userId, filer?.relieverId),
+  );
+  return {
+    stepHolder: relievedHolders(context).some((holder) =>
+      sameId(holder.userId, filer?.userId),
+    ),
+    defaultRelieverId: preset ? preset.userId : null,
+  };
+};
+
+// ---- What the screens read of a filing ----
+
+// A person as these replies name them, or null
+const namedPerson = (person) =>
+  person ? { userId: String(person.userId), name: person.name } : null;
+
+// An Active employee's name, or null (nobody, or someone no longer Active)
+const nameOf = (userId, context) =>
+  findPerson(userId, context.people)?.name ?? null;
+
+// The last day ("YYYY-MM-DD") of the holder's Approved leave covering today, or null
+const onLeaveUntil = (holder, context) =>
+  (context.leaves || [])
+    .filter((leave) => sameId(leave.userId, holder.userId))
+    .map((leave) => toDateKey(leave.endDate))
+    .sort()
+    .pop() ?? null;
+
+// The step a filing waits on (waitingFilingStep's answer) as every read shows it, or
+// null: { step, stage, holder, actor, actingFor }.
+// - holder: who holds the step, { userId, name }, or null (nobody, or two of one title)
+// - actor: who can decide it today, or null when nobody can (FC9: it waits, and the
+//   Filing page may decide it, FC8)
+// - actingFor: the holder while the actor decides in their place (their reliever, RA7,
+//   or the President for the Vice President), with the last day of the holder's leave
+const waitingReply = (waiting, context) =>
+  waiting
+    ? {
+        step: waiting.step,
+        stage: waiting.stage,
+        holder: namedPerson(waiting.holder),
+        actor: namedPerson(waiting.actor),
+        actingFor: waiting.actingFor
+          ? {
+              ...namedPerson(waiting.actingFor),
+              onLeaveUntil: onLeaveUntil(waiting.actingFor, context),
+            }
+          : null,
+      }
+    : null;
+
+// The step trail with who decided each step and for whom (a name is null for someone
+// no longer Active)
+const namedSteps = (steps, context) =>
+  steps.map((entry) => ({
+    ...entry,
+    ...(entry.decidedBy
+      ? { decidedByName: nameOf(entry.decidedBy, context) }
+      : {}),
+    ...(entry.actingFor
+      ? { actingForName: nameOf(entry.actingFor, context) }
+      : {}),
+  }));
+
+// What a read adds to a stored "leave" or "overtime" filing:
+// - steps (with decidedByName, actingForName) and step: its chain. A Pending filing
+//   stored without one reads with its chain from step 1 (FC12); a decided one stays
+//   without them, and so do these two keys.
+// - relieverName (leave only): the reliever's name, or null (none picked, or no longer
+//   Active)
+// - waiting: waitingReply, null unless it is Pending on a step
+// `filer` is read only for a Pending filing, so a decided one may pass null.
+const filingRead = (kind, stored, filer, context) => {
+  const filing = withChain(stored, filer, context);
+  return {
+    ...(Array.isArray(filing.steps)
+      ? { steps: namedSteps(filing.steps, context), step: filing.step }
+      : {}),
+    ...(kind === "leave"
+      ? { relieverName: nameOf(stored.relieverId, context) }
+      : {}),
+    waiting: waitingReply(waitingFilingStep(filing, filer, context), context),
+  };
+};
 
 // A filing as the Approvals page shows it for `caller`, or null when it isn't theirs to
 // see: its waiting step is theirs to act on (as holder, or as the reliever of a holder on
-// leave), or they decided one of its steps. `holderLeaveEnd`: the last day of the
-// holder's leave while the caller relieves them ("on leave until ...").
-const approvalsEntry = (filing, filer, caller, context) => {
+// leave), or they decided one of its steps. filingRead plus `canDecide`: the caller acts
+// for the waiting step now (FC5).
+const approvalsEntry = (kind, stored, filer, caller, context) => {
+  const filing = withChain(stored, filer, context);
   const waiting = waitingFilingStep(filing, filer, context);
   const actsNow = sameId(waiting?.actor?.userId, caller._id);
   const decidedOne = (filing.steps || []).some((entry) =>
     sameId(entry.decidedBy, caller._id),
   );
   if (!actsNow && !decidedOne) return null;
-  const holderLeave =
-    actsNow && waiting.actingFor
-      ? (context.leaves || [])
-          .filter((leave) => sameId(leave.userId, waiting.actingFor.userId))
-          .map((leave) => toDateKey(leave.endDate))
-          .sort()
-          .pop()
-      : null;
-  return {
-    canDecide: actsNow,
-    waiting: waiting
-      ? {
-          step: waiting.step,
-          stage: waiting.stage,
-          holder: waiting.holder
-            ? {
-                userId: String(waiting.holder.userId),
-                name: waiting.holder.name,
-              }
-            : null,
-          actingFor: waiting.actingFor
-            ? {
-                userId: String(waiting.actingFor.userId),
-                name: waiting.actingFor.name,
-                onLeaveUntil: holderLeave ?? null,
-              }
-            : null,
-        }
-      : null,
-  };
+  return { ...filingRead(kind, stored, filer, context), canDecide: actsNow };
 };
+
+// A filing as the Admin Filing page lists it for `caller` (an admin role): filingRead
+// plus `canDecide`, whether the caller may decide it there now (FC8): the main account
+// any Pending filing; an Admin only one nobody can act on (filingPageRefusal). The own
+// linked employee check stays the decide route's, as on the page before.
+const filingPageEntry = (kind, stored, filer, caller, context) => ({
+  ...filingRead(kind, stored, filer, context),
+  canDecide:
+    stored.status === FILING_STATUS.PENDING &&
+    filingPageRefusal(
+      kind,
+      withChain(stored, filer, context),
+      filer,
+      caller,
+      context,
+    ) === null,
+});
 
 // ---- Database ----
 
@@ -350,8 +432,6 @@ const loadApproves = async (user) => {
 
 module.exports = {
   MESSAGES,
-  isChainOn,
-  setChainOn,
   withChain,
   firstApprovedStep,
   waitingName,
@@ -362,7 +442,11 @@ module.exports = {
   checkRelieverPick,
   relieverLeaveRefusal,
   approvesFor,
+  leaveFormInfo,
+  waitingReply,
+  filingRead,
   approvalsEntry,
+  filingPageEntry,
   loadFiler,
   loadDecisionContext,
   relieverRefusal,
