@@ -1,0 +1,50 @@
+/* Buttons inside the .ui-v2 switch (plan 3.4). The main button for now; the
+   secondary, danger, outline, quiet and small kinds are added in U0. */
+
+/* Main button: navy, 40 px, 6 px corners, words as written in the code (decision 7),
+   darker on hover with no lift (decided 9) */
+.ui-v2 .btn {
+  justify-content: center;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-height-control);
+  padding: 0 var(--ui-space-4);
+  border: 1px solid var(--ui-primary);
+  border-radius: var(--ui-radius-control);
+  background-color: var(--ui-primary);
+  box-shadow: none;
+  color: #ffffff;
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+  line-height: var(--ui-leading-title);
+  text-transform: none;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.ui-v2 .btn:hover:not(:disabled) {
+  border-color: var(--ui-primary-hover);
+  background-color: var(--ui-primary-hover);
+  box-shadow: none;
+  transform: none;
+}
+
+.ui-v2 .btn:active:not(:disabled) {
+  border-color: var(--ui-primary-pressed);
+  background-color: var(--ui-primary-pressed);
+  box-shadow: none;
+  transform: none;
+}
+
+/* Disabled (every kind): grey fill, grey letters, no shadow */
+.ui-v2 .btn:disabled {
+  border-color: var(--ui-border);
+  background-color: var(--ui-border);
+  box-shadow: none;
+  color: var(--ui-text-subtle);
+  cursor: not-allowed;
+  transform: none;
+}

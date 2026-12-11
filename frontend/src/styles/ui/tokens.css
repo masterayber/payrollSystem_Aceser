@@ -1,0 +1,91 @@
+/* UI remodel design tokens (plan "2026-12-10 UI remodel proposal", section 3.3).
+   Custom properties only: nothing here changes how a page looks until it uses them.
+   The agreed colours (message boxes, danger red) keep their exact values. */
+:root {
+  /* Brand */
+  --ui-navy-900: #0f1e36;
+  --ui-primary: #1d3a66;
+  --ui-primary-hover: #162d50;
+  --ui-primary-pressed: #10223d;
+  --ui-primary-soft: #e8eef7;
+  --ui-focus: #3b6fb6;
+
+  /* Neutrals */
+  --ui-page: #f4f6f9;
+  --ui-surface: #ffffff;
+  --ui-surface-muted: #f8fafc;
+  --ui-border: #e3e8ef;
+  --ui-border-strong: #c8d0dc;
+  --ui-text: #101828;
+  --ui-text-muted: #475467;
+  --ui-text-subtle: #667085;
+
+  /* Status (agreed values) */
+  --ui-success-bg: #ecfdf5;
+  --ui-success-border: #a7f3d0;
+  --ui-success-text: #065f46;
+  --ui-warning-bg: #fffbeb;
+  --ui-warning-border: #fde68a;
+  --ui-warning-text: #92400e;
+  --ui-danger-bg: #fef2f2;
+  --ui-danger-border: #fecaca;
+  --ui-danger-text: #991b1b;
+  --ui-danger: #b91c1c;
+  --ui-danger-hover: #991b1b;
+  --ui-info-bg: #eff4fb;
+  --ui-info-border: #c9d8ee;
+  --ui-info-text: #1d3a66;
+
+  /* Chart and calendar */
+  --ui-chart-ontime: #16a34a;
+  --ui-chart-late: #d97706;
+  --ui-chart-absent: #dc2626;
+  --ui-chart-leave: #64748b;
+
+  /* Type (Roboto stays; loaded by fonts.css) */
+  --ui-font: "Roboto", "Segoe UI", Arial, sans-serif;
+  --ui-text-xs: 12px; /* small labels and badges */
+  --ui-text-sm: 13px; /* table cells and hints */
+  --ui-text-md: 14px; /* body, buttons, fields */
+  --ui-text-lg: 16px; /* card titles */
+  --ui-text-xl: 18px; /* window titles */
+  --ui-text-2xl: 22px; /* page title (top bar) */
+  --ui-text-3xl: 28px; /* stat numbers */
+  --ui-weight-regular: 400;
+  --ui-weight-medium: 500;
+  --ui-weight-semibold: 600;
+  --ui-weight-bold: 700;
+  --ui-leading-text: 1.5;
+  --ui-leading-title: 1.2;
+
+  /* Spacing */
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-space-6: 24px;
+  --ui-space-8: 32px;
+  --ui-space-10: 40px;
+
+  /* Corners */
+  --ui-radius-control: 6px; /* buttons and fields */
+  --ui-radius-card: 10px; /* cards and tables */
+  --ui-radius-window: 12px; /* windows */
+  --ui-radius-pill: 999px; /* badges and pills */
+
+  /* Shadows */
+  --ui-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --ui-shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08);
+  --ui-shadow-lg: 0 20px 40px rgba(16, 24, 40, 0.18);
+
+  /* Heights */
+  --ui-height-control: 40px; /* buttons and fields */
+  --ui-height-control-lg: 44px; /* large buttons and fields (sign-in) */
+  --ui-height-control-sm: 32px; /* small buttons (table rows, pager) */
+  --ui-height-row: 48px; /* table rows */
+
+  /* Focus ring (2 px, 2 px gap) */
+  --ui-focus-ring-width: 2px;
+  --ui-focus-ring-offset: 2px;
+}

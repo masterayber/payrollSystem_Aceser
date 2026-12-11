@@ -1,0 +1,8 @@
+/* The remodel's design system (plan section 3.1), imported by main.jsx right after
+   ./index.css so these rules win a tie against the old ones. Every rule except the
+   :root tokens sits inside .ui-v2, so a page changes look only once it has that class.
+   tables.css, surfaces.css, status.css and shell.css are added in U0 and U1. */
+@import "./tokens.css";
+@import "./base.css";
+@import "./buttons.css";
+@import "./fields.css";

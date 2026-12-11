@@ -1,0 +1,37 @@
+/* Base look inside the .ui-v2 switch: text colour, font, links and the one focus ring.
+   Nothing applies until an area's outer element has the ui-v2 class (plan 3.2). */
+.ui-v2 {
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  line-height: var(--ui-leading-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Links: navy, darker and underlined on hover */
+.ui-v2 a {
+  color: var(--ui-primary);
+  font-weight: var(--ui-weight-medium);
+  text-decoration: none;
+}
+
+.ui-v2 a:hover {
+  color: var(--ui-primary-pressed);
+  text-decoration: underline;
+}
+
+/* One focus ring on every button, link and field (2 px blue, 2 px gap), shown for
+   keyboard focus only */
+.ui-v2
+  :is(
+    a[href],
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]:not([tabindex="-1"])
+  ):focus-visible {
+  outline: var(--ui-focus-ring-width) solid var(--ui-focus);
+  outline-offset: var(--ui-focus-ring-offset);
+}

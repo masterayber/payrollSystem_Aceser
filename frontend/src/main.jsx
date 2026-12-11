@@ -48,6 +48,7 @@ import Movements from "./pages/Logistics/Movements";
 import LogisticsSetup from "./pages/Logistics/Setup/Setup";
 
 import "./index.css";
+import "./styles/ui/index.css";
 import PrivateRoute from "./components/PrivateRoute";
 import ScrollToTop from "./components/ScrollToTop/ScrollToTop";
 import { UserProvider } from "./context/UserContext";

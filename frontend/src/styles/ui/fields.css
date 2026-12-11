@@ -1,0 +1,45 @@
+/* Form fields inside the .ui-v2 switch (plan 3.4): 40 px, 1 px strong border,
+   6 px corners; on focus a navy border plus the focus ring from base.css.
+   The selectors stay low (one class and one element) so a page's own field box,
+   such as the sign-in .input-group, can draw the border around an icon instead.
+   Labels, the Dropdown, the search box and the field error come in U0. */
+.ui-v2
+  :is(
+    input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="file"],
+        [type="range"],
+        [type="hidden"]
+      ),
+    select,
+    textarea
+  ) {
+  min-height: var(--ui-height-control);
+  padding: 0 var(--ui-space-3);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background-color: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+}
+
+.ui-v2 textarea {
+  padding: var(--ui-space-2) var(--ui-space-3);
+}
+
+.ui-v2 :is(input, select, textarea):focus {
+  border-color: var(--ui-primary);
+}
+
+.ui-v2 :is(input, textarea)::placeholder {
+  color: var(--ui-text-subtle);
+  opacity: 1;
+}
+
+.ui-v2 :is(input, select, textarea):disabled {
+  background-color: var(--ui-surface-muted);
+  color: var(--ui-text-subtle);
+  cursor: not-allowed;
+}
