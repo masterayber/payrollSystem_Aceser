@@ -19,6 +19,7 @@ const approverRoutes = require("./routes/approvers");
 const payChangeRoutes = require("./routes/payChanges");
 
 const { requireAuthenticated } = require("./middleware/accessMiddleware");
+const requireDatabase = require("./middleware/requireDatabase");
 
 const app = express();
 
@@ -26,6 +27,10 @@ const app = express();
 app.use(bodyParser.json());
 app.use(cors());
 app.use(express.json());
+
+// Every API route needs MongoDB: while it is not connected, answer 503 at once
+// (middleware/requireDatabase.js). "/" and /uploads do not need it and stay open.
+app.use("/api", requireDatabase);
 
 // API routes
 app.use("/api/auth", authRoutes);

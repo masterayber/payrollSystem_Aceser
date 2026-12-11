@@ -1,7 +1,11 @@
 import { createContext, useState, useEffect, useCallback } from "react";
 import propTypes from "prop-types";
 import API from "../api";
-import { endSession, sessionEndReason } from "../utils/session";
+import {
+  endSession,
+  isDatabaseDownError,
+  sessionEndReason,
+} from "../utils/session";
 
 const INACTIVITY_LIMIT = 60 * 60 * 1000;
 const ACTIVITY_EVENTS = [
@@ -18,6 +22,9 @@ export const UserProvider = ({ children }) => {
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  // The last sign-in load was answered "can't reach the database": PrivateRoute shows
+  // that message instead of the page, and the sign-in is kept for a reload
+  const [databaseDown, setDatabaseDown] = useState(false);
 
   // reason: "" (silent), "inactive", "roleChanged" or "accountInactive"
   // (see utils/session.js)
@@ -51,6 +58,7 @@ export const UserProvider = ({ children }) => {
       setIsRefreshing(true);
       const response = await API.get("/api/auth/me");
       const user = response.data.user;
+      setDatabaseDown(false);
 
       // The whole user from the server, so mustChangePassword (sent by login and /me)
       // stays in userData
@@ -62,6 +70,11 @@ export const UserProvider = ({ children }) => {
       return true;
     } catch (error) {
       console.error("Error refreshing user data:", error);
+      // The database is down: keep the token, so a reload works once it is back
+      if (isDatabaseDownError(error)) {
+        setDatabaseDown(true);
+        return false;
+      }
       // The API interceptor normally handles ROLE_CHANGED and ACCOUNT_INACTIVE first
       // (and this catch is not reached); this keeps their messages if it ever gets here.
       clearSession(sessionEndReason(error));
@@ -201,6 +214,7 @@ export const UserProvider = ({ children }) => {
         clearSession,
         loading,
         isRefreshing,
+        databaseDown,
         updateUserProfilePhoto,
       }}
     >

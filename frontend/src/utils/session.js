@@ -13,6 +13,10 @@ export const SESSION_EXPIRED_MESSAGE =
 export const PASSWORD_CHANGE_REQUIRED_CODE = "PASSWORD_CHANGE_REQUIRED";
 export const CHANGE_PASSWORD_PATH = "/change-password";
 export const SESSION_INACTIVE_MESSAGE = "Session ended due to inactivity.";
+// The server's reply while MongoDB cannot be reached (backend/middleware/requireDatabase.js)
+export const DATABASE_DOWN_CODE = "DATABASE_UNAVAILABLE";
+export const DATABASE_DOWN_MESSAGE =
+  "Can't reach the database right now. Please try again in a minute.";
 
 // Reasons that end the session with a message on the sign-in page. "inactive" is not in
 // this list on purpose: it keeps its message each time it is asked to end the session.
@@ -97,6 +101,12 @@ export const isSessionExpiredError = (error) =>
 export const isPasswordChangeRequiredError = (error) =>
   error?.response?.status === 403 &&
   error.response.data?.code === PASSWORD_CHANGE_REQUIRED_CODE;
+
+// True when the server could not reach the database. The sign-in is kept (the token is
+// still good), so a reload works once the database is back.
+export const isDatabaseDownError = (error) =>
+  error?.response?.status === 503 &&
+  error.response.data?.code === DATABASE_DOWN_CODE;
 
 // The endSession reason for an error that should end the session with a message, or
 // "" when the error carries no such code.
