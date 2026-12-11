@@ -62,12 +62,14 @@ const formFrom = (supplier) =>
       }
     : emptyForm;
 
+const VAT_TYPE_MESSAGE = "Pick the VAT type.";
+
 // The server's required-field checks (the name first, then the VAT type), so an
 // incomplete form shows the message instead of opening the confirm. For New and Edit.
 // "" when the form passes.
 const supplierFormError = (form) => {
   if (!form.name.trim()) return "Supplier name is required.";
-  if (!form.vatType) return "Pick the VAT type.";
+  if (!form.vatType) return VAT_TYPE_MESSAGE;
   return "";
 };
 
@@ -91,6 +93,12 @@ const SupplierFormModal = ({ supplier, onClose, onSaved }) => {
 
   const setField = (name, value) =>
     setForm((prev) => ({ ...prev, [name]: value }));
+
+  // Picking a type answers "Pick the VAT type.", so that message goes at once
+  const pickVatType = (value) => {
+    setField("vatType", value);
+    setErrorMessage((current) => (current === VAT_TYPE_MESSAGE ? "" : current));
+  };
 
   const hasChanges = Object.keys(emptyForm).some(
     (key) => form[key] !== initialForm[key],
@@ -194,7 +202,7 @@ const SupplierFormModal = ({ supplier, onClose, onSaved }) => {
                     name="vatType"
                     value="VAT"
                     checked={form.vatType === "VAT"}
-                    onChange={(e) => setField("vatType", e.target.value)}
+                    onChange={(e) => pickVatType(e.target.value)}
                     disabled={saving}
                   />{" "}
                   VAT
@@ -205,7 +213,7 @@ const SupplierFormModal = ({ supplier, onClose, onSaved }) => {
                     name="vatType"
                     value="Non-VAT"
                     checked={form.vatType === "Non-VAT"}
-                    onChange={(e) => setField("vatType", e.target.value)}
+                    onChange={(e) => pickVatType(e.target.value)}
                     disabled={saving}
                   />{" "}
                   Non-VAT

@@ -1,10 +1,37 @@
-// The Edit Attendance window (Admin > Attendance, the pencil on a row): what its two
-// time boxes show and the message for a refused save. Plain functions, so the Jest
-// suite can load them (backend/tests/attendanceEditBox.test.js).
+// Admin > Attendance and its Edit Attendance window (the pencil on a row): the day the
+// page shows, what the two time boxes show, the check before a save and the message for
+// a refused save. Plain functions, so the Jest suite can load them
+// (backend/tests/attendanceEditBox.test.js).
+import { formatKey } from "./reports/reportHelpers";
 
-// The format message under the boxes
+// ---- The day the page shows ----
+// The page holds its day as a "YYYY-MM-DD" key: it opens on the Manila day
+// (manilaToday in utils/cutoff.js), asks the server for that key, and the Edit window
+// saves to it. A stored record's `date` is UTC midnight of its day; manilaDayKey
+// (utils/filingApprovals.js) reads it back as the same day.
+
+// The date picker's Date for a day key: local midnight of that calendar day, which is
+// what the picker hands back when a day is clicked. "2026-12-11" gives Dec 11, 00:00.
+export const pickerDateFor = (dayKey) => {
+  const [year, month, day] = String(dayKey).split("-").map(Number);
+  return new Date(year, month - 1, day);
+};
+
+// The day key of a Date the picker handed back: its own calendar day (not the UTC day,
+// which in Manila is the day before). "" for none or an invalid date (the picker's text
+// box cleared).
+export const pickedDayKey = (date) =>
+  date instanceof Date && !Number.isNaN(date.getTime()) ? formatKey(date) : "";
+
+// ---- The Edit Attendance window ----
+
+// The format message under the boxes (Time Out may stay empty)
 export const TIME_FORMAT_MESSAGE =
-  "Enter both times as HH:MM:SS, for example 07:55:00.";
+  "Enter the times as HH:MM:SS, for example 07:55:00.";
+
+// Time In left empty: it is the one time the save needs
+export const TIME_IN_REQUIRED_MESSAGE =
+  "Enter the Time In, for example 07:55:00.";
 
 // A failed save with no words from the server (no answer at all, a reply with no message)
 export const SAVE_FAILED_MESSAGE =
@@ -17,6 +44,16 @@ export const isValidTime = (value) => {
   if (!match) return false;
   const [, h, m, s] = match;
   return Number(h) <= 23 && Number(m) <= 59 && Number(s) <= 59;
+};
+
+// The message before a save, "" when the boxes can go to the server. Time In is
+// required; Time Out may be left empty (someone who forgot to time out), and the server
+// then stores no time out. Whether Time Out is later than Time In is the server's check.
+export const timeBoxesMessage = ({ timeIn, timeOut } = {}) => {
+  if (!timeIn) return TIME_IN_REQUIRED_MESSAGE;
+  if (!isValidTime(timeIn)) return TIME_FORMAT_MESSAGE;
+  if (timeOut && !isValidTime(timeOut)) return TIME_FORMAT_MESSAGE;
+  return "";
 };
 
 // What a time box opens with for a stored time. The server sends times as text

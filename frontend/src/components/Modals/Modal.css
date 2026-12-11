@@ -123,6 +123,22 @@
   margin-top: 6px;
 }
 
+/* A window whose message must not move its buttons (Edit Attendance): one line of
+   .feedback-message (10px padding twice, 21px line, 1px border twice) is always kept.
+   The slot takes the place of the buttons' 30px top margin, so the window is the same
+   height with or without a message (33px taller than it used to be without one). */
+.modal .modal-message-slot {
+  min-height: 43px;
+}
+
+.modal .modal-message-slot > .feedback-message {
+  margin: 0;
+}
+
+.modal .modal-message-slot + .modal-buttons {
+  margin-top: 0;
+}
+
 .modal-button:disabled,
 .modal-button.disabled {
   background-color: var(--gray-200);
