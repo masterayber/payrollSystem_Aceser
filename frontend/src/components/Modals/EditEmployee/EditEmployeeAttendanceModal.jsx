@@ -5,21 +5,23 @@ import CancelModal from "../Cancel/CancelModal";
 import ConfirmModal from "../Confirm/ConfirmModal";
 import ConfirmedMessageModal from "../Confirmed/ConfirmedMessageModal";
 import API from "../../../api";
+import {
+  attendanceRefusalText,
+  isValidTime,
+  timeBoxValue,
+  typedTimeValue,
+  TIME_FORMAT_MESSAGE,
+} from "../../../utils/attendanceEdit";
 
 const EditEmployeeAttendanceModal = ({
   employee,
   onClose,
   onUpdateAttendance,
 }) => {
-  const toHHMMSS = (value) => {
-    if (!value) return "";
-    const d = new Date(value);
-    return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(11, 19);
-  };
-
+  // The boxes open with the stored times ("07:55:00"); empty when there is none
   const initialAttendance = {
-    timeIn: toHHMMSS(employee.timeIn),
-    timeOut: toHHMMSS(employee.timeOut),
+    timeIn: timeBoxValue(employee.timeIn),
+    timeOut: timeBoxValue(employee.timeOut),
   };
 
   const [editedAttendance, setEditedAttendance] = useState(initialAttendance);
@@ -35,40 +37,10 @@ const EditEmployeeAttendanceModal = ({
   const handleChange = (e) => {
     const { name, value } = e.target;
 
-    const digitsOnly = value.replace(/\D/g, "").slice(0, 6);
-    const prevValue = editedAttendance[name].replace(":", "");
-    const isDeleting = digitsOnly.length < prevValue.length;
-
-    let formattedValue = "";
-
-    if (digitsOnly.length === 0) {
-      formattedValue = "";
-    } else if (digitsOnly.length <= 2) {
-      formattedValue =
-        digitsOnly.length === 2 && !isDeleting ? `${digitsOnly}:` : digitsOnly;
-    } else if (digitsOnly.length <= 4) {
-      const hh = digitsOnly.slice(0, 2);
-      const mm = digitsOnly.slice(2);
-      formattedValue =
-        mm.length === 2 && !isDeleting ? `${hh}:${mm}:` : `${hh}:${mm}`;
-    } else {
-      const hh = digitsOnly.slice(0, 2);
-      const mm = digitsOnly.slice(2, 4);
-      const ss = digitsOnly.slice(4);
-      formattedValue = `${hh}:${mm}:${ss}`;
-    }
-
     setEditedAttendance((prev) => ({
       ...prev,
-      [name]: formattedValue,
+      [name]: typedTimeValue(value, prev[name]),
     }));
-  };
-
-  const isValidTime = (value) => {
-    const match = value.match(/^(\d{2}):(\d{2}):(\d{2})$/);
-    if (!match) return false;
-    const [, h, m, s] = match;
-    return Number(h) <= 23 && Number(m) <= 59 && Number(s) <= 59;
   };
 
   const handleCancelClick = (e) => {
@@ -90,7 +62,7 @@ const EditEmployeeAttendanceModal = ({
       !isValidTime(editedAttendance.timeIn) ||
       !isValidTime(editedAttendance.timeOut)
     ) {
-      setErrorMessage("Please enter valid times in HH:MM format.");
+      setErrorMessage(TIME_FORMAT_MESSAGE);
       return;
     }
     setErrorMessage("");
@@ -111,7 +83,8 @@ const EditEmployeeAttendanceModal = ({
       setTimeout(() => setIsConfirmedModalOpen(true), 300);
     } catch (error) {
       console.error("Error updating attendance:", error);
-      setErrorMessage("Something went wrong. Please try again.");
+      // The server's own words ("Time out must be later than Time in") when it sent any
+      setErrorMessage(attendanceRefusalText(error));
       setIsConfirmModalOpen(false);
     }
   };

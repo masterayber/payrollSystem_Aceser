@@ -1,6 +1,9 @@
 import { useState, useEffect } from "react";
 import ReactDOM from "react-dom";
 import "../Modal.css";
+// The eye button of the Password box (.profile-secret-toggle, as on Basic pay)
+import "../../Profile/Profile.css";
+import { IconEye, IconEyeClosed } from "@tabler/icons-react";
 import Dropdown from "../../Dropdown/Dropdown";
 import PropTypes from "prop-types";
 import ConfirmModal from "../Confirm/ConfirmModal";
@@ -37,6 +40,8 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
     timeOut: "",
   });
   const [hasChanges, setHasChanges] = useState(false);
+  // The Password box shows dots until the eye button is pressed
+  const [isPasswordShown, setIsPasswordShown] = useState(false);
   // In-form { type, text } message (the checks before saving and server refusals)
   const [message, setMessage] = useState(null);
 
@@ -295,15 +300,36 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
               <div className="label-container">
                 <label>Password</label> <span className="required">*</span>
               </div>
-              <div className="input-group-signup">
+              <div
+                className="input-group-signup"
+                style={{ display: "flex", alignItems: "center" }}
+              >
                 <input
-                  type="text"
+                  type={isPasswordShown ? "text" : "password"}
                   name="password"
                   placeholder="Enter Password"
                   value={addEmployee.password}
                   onChange={handleChange}
+                  autoComplete="new-password"
                   required
                 />
+                <button
+                  type="button"
+                  className="profile-secret-toggle"
+                  style={{ marginRight: "10px" }}
+                  aria-label={
+                    isPasswordShown ? "Hide password" : "Show password"
+                  }
+                  title={isPasswordShown ? "Hide password" : "Show password"}
+                  onClick={() => setIsPasswordShown(!isPasswordShown)}
+                >
+                  {/* The same eye as the sign-in page: open while the password shows */}
+                  {isPasswordShown ? (
+                    <IconEye stroke={2} size={20} />
+                  ) : (
+                    <IconEyeClosed stroke={2} size={20} />
+                  )}
+                </button>
               </div>
               <p className="password-rule">{PASSWORD_HINT}</p>
             </div>
