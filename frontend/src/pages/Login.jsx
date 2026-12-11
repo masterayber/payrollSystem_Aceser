@@ -10,12 +10,19 @@ import {
   IconLockFilled,
   IconEye,
   IconEyeClosed,
+  IconPlayerPauseFilled,
+  IconPlayerPlayFilled,
 } from "@tabler/icons-react";
 import "../styles/Login.css";
 
 // The "Signing in..." circle stays up at least this long, so a quick sign-in shows
 // a turn of the circle instead of a flash
 const SIGNING_IN_MIN_MS = 600;
+
+// Decorative light streaks and rising specks on the sign-in hero; their positions,
+// sizes and timings are set per :nth-child in styles/ui/login.css
+const HERO_STREAKS = [1, 2, 3];
+const HERO_SPECKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 const Login = () => {
   const [username, setUsername] = useState("");
@@ -27,6 +34,8 @@ const Login = () => {
   // True from Log in until the dashboard opens: the two boxes give way to a spinning
   // circle and the Log in button is disabled, so a second click sends nothing
   const [signingIn, setSigningIn] = useState(false);
+  // "Pause background": stops every animation of the sign-in hero
+  const [heroPaused, setHeroPaused] = useState(false);
   const navigate = useNavigate();
   const { setInitialUserData } = useContext(UserContext);
 
@@ -81,13 +90,62 @@ const Login = () => {
   };
 
   return (
-    <div className="auth-page login-container">
-      <div className="logo-container">
-        <img
-          src="/assets/aceser-logo.png"
-          alt="Company Logo"
-          className="company-logo"
+    <div className="auth-page login-container ui-v2 login-v2">
+      <div className={`login-hero${heroPaused ? " login-hero-paused" : ""}`}>
+        <div
+          className="login-hero-layer login-hero-light login-hero-light-a"
+          aria-hidden="true"
         />
+        <div
+          className="login-hero-layer login-hero-light login-hero-light-b"
+          aria-hidden="true"
+        />
+        <div
+          className="login-hero-layer login-hero-light login-hero-light-c"
+          aria-hidden="true"
+        />
+        <div
+          className="login-hero-layer login-hero-lattice"
+          aria-hidden="true"
+        />
+        <div
+          className="login-hero-layer login-hero-streaks"
+          aria-hidden="true"
+        >
+          {HERO_STREAKS.map((n) => (
+            <span key={n} className="login-hero-streak" />
+          ))}
+        </div>
+        <div className="login-hero-layer login-hero-sweep" aria-hidden="true" />
+        <div
+          className="login-hero-layer login-hero-specks"
+          aria-hidden="true"
+        >
+          {HERO_SPECKS.map((n) => (
+            <span key={n} className="login-hero-speck" />
+          ))}
+        </div>
+        <div
+          className="login-hero-layer login-hero-vignette"
+          aria-hidden="true"
+        />
+        <div className="login-hero-stage">
+          <div className="login-hero-glow" aria-hidden="true" />
+          <div className="login-hero-pulse" aria-hidden="true" />
+          <div className="login-hero-ground" aria-hidden="true" />
+          <div className="login-hero-badge">
+            <div className="login-hero-band" aria-hidden="true" />
+            <div className="login-hero-dots" aria-hidden="true" />
+            <div className="logo-container login-hero-face">
+              <img
+                src="/assets/aceser-logo.png"
+                alt="Company Logo"
+                className="company-logo"
+              />
+            </div>
+            <div className="login-hero-gloss" aria-hidden="true" />
+          </div>
+        </div>
       </div>
       <form className="login-form" onSubmit={handlelogin}>
         <h2>ACESER Portal Log In </h2>
@@ -175,6 +233,27 @@ const Login = () => {
           Log in
         </button>
       </form>
+      {/* After the form so Tab reaches the sign-in fields first; CSS places it at
+          the bottom left of the hero */}
+      <button
+        type="button"
+        className="login-hero-pause"
+        aria-pressed={heroPaused}
+        onClick={() => setHeroPaused((paused) => !paused)}
+      >
+        {heroPaused ? (
+          <IconPlayerPlayFilled
+            className="login-hero-pause-icon"
+            aria-hidden="true"
+          />
+        ) : (
+          <IconPlayerPauseFilled
+            className="login-hero-pause-icon"
+            aria-hidden="true"
+          />
+        )}
+        {heroPaused ? "Play background" : "Pause background"}
+      </button>
     </div>
   );
 };
