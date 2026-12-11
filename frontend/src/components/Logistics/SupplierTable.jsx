@@ -62,10 +62,12 @@ const formFrom = (supplier) =>
       }
     : emptyForm;
 
-// The server's required-field check, so an incomplete form shows the message
-// instead of opening the confirm. "" when the form passes.
+// The server's required-field checks (the name first, then the VAT type), so an
+// incomplete form shows the message instead of opening the confirm. For New and Edit.
+// "" when the form passes.
 const supplierFormError = (form) => {
   if (!form.name.trim()) return "Supplier name is required.";
+  if (!form.vatType) return "Pick the VAT type.";
   return "";
 };
 

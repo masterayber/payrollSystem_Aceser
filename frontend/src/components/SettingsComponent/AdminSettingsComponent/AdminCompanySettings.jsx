@@ -28,6 +28,7 @@ const AdminCompanySettings = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [isChanged, setIsChanged] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [isLogoRemoveOpen, setIsLogoRemoveOpen] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const fileInputRef = useRef(null);
@@ -96,7 +97,9 @@ const AdminCompanySettings = () => {
     }
   };
 
+  // Runs after "Remove" in the confirm window; the Remove button only opens that window
   const handleLogoRemove = async () => {
+    setIsLogoRemoveOpen(false);
     try {
       const { data } = await API.delete("/api/settings/company/logo");
       setCompany(data);
@@ -178,7 +181,7 @@ const AdminCompanySettings = () => {
                 <button
                   type="button"
                   className="btn settings-button-option"
-                  onClick={handleLogoRemove}
+                  onClick={() => setIsLogoRemoveOpen(true)}
                 >
                   Remove
                 </button>
@@ -261,6 +264,17 @@ const AdminCompanySettings = () => {
           message="Save the company settings? They apply to everyone."
           onClose={() => setIsConfirmOpen(false)}
           onConfirm={handleConfirmSave}
+        />
+      )}
+
+      {isLogoRemoveOpen && (
+        <ConfirmModal
+          title="Remove Logo"
+          message="Remove the company logo? It disappears for everyone at once."
+          onClose={() => setIsLogoRemoveOpen(false)}
+          onConfirm={handleLogoRemove}
+          cancelText="Cancel"
+          confirmText="Remove"
         />
       )}
 
