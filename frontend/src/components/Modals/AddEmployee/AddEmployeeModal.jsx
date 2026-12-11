@@ -171,9 +171,13 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
     onClose();
   };
 
-  const handleSubmit = async (e) => {
+  // The form itself never saves: Enter in a field does nothing. Only Yes in the
+  // confirm window (opened by ADD EMPLOYEE after its checks) calls handleSubmit.
+  const handleFormSubmit = (e) => {
     e.preventDefault();
+  };
 
+  const handleSubmit = async () => {
     try {
       // Always with basicPay; an Admin who adds someone gets them on its pay list
       await API.post("/api/employee/add-employee-via-admin", addEmployee);
@@ -198,7 +202,7 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
     <div className="modal">
       <div className="modal-content employee-modal-content">
         <h3>Add Employee</h3>
-        <form onSubmit={handleSubmit} className="form-container">
+        <form onSubmit={handleFormSubmit} className="form-container">
           <div className="input-row">
             <div className="input-container">
               <div className="label-container">

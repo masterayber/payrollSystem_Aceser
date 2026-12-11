@@ -9,14 +9,24 @@ import EditEmployeeAttendanceModal from "../../components/Modals/EditEmployee/Ed
 import "../../styles/AdminCSS/AdminAttendance.css";
 import Pagination from "../../components/Pagination/Pagination";
 import { hireDateKey, isPastLastWorkingDay } from "../../utils/employees";
-import { isWeekendLeave } from "../../utils/dateFormatter";
+import {
+  formatFullMonthDate,
+  isWeekendKey,
+  isWeekendLeave,
+} from "../../utils/dateFormatter";
+import { manilaToday } from "../../utils/cutoff";
+import { manilaDayKey } from "../../utils/filingApprovals";
+import { pickedDayKey, pickerDateFor } from "../../utils/attendanceEdit";
 
 const AdminAttendance = () => {
   const { employeeData } = useContext(EmployeeContext);
   const { attendanceData, setAttendanceData } = useContext(AttendanceContext);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  // The day shown, as "YYYY-MM-DD": it opens on today in Manila (before 08:00 there,
+  // UTC is still on the day before). The server is asked for this day and an edit
+  // saves to it.
+  const [selectedDay, setSelectedDay] = useState(manilaToday);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -29,46 +39,48 @@ const AdminAttendance = () => {
     datePickerRef.current.setOpen(!isDatePickerOpen);
   };
 
-  const formatDate = (date) => date.toISOString().split("T")[0];
-
-  const isToday = (date) => formatDate(date) === formatDate(new Date());
-  const isFuture = (date) => formatDate(date) > formatDate(new Date());
+  // Today in Manila, once per render
+  const todayKey = manilaToday();
+  const isToday = selectedDay === todayKey;
+  const isFutureDate = selectedDay > todayKey;
 
   const calculateBehavior = (timeIn, timeOut, isBeforeHired) => {
-    const selected = formatDate(selectedDate);
-    const dayOfWeek = new Date(selected).getDay();
-    const shiftStart = new Date(`${selected}T08:00:00`);
-    const shiftEnd = new Date(`${selected}T17:00:00`);
+    // A time of the selected day in Manila, so "now" is compared in Manila too
+    const at = (time) => new Date(`${selectedDay}T${time}+08:00`);
+    const shiftStart = at("08:00:00");
+    const shiftEnd = at("17:00:00");
     const lateThreshold = new Date(shiftStart.getTime() + 1 * 60 * 1000);
     const now = new Date();
 
     if (isBeforeHired) return "Not Hired Yet";
-    if (dayOfWeek === 0 || dayOfWeek === 6) return "Weekend";
+    if (isWeekendKey(selectedDay)) return "Weekend";
 
     if (!timeIn) {
-      if (isFuture(selectedDate)) return "";
-      if (isToday(selectedDate)) {
+      if (isFutureDate) return "";
+      if (isToday) {
         return now >= shiftEnd ? "Absent" : "";
       }
       return "Absent";
     }
 
-    const timeInDate = new Date(`${selected}T${timeIn}`);
+    const timeInDate = at(timeIn);
 
+    // Timed in, no time out: still at work today; another day has no time out. (It
+    // used to compare the time in's UTC day, which before 08:00 is the day before.)
+    // The table sends "No Record" for a missing time out on today and past days, so
+    // only a future day reaches this.
     if (!timeOut) {
-      const inDateStr = timeInDate.toISOString().split("T")[0];
-      if (inDateStr === selected) return "On-time";
-      return "No Time Out";
+      return isToday ? "On-time" : "No Time Out";
     }
 
-    const timeOutDate = new Date(`${selected}T${timeOut}`);
-    const halfDayMorningOut = new Date(`${selected}T13:00:00`);
+    const timeOutDate = at(timeOut);
+    const halfDayMorningOut = at("13:00:00");
     if (timeInDate <= shiftStart && timeOutDate <= halfDayMorningOut) {
       return "Half-Day";
     }
 
-    const halfDayAfternoonInStart = new Date(`${selected}T10:00:00`);
-    const halfDayAfternoonInEnd = new Date(`${selected}T13:00:00`);
+    const halfDayAfternoonInStart = at("10:00:00");
+    const halfDayAfternoonInEnd = at("13:00:00");
     if (
       timeInDate >= halfDayAfternoonInStart &&
       timeInDate <= halfDayAfternoonInEnd
@@ -101,41 +113,35 @@ const AdminAttendance = () => {
 
   const fetchAttendanceByDate = useCallback(async () => {
     try {
-      const formattedDate = formatDate(selectedDate);
       const res = await API.get("/api/attendance/attendance", {
-        params: { date: formattedDate },
+        params: { date: selectedDay },
       });
       setAttendanceData(res.data);
     } catch (error) {
       console.error("Error fetching attendance data:", error);
     }
-  }, [selectedDate, setAttendanceData]);
+  }, [selectedDay, setAttendanceData]);
 
   useEffect(() => {
     fetchAttendanceByDate();
   }, [fetchAttendanceByDate]);
 
-  const getAttendanceForEmployee = (employeeId) => {
-    const selected = formatDate(selectedDate);
-    return (attendanceData || []).find((record) => {
-      const recordDate = formatDate(new Date(record.date));
-      return record.userId === employeeId && recordDate === selected;
-    });
-  };
+  // A record's `date` is UTC midnight of its day; read in Manila it is the same day
+  const getAttendanceForEmployee = (employeeId) =>
+    (attendanceData || []).find(
+      (record) =>
+        record.userId === employeeId && manilaDayKey(record.date) === selectedDay,
+    );
 
   const filteredEmployees = (employeeData || [])
-    .filter(
-      (employee) => !isPastLastWorkingDay(employee, formatDate(selectedDate)),
-    )
+    .filter((employee) => !isPastLastWorkingDay(employee, selectedDay))
     .map((employee) => {
-      const selected = formatDate(selectedDate);
       // "Not Hired Yet" only before the start date (createdAt when there is
       // none); days after it with no record show as missing, for Edit Attendance
       const hireKey = hireDateKey(employee);
-      const isBeforeHired = Boolean(hireKey) && selected < hireKey;
+      const isBeforeHired = Boolean(hireKey) && selectedDay < hireKey;
       const attendanceRecord = getAttendanceForEmployee(employee._id);
-      const isWeekend = [0, 6].includes(new Date(selected).getDay());
-      const isFutureDate = selected > formatDate(new Date());
+      const isWeekend = isWeekendKey(selectedDay);
 
       const timeIn = isBeforeHired
         ? "--:--"
@@ -155,7 +161,7 @@ const AdminAttendance = () => {
         id: employee.employeeId,
         firstName: employee.firstName,
         lastName: employee.lastName,
-        date: selected,
+        date: selectedDay,
         timeIn,
         timeOut,
         isBeforeHired,
@@ -275,9 +281,11 @@ const AdminAttendance = () => {
 
         <div className="date-picker-container attendance-date-picker">
           <DatePicker
-            selected={selectedDate}
+            selected={pickerDateFor(selectedDay)}
             onChange={(date) => {
-              setSelectedDate(date);
+              // The picked day as the calendar shows it; a cleared box keeps the day
+              const dayKey = pickedDayKey(date);
+              if (dayKey) setSelectedDay(dayKey);
               setIsDatePickerOpen(false);
             }}
             dateFormat="MM-dd-yyyy"
@@ -298,13 +306,7 @@ const AdminAttendance = () => {
       <div className="data-card attendance-table-card">
         <div className="user-track-title">
           <p>
-            Daily Attendance (
-            {selectedDate.toLocaleDateString("en-US", {
-              month: "long",
-              day: "numeric",
-              year: "numeric",
-            })}
-            )
+            Daily Attendance ({formatFullMonthDate(pickerDateFor(selectedDay))})
           </p>
         </div>
 
@@ -380,7 +382,7 @@ const AdminAttendance = () => {
 
         {filteredEmployees.length === 0 && (
           <p className="no-data">
-            No employees found for {formatDate(selectedDate)}.
+            No employees found for {selectedDay}.
           </p>
         )}
       </div>

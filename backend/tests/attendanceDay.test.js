@@ -4,6 +4,8 @@
 //   day before
 // - Edit Attendance (PUT /edit-attendance/:id) refuses a day that isn't on the calendar
 //   ("2026-02-30" used to be filed under March 2) and saves nothing
+// - Edit Attendance's time refusals, word for word, change no row; a Time Out left
+//   empty saves the time in with no time out (Group 5)
 // - A server error answers with fixed text only; the raw detail goes to the server log
 jest.mock("../utils/nodemailer", () => jest.fn().mockResolvedValue());
 
@@ -314,6 +316,111 @@ describe("Edit Attendance refuses a day that isn't on the calendar", () => {
     );
     expect(res.status).toBe(403);
     expect(await Attendance.countDocuments()).toBe(0);
+  });
+});
+
+// Friday batch Group 5 (2026-12-11): the window's time refusals, word for word, and a
+// save with Time Out left empty (someone who forgot to time out). Carlo's Nov 12 row
+// holds 07:55 to 17:05 before each test.
+describe("Edit Attendance: the time refusals and an empty Time Out", () => {
+  const DAY = "2026-11-12";
+  const TIME_IN_FORMAT = "Time in must be in HH:MM:SS format";
+  const TIME_OUT_FORMAT = "Time out must be in HH:MM:SS format";
+  const TIME_ORDER = "Time out must be later than Time in";
+
+  const rows = () => Attendance.find().lean();
+
+  beforeEach(async () => {
+    await Attendance.create({
+      userId: carlo.user._id,
+      date: new Date(`${DAY}T00:00:00Z`),
+      timeIn: new Date(`${DAY}T07:55:00Z`),
+      timeOut: new Date(`${DAY}T17:05:00Z`),
+    });
+  });
+
+  const expectRefused = async (body, message) => {
+    const before = await rows();
+    const res = await editAttendance({ date: DAY, ...body });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ message });
+    // The row is as it was, and no new one was made
+    expect(await rows()).toEqual(before);
+    expect(await ActivityLog.countDocuments()).toBe(0);
+  };
+
+  it.each([
+    ["empty", ""],
+    ["left out", undefined],
+    ["without seconds, 07:50", "07:50"],
+    ["with a one-digit hour, 7:50:00", "7:50:00"],
+    ["hour 24, 24:00:00", "24:00:00"],
+    ["a word", "late"],
+  ])(
+    "a Time In %s: 400 %p, no row changed",
+    async (_label, timeIn) => {
+      await expectRefused({ timeIn, timeOut: "17:00:00" }, TIME_IN_FORMAT);
+    },
+  );
+
+  it.each([
+    ["without seconds, 17:00", "17:00"],
+    ["with AM/PM, 5:00:00 PM", "5:00:00 PM"],
+    ["minute 60, 17:60:00", "17:60:00"],
+  ])(
+    "a Time Out %s: 400 %p, no row changed",
+    async (_label, timeOut) => {
+      await expectRefused({ timeIn: "07:50:00", timeOut }, TIME_OUT_FORMAT);
+    },
+  );
+
+  it.each([
+    ["earlier than Time In", "07:00:00"],
+    ["the same as Time In", "07:50:00"],
+  ])("a Time Out %s: 400, no row changed", async (_label, timeOut) => {
+    await expectRefused({ timeIn: "07:50:00", timeOut }, TIME_ORDER);
+  });
+
+  it("Time In 07:50 with Time Out empty saves: 200, time in changed, no time out", async () => {
+    const res = await editAttendance({
+      date: DAY,
+      timeIn: "07:50:00",
+      timeOut: "",
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.created).toBe(false);
+    expect(res.body.record.timeIn).toBe("07:50:00");
+    expect(res.body.record.timeOut).toBeNull();
+
+    const all = await rows();
+    expect(all).toHaveLength(1);
+    expect(all[0].date.toISOString()).toBe(`${DAY}T00:00:00.000Z`);
+    expect(all[0].timeIn.toISOString()).toBe(`${DAY}T07:50:00.000Z`);
+    expect(all[0].timeOut).toBeNull();
+    // The save works the behavior out again: a past day with no time out
+    expect(all[0].behavior).toBe("No Time Out");
+    expect(all[0].overtime.isEligible).toBe(false);
+    expect(all[0].overtime.hours).toBe(0);
+  });
+
+  it("Time Out left out of the request saves the same way", async () => {
+    const res = await editAttendance({ date: DAY, timeIn: "07:50:00" });
+    expect(res.status).toBe(200);
+    const [row] = await rows();
+    expect(row.timeOut).toBeNull();
+  });
+
+  it("a late Time In with Time Out empty is stored as Late", async () => {
+    const res = await editAttendance({
+      date: DAY,
+      timeIn: "08:30:00",
+      timeOut: "",
+    });
+    expect(res.status).toBe(200);
+    const [row] = await rows();
+    expect(row.timeOut).toBeNull();
+    expect(row.behavior).toBe("Late");
   });
 });
 

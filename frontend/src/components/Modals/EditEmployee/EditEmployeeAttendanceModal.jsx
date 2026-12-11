@@ -7,10 +7,9 @@ import ConfirmedMessageModal from "../Confirmed/ConfirmedMessageModal";
 import API from "../../../api";
 import {
   attendanceRefusalText,
-  isValidTime,
+  timeBoxesMessage,
   timeBoxValue,
   typedTimeValue,
-  TIME_FORMAT_MESSAGE,
 } from "../../../utils/attendanceEdit";
 
 const EditEmployeeAttendanceModal = ({
@@ -28,7 +27,7 @@ const EditEmployeeAttendanceModal = ({
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
   const [isConfirmedModalOpen, setIsConfirmedModalOpen] = useState(false);
-  const [errorMessage, setErrorMessage] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const hasChanges =
     editedAttendance.timeIn !== initialAttendance.timeIn ||
@@ -41,6 +40,8 @@ const EditEmployeeAttendanceModal = ({
       ...prev,
       [name]: typedTimeValue(value, prev[name]),
     }));
+    // The red message goes as soon as either box is typed in
+    setErrorMessage("");
   };
 
   const handleCancelClick = (e) => {
@@ -57,15 +58,11 @@ const EditEmployeeAttendanceModal = ({
     handleConfirmClick();
   };
 
+  // Time In is required; an empty Time Out saves as no time out
   const handleConfirmClick = async () => {
-    if (
-      !isValidTime(editedAttendance.timeIn) ||
-      !isValidTime(editedAttendance.timeOut)
-    ) {
-      setErrorMessage(TIME_FORMAT_MESSAGE);
-      return;
-    }
-    setErrorMessage("");
+    const message = timeBoxesMessage(editedAttendance);
+    setErrorMessage(message);
+    if (message) return;
     setIsConfirmModalOpen(true);
   };
 
@@ -162,9 +159,12 @@ const EditEmployeeAttendanceModal = ({
             </div>
           </div>
 
-          {errorMessage && (
-            <p className="feedback-message error">{errorMessage}</p>
-          )}
+          {/* Room for one line of message is always kept, so Cancel and Save stay put */}
+          <div className="modal-message-slot" aria-live="polite">
+            {errorMessage && (
+              <p className="feedback-message error">{errorMessage}</p>
+            )}
+          </div>
 
           <div className="modal-buttons">
             <button

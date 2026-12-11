@@ -10,15 +10,28 @@
 //   PUT /edit-attendance/:id), the bad date and the Employee's 403 are proved in
 //   attendanceDay.test.js. A time out before the time in is only checked for its 400
 //   (activityLogApi.test.js, rule 2), not its words, and the two time-format refusals
-//   have no server test yet (a follow-up for the Dec 18 batch).
+//   had no server test; Group 5 added all three to attendanceDay.test.js.
+// Group 5 (same day):
+// - timeBoxesMessage: Time In is required, Time Out may be left empty. The route's
+//   refusals word for word and the empty Time Out save are in attendanceDay.test.js.
+// - The page's day (AdminAttendance.jsx): today in Manila, the picker's day and a
+//   record's day. It used to take the UTC day, so before 08:00 Manila it opened on and
+//   saved to the day before.
 import {
   attendanceRefusalText,
   isValidTime,
+  pickedDayKey,
+  pickerDateFor,
+  timeBoxesMessage,
   timeBoxValue,
   typedTimeValue,
   SAVE_FAILED_MESSAGE,
   TIME_FORMAT_MESSAGE,
+  TIME_IN_REQUIRED_MESSAGE,
 } from "../../frontend/src/utils/attendanceEdit";
+import { manilaToday } from "../../frontend/src/utils/cutoff";
+import { manilaDayKey } from "../../frontend/src/utils/filingApprovals";
+import { isWeekendKey } from "../../frontend/src/utils/dateFormatter";
 
 // Each step's text as the browser hands it over: the box's text with one more key
 // typed at the end, or with the last character removed by Backspace
@@ -94,9 +107,136 @@ describe("isValidTime: a full HH:MM:SS the server accepts", () => {
 
   test("the format message names HH:MM:SS with an example that passes", () => {
     expect(TIME_FORMAT_MESSAGE).toBe(
-      "Enter both times as HH:MM:SS, for example 07:55:00.",
+      "Enter the times as HH:MM:SS, for example 07:55:00.",
     );
     expect(isValidTime("07:55:00")).toBe(true);
+  });
+});
+
+describe("timeBoxesMessage: the check before Save", () => {
+  test("Time In 07:50:00 with Time Out empty passes (Angelica forgot to time out)", () => {
+    expect(timeBoxesMessage({ timeIn: "07:50:00", timeOut: "" })).toBe("");
+  });
+
+  test("both times filled in passes", () => {
+    expect(timeBoxesMessage({ timeIn: "07:50:00", timeOut: "17:05:00" })).toBe(
+      "",
+    );
+  });
+
+  test("Time In empty asks for it, whatever Time Out holds", () => {
+    expect(TIME_IN_REQUIRED_MESSAGE).toBe(
+      "Enter the Time In, for example 07:55:00.",
+    );
+    expect(timeBoxesMessage({ timeIn: "", timeOut: "" })).toBe(
+      TIME_IN_REQUIRED_MESSAGE,
+    );
+    expect(timeBoxesMessage({ timeIn: "", timeOut: "17:05:00" })).toBe(
+      TIME_IN_REQUIRED_MESSAGE,
+    );
+    expect(timeBoxesMessage()).toBe(TIME_IN_REQUIRED_MESSAGE);
+  });
+
+  test.each([
+    ["Time In half typed, 07:5", { timeIn: "07:5", timeOut: "" }],
+    ["Time In 24:00:00", { timeIn: "24:00:00", timeOut: "" }],
+    ["Time Out half typed, 17:05:", { timeIn: "07:50:00", timeOut: "17:05:" }],
+    ["Time Out 17:60:00", { timeIn: "07:50:00", timeOut: "17:60:00" }],
+  ])("%s shows the format message", (_label, boxes) => {
+    expect(timeBoxesMessage(boxes)).toBe(TIME_FORMAT_MESSAGE);
+  });
+
+  test("a Time Out before the Time In is left to the server's check", () => {
+    expect(timeBoxesMessage({ timeIn: "08:00:00", timeOut: "07:00:00" })).toBe(
+      "",
+    );
+  });
+});
+
+describe("Admin Attendance's day is the Manila day", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const setClock = (iso) => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] });
+    jest.setSystemTime(new Date(iso));
+  };
+
+  test("at 07:30 Manila on Fri Dec 11 (23:30 UTC on Dec 10) the page opens on 2026-12-11", () => {
+    setClock("2026-12-10T23:30:00Z");
+    expect(manilaToday()).toBe("2026-12-11");
+    // The old reading, the UTC day, was the day before
+    expect(new Date().toISOString().slice(0, 10)).toBe("2026-12-10");
+  });
+
+  test("at 23:59 Manila on Dec 11 (15:59 UTC) it is still Dec 11; at 00:00 Manila it is Dec 12", () => {
+    setClock("2026-12-11T15:59:59Z");
+    expect(manilaToday()).toBe("2026-12-11");
+    setClock("2026-12-11T16:00:00Z");
+    expect(manilaToday()).toBe("2026-12-12");
+  });
+
+  test("the day it opens on gives the picker Dec 11 and comes back as 2026-12-11", () => {
+    setClock("2026-12-10T23:30:00Z");
+    const picked = pickerDateFor(manilaToday());
+    expect(picked.getFullYear()).toBe(2026);
+    expect(picked.getMonth()).toBe(11);
+    expect(picked.getDate()).toBe(11);
+    expect(picked.getHours()).toBe(0);
+    expect(pickedDayKey(picked)).toBe("2026-12-11");
+  });
+
+  test("a day clicked in the picker (local midnight) is that same day", () => {
+    // What the picker hands back for a click on Dec 11
+    expect(pickedDayKey(new Date(2026, 11, 11))).toBe("2026-12-11");
+    expect(pickedDayKey(new Date(2026, 0, 1))).toBe("2026-01-01");
+    expect(pickedDayKey(new Date(2025, 11, 31))).toBe("2025-12-31");
+    // Late in a picked day is still that day
+    expect(pickedDayKey(new Date(2026, 11, 11, 23, 59))).toBe("2026-12-11");
+  });
+
+  test.each(["2026-12-11", "2026-01-01", "2028-02-29", "2026-03-31"])(
+    "the picker's day for %s comes back unchanged",
+    (dayKey) => {
+      expect(pickedDayKey(pickerDateFor(dayKey))).toBe(dayKey);
+    },
+  );
+
+  test("a cleared picker (null) or an invalid date gives no day", () => {
+    expect(pickedDayKey(null)).toBe("");
+    expect(pickedDayKey(undefined)).toBe("");
+    expect(pickedDayKey(new Date("not a date"))).toBe("");
+    expect(pickedDayKey("2026-12-11")).toBe("");
+  });
+
+  test("a stored record (date at UTC midnight) is read as its own day", () => {
+    expect(manilaDayKey("2026-12-11T00:00:00.000Z")).toBe("2026-12-11");
+    expect(manilaDayKey(new Date("2026-12-11T00:00:00Z"))).toBe("2026-12-11");
+    // A record stored at Manila midnight (16:00 UTC the day before) is that day too
+    expect(manilaDayKey("2026-12-10T16:00:00.000Z")).toBe("2026-12-11");
+  });
+
+  test("at 07:30 Manila the Dec 11 record matches the page's day and Dec 10's does not", () => {
+    setClock("2026-12-10T23:30:00Z");
+    const day = manilaToday();
+    expect(manilaDayKey("2026-12-11T00:00:00.000Z")).toBe(day);
+    expect(manilaDayKey("2026-12-10T00:00:00.000Z")).not.toBe(day);
+  });
+
+  test("the future check: Dec 12 is after the Manila day at 07:30 on Dec 11, Dec 11 is not", () => {
+    setClock("2026-12-10T23:30:00Z");
+    const today = manilaToday();
+    expect("2026-12-12" > today).toBe(true);
+    expect("2026-12-11" > today).toBe(false);
+    expect("2026-12-10" > today).toBe(false);
+  });
+
+  test("weekends by the day key: Sat Dec 12 and Sun Dec 13 2026, not Fri Dec 11", () => {
+    expect(isWeekendKey("2026-12-11")).toBe(false);
+    expect(isWeekendKey("2026-12-12")).toBe(true);
+    expect(isWeekendKey("2026-12-13")).toBe(true);
+    expect(isWeekendKey("2026-12-14")).toBe(false);
   });
 });
 
