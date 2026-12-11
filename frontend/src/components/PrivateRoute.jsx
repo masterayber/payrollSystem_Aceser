@@ -3,18 +3,29 @@ import PropTypes from "prop-types";
 import { Navigate } from "react-router-dom";
 import { UserContext } from "../context/UserContext";
 import { HOME_PAGE, homePath, pageRole } from "../utils/roles";
-import { CHANGE_PASSWORD_PATH, endSession } from "../utils/session";
+import {
+  CHANGE_PASSWORD_PATH,
+  DATABASE_DOWN_MESSAGE,
+  endSession,
+} from "../utils/session";
 import PageLoading from "./PageLoading/PageLoading";
 
 const INACTIVITY_LIMIT = 60 * 60 * 1000;
 
 const PrivateRoute = ({ children, allowedRoles, pageKey }) => {
-  const { userData, clearSession, loading } = useContext(UserContext);
+  const { userData, clearSession, loading, databaseDown } =
+    useContext(UserContext);
   const token = localStorage.getItem("token");
   const lastActivity = Number(localStorage.getItem("lastActivity"));
 
   if (loading) {
     return <PageLoading />;
+  }
+
+  // The account could not be loaded because the database is down: say so, and keep the
+  // sign-in so a reload opens the page once it is back
+  if (databaseDown && token) {
+    return <PageLoading message={DATABASE_DOWN_MESSAGE} />;
   }
 
   // Idle too long: end the session; the sign-in page shows the inactivity message
