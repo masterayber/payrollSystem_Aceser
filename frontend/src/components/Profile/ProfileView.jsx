@@ -3,7 +3,11 @@ import PropTypes from "prop-types";
 import { IconEye, IconEyeClosed } from "@tabler/icons-react";
 import { formatPeso } from "../../utils/money";
 import { UserContext } from "../../context/UserContext";
-import { isPayHidden, showsPayNotSetBadge } from "../../utils/payVisibility";
+import {
+  isPayHidden,
+  showsPayAwaitingBadge,
+  showsPayNotSetBadge,
+} from "../../utils/payVisibility";
 import Restricted from "../Restricted/Restricted";
 import PayNotSetBadge from "../Restricted/PayNotSetBadge";
 import "./Profile.css";
@@ -179,6 +183,8 @@ const ProfileView = ({
               badge={
                 showsPayNotSetBadge(employment, ownerId, userData?._id) ? (
                   <PayNotSetBadge />
+                ) : showsPayAwaitingBadge(employment, ownerId, userData?._id) ? (
+                  <PayNotSetBadge awaiting />
                 ) : null
               }
             />

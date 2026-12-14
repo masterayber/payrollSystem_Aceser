@@ -11,7 +11,8 @@
 // can't start a round) is the rules'.
 // - POST /                       { userId, amount, effectiveFrom, reason }
 // - GET  /?view=returned|open|decided&year=
-// - GET  /employee/:userId        the profile's card: pay in force, history, requests
+// - GET  /employee/:userId        the profile's card: pay in force, history, requests,
+//                                 and while nothing is open `sendCheck` (C5 choice c)
 // - GET  /:id
 // - POST /:id/cancel              { reason?, round? }
 // - POST /:id/accept-changes      { round? }
@@ -37,7 +38,12 @@ const {
 } = require("../middleware/accessMiddleware");
 const { logActivity } = require("../middleware/activityLog");
 const { isAdminRole, isSuperAdmin } = require("../config/roles");
-const { KINDS, REQUEST_STATUS } = require("../config/approvals");
+const {
+  KINDS,
+  REQUEST_STATUS,
+  STAGE_LABELS,
+  STEP_STATUS,
+} = require("../config/approvals");
 const {
   OWN_RECORD_MESSAGE,
   isOwnLinkedEmployee,
@@ -56,6 +62,8 @@ const {
   MESSAGES,
   stageInSentence,
   payKind,
+  stepHolders,
+  buildChain,
   sendRequest,
   waitingStep,
   actRefusal,
@@ -184,6 +192,35 @@ const approverView = async (request, context, caller) => {
     caller,
     withThirteenth: true,
   });
+};
+
+// The approvals line of the card's "Change basic pay" window (C5 choice c): what a send
+// by `sender` would start now, worked out by the real chain rules. Saves nothing; the
+// figures (amount, date, reason) are checked on Send. { steps, refusal }:
+// - steps: [{ stage, label, name }] in order, without a step skipped as "own pay". The
+//   main account's step (the President's own change) has no holder, so its name is null.
+// - refusal: PC3 (buildChain) or N4, with no steps; else null.
+// N4 is read from the same steps as senderRefusal in utils/payChange.js (not exported):
+// an Admin whose linked employee holds one of them can't send. payChangeApi.test.js
+// checks it against the send route's own refusal.
+const sendCheckFor = (sender, context) => {
+  const built = buildChain(context);
+  if (built.error) return { steps: [], refusal: built.error };
+  const steps = built.chain
+    .filter(({ status }) => status !== STEP_STATUS.SKIPPED)
+    .map(({ stage }) => ({ stage, holders: stepHolders(stage, context) }));
+  const senderApproves = steps.some(({ holders }) =>
+    holders.some((holder) => isOwnLinkedEmployee(sender, holder.userId)),
+  );
+  if (senderApproves) return { steps: [], refusal: MESSAGES.senderApproves };
+  return {
+    steps: steps.map(({ stage, holders }) => ({
+      stage,
+      label: STAGE_LABELS[stage],
+      name: holders[0]?.name ?? null,
+    })),
+    refusal: null,
+  };
 };
 
 // ---- The requester's side ----
@@ -354,8 +391,10 @@ router.get("/approvals", requireAuthenticated, async (req, res) => {
 });
 
 // The profile's "Basic pay" card: the pay in force today (none for a first pay), the
-// history, the open request and every request, newest first. 404 for no such employee,
-// 403 when the person is not on the Admin's pay list.
+// history, the open request and every request, newest first. While nothing is open,
+// `sendCheck` (sendCheckFor) gives the window's approvals line; the key is left out
+// while a request is open. 404 for no such employee, 403 when the person is not on the
+// Admin's pay list.
 router.get("/employee/:userId", requirePayChanges, async (req, res) => {
   try {
     const employee = await loadEmployee(req.params.userId);
@@ -374,6 +413,17 @@ router.get("/employee/:userId", requirePayChanges, async (req, res) => {
     const history = await loadHistory(employee.userId);
     const kind = payKind(employee.job);
     const views = await requesterViews(requests, shared, req.currentUser);
+    const open = views.find((view) => view.open) ?? null;
+    // The same context the send route reads (the chain and the sender only)
+    const sendCheck = open
+      ? null
+      : sendCheckFor(req.currentUser, {
+          ...shared,
+          employee,
+          history,
+          hasOpenRequest: false,
+          senders: [],
+        });
     res.json({
       employee: {
         userId: String(employee.userId),
@@ -387,8 +437,9 @@ router.get("/employee/:userId", requirePayChanges, async (req, res) => {
           ? null
           : currentPay(history, employee.job.basicPay, shared.todayKey),
       history: historyView(history),
-      open: views.find((view) => view.open) ?? null,
+      open,
       requests: views,
+      ...(sendCheck ? { sendCheck } : {}),
     });
   } catch (err) {
     serverError(res, "Error reading the employee's pay changes:", err);

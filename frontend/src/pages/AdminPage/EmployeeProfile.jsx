@@ -26,6 +26,15 @@ import {
   OWN_RECORD_NOTE,
 } from "../../utils/pageAccess";
 import { isPayHidden } from "../../utils/payVisibility";
+import {
+  PAY_CHANGES_TICK,
+  REQUEST_ACTIONS,
+  REQUEST_TEXT,
+  canChangePay,
+  seesPayCard,
+} from "../../utils/payChange";
+import { refusalText } from "../../utils/feedback";
+import { hasTick } from "../../utils/pageAccess";
 import { UserContext } from "../../context/UserContext";
 import { EmployeeContext } from "../../context/EmployeeContext";
 import ProfileHeader from "../../components/Profile/ProfileHeader";
@@ -40,6 +49,8 @@ import ConfirmModal from "../../components/Modals/Confirm/ConfirmModal";
 import ConfirmedMessageModal from "../../components/Modals/Confirmed/ConfirmedMessageModal";
 import ResignEmployeeModal from "../../components/Modals/Resign/ResignEmployeeModal";
 import ThirteenthMonthCard from "../../components/ThirteenthMonth/ThirteenthMonthCard";
+import BasicPayCard from "../../components/Profile/BasicPayCard";
+import PayChangeModal from "../../components/Modals/PayChange/PayChangeModal";
 import "../../components/SettingsComponent/SettingsComponent.css";
 import "../../styles/AdminCSS/EmployeeProfile.css";
 
@@ -72,6 +83,11 @@ const EmployeeProfile = () => {
   const [isResignOpen, setIsResignOpen] = useState(false);
   const [isReinstateOpen, setIsReinstateOpen] = useState(false);
   const [doneMessage, setDoneMessage] = useState("");
+  // The Basic pay card (PR C5): GET /api/pay-changes/employee/:userId, and the window
+  // open on it: { action, request }
+  const [payCard, setPayCard] = useState(null);
+  const [payCardError, setPayCardError] = useState("");
+  const [payWindow, setPayWindow] = useState(null);
 
   // Each request below is sent only with the tick its server route needs
   // (utils/pageAccess.js, canLoad): Page Access "employee-access", Leave Credits
@@ -84,6 +100,11 @@ const EmployeeProfile = () => {
   const canDelete = canDeleteEmployee(userData);
   // An Admin's own linked employee: the server refuses every change, so no buttons
   const isOwnRecord = isOwnLinkedEmployee(userData, userId);
+  // The Basic pay card's request needs the Pay Changes tick (the main account always)
+  // and the person's pay shown to this Admin; it is sent once the profile says so
+  const hasPayChangesTick = hasTick(userData, PAY_CHANGES_TICK);
+  const payHiddenHere = profile ? isPayHidden(profile.jobDescription) : true;
+  const canLoadPayCard = hasPayChangesTick && !payHiddenHere;
 
   const loadProfile = useCallback(async () => {
     // Not found: back to the Employees list, as for a deleted employee
@@ -165,12 +186,29 @@ const EmployeeProfile = () => {
     }
   }, [userId, canLoadProjects]);
 
+  const loadPayCard = useCallback(async () => {
+    if (!canLoadPayCard) return;
+    try {
+      const { data } = await API.get(`/api/pay-changes/employee/${userId}`);
+      setPayCard(data);
+      setPayCardError("");
+    } catch (error) {
+      console.error("Failed to load the basic pay card:", error);
+      setPayCard(null);
+      setPayCardError(refusalText(error, REQUEST_TEXT.loadFailed));
+    }
+  }, [userId, canLoadPayCard]);
+
   useEffect(() => {
     loadProfile();
     loadAccess();
     loadCredits();
     loadLogisticsProjects();
   }, [loadProfile, loadAccess, loadCredits, loadLogisticsProjects]);
+
+  useEffect(() => {
+    loadPayCard();
+  }, [loadPayCard]);
 
   if (!profile) {
     return (
@@ -244,6 +282,33 @@ const EmployeeProfile = () => {
     setIsResignOpen(false);
     await loadProfile();
     setTimeout(() => setDoneMessage(`${fullName} is marked as resigned.`), 300);
+  };
+
+  // The Basic pay card and its window (PR C5)
+  const showsPayCard = seesPayCard(userData, job);
+  const canActOnPay = canChangePay(userData, userId, job);
+
+  const openPayWindow = (action, request) =>
+    setPayWindow({ action, request: request ?? null });
+
+  // After a send or an answer: the card, the profile (its pay line and badge, Edit
+  // Employee's status line) and the shared Employees list
+  const reloadAfterPay = () => {
+    loadPayCard();
+    loadProfile();
+    reloadEmployees();
+  };
+
+  const handlePayDone = (message) => {
+    setPayWindow(null);
+    reloadAfterPay();
+    setTimeout(() => setDoneMessage(message), 300);
+  };
+
+  const handlePayClose = (refused) => {
+    setPayWindow(null);
+    // The request may have moved on meanwhile (409): show it as it is now
+    if (refused) reloadAfterPay();
   };
 
   const handleReinstate = async () => {
@@ -385,6 +450,18 @@ const EmployeeProfile = () => {
           </Card>
         )}
 
+        {/* The Basic pay card (PR C5): the main account, or the Pay Changes tick with
+            this person's pay shown; no buttons on the Admin's own linked employee */}
+        {showsPayCard && (
+          <BasicPayCard
+            card={payCard}
+            error={payCardError}
+            canAct={canActOnPay}
+            isOwnRecord={isOwnRecord}
+            onAction={openPayWindow}
+          />
+        )}
+
         {/* With the 13th month tick only (the Super Admin always). Amounts come
             from the server; pay hidden from this Admin stays Restricted. */}
         {canSeeThirteenthMonth(userData) && (
@@ -463,9 +540,28 @@ const EmployeeProfile = () => {
           onUpdateEmployee={() => {
             loadProfile();
             loadCredits();
-            // Saving a basic pay clears "Pay needs an update" in the shared list too
+            // A new department or position changes who approves a pay change
+            loadPayCard();
             reloadEmployees();
           }}
+          payCard={showsPayCard ? payCard : null}
+          onChangePay={
+            canActOnPay && payCard && !payCard.open
+              ? () => openPayWindow(REQUEST_ACTIONS.SEND, null)
+              : undefined
+          }
+        />
+      )}
+
+      {/* After Edit Employee, so it opens over it */}
+      {payWindow && payCard && canActOnPay && (
+        <PayChangeModal
+          action={payWindow.action}
+          card={payCard}
+          request={payWindow.request}
+          job={job}
+          onClose={handlePayClose}
+          onDone={handlePayDone}
         />
       )}
 
