@@ -6,6 +6,7 @@ import API from "../../api";
 import { UserContext } from "../../context/UserContext";
 import StepTrail from "../../components/Filing/StepTrail";
 import ConfirmedMessageModal from "../../components/Modals/Confirmed/ConfirmedMessageModal";
+import DecidePayChangeModal from "../../components/Modals/PayChange/DecidePayChangeModal";
 import { formatDate } from "../../utils/dateFormatter";
 import { refusalText } from "../../utils/feedback";
 import { homePath } from "../../utils/roles";
@@ -20,6 +21,21 @@ import {
   splitApprovals,
   trailSteps,
 } from "../../utils/filingApprovals";
+import {
+  PAY_ACTIONS,
+  PAY_TAB,
+  PAY_TEXT,
+  employeeLine,
+  jobLine,
+  payCardActions,
+  payCardLines,
+  payLists,
+  payTabCount,
+  payTrail,
+  showsPayTab,
+  statusText,
+  warningLines,
+} from "../../utils/payChange";
 import "../../components/Modals/Modal.css";
 import "../../styles/UserCSS/Approvals.css";
 
@@ -148,12 +164,96 @@ FilingCard.propTypes = {
   onDecide: PropTypes.func.isRequired,
 };
 
+// One pay change (PR C4): whose pay and their job, the old and new pay, from when, the
+// reason, the 13th month effect, when it was sent (never by whom), any warning in the
+// yellow box, the step trail, and Reject, Change and return and Approve while the caller
+// decides it. A request waiting on the caller that they can't decide shows the server's
+// reason where the buttons would be.
+const PayChangeCard = ({ request, waitsOnYou, onDecide }) => {
+  const name = request.employee?.name || PAY_TEXT.unknownEmployee;
+  const job = jobLine(request);
+  const warnings = warningLines(request);
+  const actions = payCardActions(request, { waitsOnYou });
+
+  return (
+    <article className="approvals-card pay-card">
+      <div className="approvals-card-head">
+        <p className="approvals-card-name">{employeeLine(request)}</p>
+        <span className="approvals-status" data-status={request.status}>
+          {statusText(request)}
+        </span>
+      </div>
+      {job && <p className="approvals-card-line">{job}</p>}
+      {payCardLines(request).map((line) => (
+        <p
+          key={line.key}
+          className={
+            line.key === "amount" ? "approvals-card-what" : "approvals-card-line"
+          }
+        >
+          {line.text}
+        </p>
+      ))}
+      {warnings.length > 0 && (
+        <div className="feedback-message warning pay-card-warnings">
+          {warnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </div>
+      )}
+      <StepTrail steps={payTrail(request, { you: waitsOnYou })} />
+
+      {actions.buttons && (
+        <div className="approvals-card-actions">
+          <button
+            type="button"
+            className="btn approvals-button approvals-disapprove"
+            aria-label={`${PAY_TEXT.reject} the pay change for ${name}`}
+            onClick={() => onDecide(PAY_ACTIONS.REJECT, request)}
+          >
+            {PAY_TEXT.reject}
+          </button>
+          <button
+            type="button"
+            className="btn approvals-button approvals-outline"
+            aria-label={`${PAY_TEXT.changeAndReturn}: the pay change for ${name}`}
+            onClick={() => onDecide(PAY_ACTIONS.RETURN, request)}
+          >
+            {PAY_TEXT.changeAndReturn}
+          </button>
+          <button
+            type="button"
+            className="btn approvals-button"
+            aria-label={`${PAY_TEXT.approve} the pay change for ${name}`}
+            onClick={() => onDecide(PAY_ACTIONS.APPROVE, request)}
+          >
+            {PAY_TEXT.approve}
+          </button>
+        </div>
+      )}
+      {actions.reason && (
+        <p className="approvals-card-line pay-card-cannot">{actions.reason}</p>
+      )}
+    </article>
+  );
+};
+
+PayChangeCard.propTypes = {
+  request: PropTypes.object.isRequired,
+  waitsOnYou: PropTypes.bool,
+  onDecide: PropTypes.func.isRequired,
+};
+
 // The employee Approvals page: the leave and overtime filings whose waiting step the
 // caller decides (as its holder, or in the place of a holder on leave), and the ones
 // they already decided. Shown to anyone who holds or may hold a step (`approves`).
+// A third tab, Pay changes, shows only for whoever holds a pay step today (`decidesPay`,
+// PR C4 decision 1(b)): the pay changes waiting on them, and the ones they decided this
+// year.
 const Approvals = () => {
   const { userData } = useContext(UserContext);
   const approves = userData?.approves === true;
+  const decidesPay = showsPayTab(userData);
 
   const [lists, setLists] = useState({ leave: [], overtime: [] });
   const [selectedTab, setSelectedTab] = useState(APPROVAL_TABS[0].key);
@@ -164,6 +264,36 @@ const Approvals = () => {
   const [asking, setAsking] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [doneMessage, setDoneMessage] = useState("");
+  // The Pay changes tab: its two lists, and the decision being asked about
+  // ({ action, request })
+  const [payData, setPayData] = useState({ pending: [], decided: [] });
+  const [payLoading, setPayLoading] = useState(true);
+  const [payLoadError, setPayLoadError] = useState("");
+  const [payAsking, setPayAsking] = useState(null);
+
+  // Both pay lists at once. A failed reload keeps them as they were, under the red box.
+  const loadPayChanges = useCallback(async () => {
+    try {
+      const [pending, decided] = await Promise.all([
+        API.get("/api/pay-changes/approvals?view=pending"),
+        API.get("/api/pay-changes/approvals?view=decided"),
+      ]);
+      setPayData({
+        pending: pending.data?.requests || [],
+        decided: decided.data?.requests || [],
+      });
+      setPayLoadError("");
+    } catch (err) {
+      console.error("Failed to load the pay changes:", err);
+      setPayLoadError(refusalText(err, PAY_TEXT.loadFailed));
+    } finally {
+      setPayLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (approves && decidesPay) loadPayChanges();
+  }, [approves, decidesPay, loadPayChanges]);
 
   // A failed reload keeps the lists as they were, under the red box
   const loadApprovals = useCallback(async () => {
@@ -213,15 +343,50 @@ const Approvals = () => {
     }
   };
 
+  const handlePayDecide = (action, request) => {
+    setActionError("");
+    setPayAsking({ action, request });
+  };
+
+  // Saved: both pay lists reload, then the server's message shows (decided j)
+  const handlePayDecided = async (message) => {
+    setPayAsking(null);
+    await loadPayChanges();
+    setDoneMessage(message);
+  };
+
+  // Approve or Reject refused: the window closes, the refusal shows in the red box, and
+  // the lists reload, since the request moved on (decided i)
+  const handlePayRefused = (message, reachedServer) => {
+    setPayAsking(null);
+    setActionError(message);
+    if (reachedServer) loadPayChanges();
+  };
+
+  // Change and return closed after a refusal inside the form: the lists reload
+  const handlePayClose = (refused) => {
+    setPayAsking(null);
+    if (refused) loadPayChanges();
+  };
+
   // Someone who holds no step and typed the address goes home, as on a page they have
   // no access to
   if (!approves) {
     return <Navigate to={homePath(userData?.role)} replace />;
   }
 
-  const tab =
-    APPROVAL_TABS.find((one) => one.key === selectedTab) ?? APPROVAL_TABS[0];
+  // Leave, Overtime, and Pay changes for a pay step holder (decided a). The page opens
+  // on Leave.
+  const tabs = decidesPay ? [...APPROVAL_TABS, PAY_TAB] : APPROVAL_TABS;
+  const tab = tabs.find((one) => one.key === selectedTab) ?? tabs[0];
+  const onPayTab = tab.key === PAY_TAB.key;
   const { waiting, decided } = splitApprovals(lists[tab.key]);
+  const pay = payLists(payData);
+
+  const tabCount = (key) =>
+    key === PAY_TAB.key
+      ? payTabCount(payData.pending)
+      : splitApprovals(lists[key]).waiting.length;
 
   const renderList = (filings, emptyText) =>
     filings.length === 0 ? (
@@ -237,20 +402,35 @@ const Approvals = () => {
       ))
     );
 
+  // `waitsOnYou`: the "To decide" list holds the requests waiting on the caller now, so
+  // their trail reads "Waiting: you"
+  const renderPayList = (requests, emptyText, waitsOnYou) =>
+    requests.length === 0 ? (
+      <p className="approvals-empty">{emptyText}</p>
+    ) : (
+      requests.map((request) => (
+        <PayChangeCard
+          key={request._id}
+          request={request}
+          waitsOnYou={waitsOnYou}
+          onDecide={handlePayDecide}
+        />
+      ))
+    );
+
+  const shownLoadError = onPayTab ? payLoadError : loadError;
+  const shownLoading = onPayTab ? payLoading : isLoading;
+
   return (
     <div className="main-content approvals-page">
       <div className="data-card approvals-shell">
-        <div className="approvals-header">
-          <h2 className="approvals-title">{APPROVALS_TEXT.title}</h2>
-        </div>
-
         <div
           className="approvals-tabs"
           role="group"
           aria-label="Kinds of request"
         >
-          {APPROVAL_TABS.map((one) => {
-            const count = splitApprovals(lists[one.key]).waiting.length;
+          {tabs.map((one) => {
+            const count = tabCount(one.key);
             return (
               <button
                 key={one.key}
@@ -275,29 +455,47 @@ const Approvals = () => {
           })}
         </div>
 
-        {loadError && <p className="feedback-message error">{loadError}</p>}
+        {shownLoadError && (
+          <p className="feedback-message error">{shownLoadError}</p>
+        )}
         {actionError && <p className="feedback-message error">{actionError}</p>}
 
-        {isLoading ? (
-          <p className="approvals-empty">{APPROVALS_TEXT.loading}</p>
+        {shownLoading ? (
+          <p className="approvals-empty">
+            {onPayTab ? PAY_TEXT.loading : APPROVALS_TEXT.loading}
+          </p>
         ) : (
           <>
             <section className="approvals-section">
               <h4 className="approvals-section-title">
                 {APPROVALS_TEXT.waitingHeading}
               </h4>
-              {renderList(waiting, APPROVALS_TEXT.emptyWaiting)}
+              {onPayTab
+                ? renderPayList(pay.toDecide, PAY_TEXT.emptyPending, true)
+                : renderList(waiting, APPROVALS_TEXT.emptyWaiting)}
             </section>
 
             <section className="approvals-section">
               <h4 className="approvals-section-title">
                 {APPROVALS_TEXT.decidedHeading}
               </h4>
-              {renderList(decided, APPROVALS_TEXT.emptyDecided)}
+              {onPayTab
+                ? renderPayList(pay.decided, PAY_TEXT.emptyDecided, false)
+                : renderList(decided, APPROVALS_TEXT.emptyDecided)}
             </section>
           </>
         )}
       </div>
+
+      {payAsking && (
+        <DecidePayChangeModal
+          action={payAsking.action}
+          request={payAsking.request}
+          onClose={handlePayClose}
+          onDecided={handlePayDecided}
+          onRefused={handlePayRefused}
+        />
+      )}
 
       {asking && (
         <DecideWindow

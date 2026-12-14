@@ -169,6 +169,31 @@ const me = async (who) => {
   expect(res.status).toBe(200);
   return [res.body.user.pendingPayApprovals, res.body.user.returnedPayChanges];
 };
+// The /me reply's user (C4: decidesPay, approves)
+const meUser = async (who) => {
+  const res = await call("get", "/api/auth/me", who);
+  expect(res.status).toBe(200);
+  return res.body.user;
+};
+// The sign-in reply's user, after giving the account a password to sign in with
+const signedIn = async (who) => {
+  const password = "Sign-in-2026";
+  await User.updateOne(
+    { _id: who.id },
+    { $set: { password: bcrypt.hashSync(password, 4) } },
+  );
+  const res = await request(app)
+    .post("/api/auth/login")
+    .send({ username: who.user.username, password });
+  expect(res.status).toBe(200);
+  return res.body.user;
+};
+// decidesPay in the sign-in and the /me replies, with the person's username
+const decidesPay = async (who) => [
+  who.user.username,
+  (await signedIn(who)).decidesPay,
+  (await meUser(who)).decidesPay,
+];
 
 const HR = () => [db.maricel, db.celia, db.gregorio];
 
@@ -1106,6 +1131,68 @@ describe("the badges in the sign-in and /me replies (decided o)", () => {
     expect(await me(rhea)).toEqual([0, 0]);
     await User.updateOne({ _id: rhea.id }, { $set: { payAccess: [db.liza.id], pageAccess: [] } });
     expect(await me(rhea)).toEqual([0, 0]);
+  });
+});
+
+describe("decidesPay in the sign-in and /me replies (C4 decision 1(b), choice q)", () => {
+  it("is true for the HR head, the Vice President and the President, with no pay change request at all", async () => {
+    expect(await PayChangeRequest.countDocuments()).toBe(0);
+    for (const who of HR()) {
+      expect(await decidesPay(who)).toEqual([who.user.username, true, true]);
+    }
+  });
+
+  it("stays true with a Pending request, and the badge counts are unchanged", async () => {
+    await sent(db.angelica);
+    expect(await me(db.maricel)).toEqual([1, 0]);
+    expect(await me(db.celia)).toEqual([0, 0]);
+    for (const who of HR()) {
+      expect(await decidesPay(who)).toEqual([who.user.username, true, true]);
+    }
+  });
+
+  it("is false for a department head, a plain employee, an Admin account and the main account", async () => {
+    for (const who of [db.arnel, db.angelica, rhea, boss]) {
+      expect(await decidesPay(who)).toEqual([who.user.username, false, false]);
+    }
+    // Also with requests waiting: the main account's step and a returned one to answer
+    await sent(db.gregorio, { amount: 90000, effectiveFrom: "2026-11-02", reason: "Review" });
+    const view = await sent(db.angelica);
+    await act(db.maricel, "return", view, { amount: 23500, note: "Lower" });
+    expect(await me(boss)).toEqual([1, 1]);
+    expect(await me(rhea)).toEqual([0, 1]);
+    for (const who of [db.arnel, db.angelica, rhea, boss]) {
+      expect((await meUser(who)).decidesPay).toBe(false);
+    }
+  });
+
+  it("is false for the reliever acting for the HR head on her Approved leave covering today (RA6); she keeps it", async () => {
+    await LeaveApplication.create({
+      userId: db.maricel.id,
+      leaveType: "Leave Without Pay (LWOP)",
+      leaveDetails: "Away",
+      startDate: day(addMonthsKey(manilaToday(), -1)),
+      endDate: day(addMonthsKey(manilaToday(), 1)),
+      status: "Approved",
+      relieverId: db.paolo.id,
+    });
+    // Paolo acts for her on filings, so the Approvals page shows for him
+    expect((await meUser(db.paolo)).approves).toBe(true);
+    expect(await decidesPay(db.paolo)).toEqual(["pgarcia", false, false]);
+    expect(await decidesPay(db.maricel)).toEqual(["msantos", true, true]);
+  });
+
+  it("moves with a change of HR head or title at the next /me", async () => {
+    expect((await meUser(db.maricel)).decidesPay).toBe(true);
+    expect((await meUser(db.angelica)).decidesPay).toBe(false);
+
+    await Dropdown.updateOne({}, { $set: { "departmentHeads.HR": db.angelica.id } });
+    expect((await meUser(db.maricel)).decidesPay).toBe(false);
+    expect((await meUser(db.angelica)).decidesPay).toBe(true);
+
+    await setJob(db.celia, { position: "Board Member" });
+    expect((await meUser(db.celia)).decidesPay).toBe(false);
+    expect((await meUser(db.gregorio)).decidesPay).toBe(true);
   });
 });
 

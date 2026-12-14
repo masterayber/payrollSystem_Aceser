@@ -7,7 +7,8 @@
 //   stored.
 // - The final approval keeps the request open while it writes the pay history, so no
 //   other request can open for the employee before a failed write is put back.
-// - The sign-in and /me badge counts (decided o: read on page load, no live push).
+// - The sign-in and /me badge counts (decided o: read on page load, no live push), and
+//   the decidesPay flag that shows the Approvals page's Pay changes tab (C4).
 // - What the locks read and save (C3): the facts for lockRefusal (loadLockFacts), the
 //   cancel of a deleted employee's open request (rule 28), and the HR head step of a
 //   request whose employee has just become the HR head (saveOwnPaySkips).
@@ -38,6 +39,7 @@ const {
   cancelRequest,
   currentPayUpdates,
   waitingOn,
+  stepHolders,
 } = require("./payChange");
 
 // The Admin tick for the requester's side (decided a)
@@ -319,14 +321,36 @@ const saveOwnPaySkips = async () => {
 
 // ---- Badges (sign-in and /me) ----
 
-// { pendingPayApprovals, returnedPayChanges }:
+// The steps whose holders decide pay (PC1)
+const DECIDER_STAGES = [STAGES.HR_HEAD, STAGES.VICE_PRESIDENT, STAGES.PRESIDENT];
+
+// Whether the person holds a pay step today (C4 decision 1(b), choice q): stepHolders
+// names them as the HR head, the Vice President or the President. A department head or
+// approver holds none (PC2), and a reliever never takes one (RA6).
+const holdsPayStep = (userId, shared) =>
+  DECIDER_STAGES.some((stage) =>
+    stepHolders(stage, shared).some(
+      (holder) => String(holder.userId) === String(userId),
+    ),
+  );
+
+// { pendingPayApprovals, returnedPayChanges, decidesPay }:
 // - pendingPayApprovals: the Pending requests the caller may decide now (an approver's
 //   steps; the main account's step on the President's change)
 // - returnedPayChanges: the requests returned with changes the caller may answer (the
 //   main account: all; an Admin with the "pay-changes" tick: its pay list)
+// - decidesPay (C4): true while the caller holds a pay step today (holdsPayStep), with or
+//   without a Pending request; the Approvals page shows its Pay changes tab for it.
+//   Always false for an Admin and for the main account (it decides on C6's "To approve"
+//   tab). Worked out at each call, never stored: whoever stops being a holder gets false
+//   at the next sign-in or /me.
 // An Admin approves nothing; an Employee answers nothing.
 const loadPayBadges = async (user) => {
-  const badges = { pendingPayApprovals: 0, returnedPayChanges: 0 };
+  const badges = {
+    pendingPayApprovals: 0,
+    returnedPayChanges: 0,
+    decidesPay: false,
+  };
   if (!user) return badges;
 
   if (isAdminRole(user.role)) {
@@ -344,8 +368,11 @@ const loadPayBadges = async (user) => {
     status: REQUEST_STATUS.PENDING,
     userId: { $ne: user._id },
   }).lean();
-  if (pending.length === 0) return badges;
+  // The main account needs the people only to count its steps
+  if (isSuperAdmin(user.role) && pending.length === 0) return badges;
   const shared = await loadShared();
+  if (!isSuperAdmin(user.role)) badges.decidesPay = holdsPayStep(user._id, shared);
+  if (pending.length === 0) return badges;
   const senders = await User.find({
     _id: { $in: [...new Set(pending.flatMap(senderIds))] },
   })

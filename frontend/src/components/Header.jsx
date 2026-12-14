@@ -111,6 +111,10 @@ function Header({ role }) {
       path: "/filing",
     },
     {
+      name: "Approvals",
+      path: "/approvals",
+    },
+    {
       name: "Settings",
       path: "/settings",
     },

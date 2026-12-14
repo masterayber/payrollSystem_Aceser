@@ -46,6 +46,12 @@
   color: var(--neutral-color-70);
 }
 
+/* A pay change sent back to the requester with changes: "↩ Maricel Santos" */
+.step-trail-step[data-state="returned"] .step-trail-text {
+  color: #92400e;
+  font-weight: 600;
+}
+
 /* A step nobody can act on, on the Admin Filing page: "... can't act now: decide here"
    (the red of the app's error messages) */
 .step-trail-step[data-state="stuck"] .step-trail-text {
@@ -59,12 +65,6 @@
   align-items: stretch;
 }
 
-/* The top bar has no title for this page (Header.jsx lists none), so its name and photo
-   would slide to the left: keep them on the right */
-.header > .user-header:only-child {
-  margin-left: auto;
-}
-
 .approvals-page .approvals-shell {
   display: flex;
   flex-direction: column;
@@ -73,11 +73,6 @@
   padding: 20px;
   border-radius: 1rem;
   background: var(--gray-50);
-}
-
-.approvals-page .approvals-title {
-  font-size: 22px;
-  font-weight: 600;
 }
 
 .approvals-page .approvals-shell > .feedback-message {
@@ -228,8 +223,15 @@
   border-color: var(--main-color-4);
 }
 
-.approvals-page .approvals-status[data-status="Disapproved"] {
+.approvals-page .approvals-status[data-status="Disapproved"],
+.approvals-page .approvals-status[data-status="Rejected"] {
   border-color: var(--red-status);
+}
+
+/* A pay change returned with changes (PR C4) */
+.approvals-page .approvals-status[data-status="Returned"] {
+  border-color: #fde68a;
+  color: #92400e;
 }
 
 .approvals-page .approvals-card-actions {
@@ -261,6 +263,40 @@
   background: var(--neutral-color-20);
   color: #991b1b;
   border-color: #991b1b;
+}
+
+/* A pay change's CHANGE AND RETURN: a blue outline between the red Reject and the solid
+   blue Approve */
+.approvals-page .approvals-button.approvals-outline {
+  border: 1px solid var(--default-button-color);
+  background: var(--neutral-color-0);
+  color: var(--default-button-color);
+  box-shadow: none;
+}
+
+.approvals-page .approvals-button.approvals-outline:hover:not(:disabled) {
+  background: var(--neutral-color-20);
+}
+
+/* ---- The Pay changes tab's card (PR C4): the same card as a filing's, plus the
+   warnings in the yellow box and the reason it can't be decided ---- */
+
+.approvals-page .pay-card .pay-card-warnings {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.approvals-page .pay-card .pay-card-warnings p + p {
+  margin-top: 4px;
+}
+
+/* "You can't decide a pay change sent from your Admin account." where the buttons
+   would be */
+.approvals-page .pay-card .pay-card-cannot {
+  margin-top: 6px;
+  color: var(--neutral-color-90);
+  font-weight: 600;
+  text-align: right;
 }
 
 /* Admin Filing's Disapprove X: solid red beside the blue Approve tick */
@@ -312,6 +348,67 @@
 
 .approvals-decide .modal-button.approvals-cancel:hover:not(:disabled) {
   background: var(--neutral-color-20);
+}
+
+/* ---- The pay change decide window (Modals/PayChange/DecidePayChangeModal.jsx): the
+   figures, then the Reason, or the Change and return form ---- */
+
+.pay-decide .pay-decide-figures p + p {
+  margin-top: 4px;
+}
+
+.pay-decide .pay-decide-figures .approvals-decide-what {
+  font-size: 15px;
+}
+
+.pay-decide .pay-decide-form {
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.pay-decide .modal-content > .feedback-message {
+  margin: 16px 0 0;
+}
+
+/* "₱" before the New basic pay */
+.pay-decide .pay-decide-amount {
+  display: flex;
+  align-items: center;
+}
+
+.pay-decide .pay-decide-currency {
+  padding-left: 12px;
+  color: var(--neutral-color-80);
+}
+
+.pay-decide .pay-decide-amount input {
+  padding-left: 6px;
+}
+
+.pay-decide .input-group-signup textarea {
+  display: block;
+  width: 100%;
+  min-height: 80px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+  background: transparent;
+  color: var(--neutral-color-100);
+  font: inherit;
+  resize: vertical;
+}
+
+/* A first basic salary's date, which can't be changed (FP-A) */
+.pay-decide .pay-decide-fixed {
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--border-radius);
+  background: var(--neutral-color-20);
+  color: var(--neutral-color-80);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 /* ---- The line under a row of the Filing tables: where the filing stands (the employee
