@@ -1044,6 +1044,175 @@ describe("the requester's lists and the profile card", () => {
   });
 });
 
+// C5 B1 (choice c): the card's `sendCheck`, the approvals line of the "Change basic pay"
+// window, worked out by the real chain rules while nothing is open
+describe("C5 B1: sendCheck on the profile card", () => {
+  const card = (who, by = boss) =>
+    call("get", `/api/pay-changes/employee/${who.id}`, by);
+  const sendCheckOf = async (who, by = boss) => {
+    const res = await card(who, by);
+    expect(res.status).toBe(200);
+    return res.body.sendCheck;
+  };
+  const step = (stage, label, who) => ({ stage, label, name: who.name });
+  // The Admin linked to the HR head (roles plan decision 11)
+  const msantosAdmin = () =>
+    account({
+      username: "msantos.admin",
+      role: "Admin",
+      pageAccess: ["pay-changes"],
+      payAccess: [db.angelica.id, db.celia.id],
+      linkedEmployeeId: db.maricel.id,
+    });
+
+  it("Angelica's names the HR head, the Vice President and the President, in order", async () => {
+    expect(await sendCheckOf(db.angelica)).toEqual({
+      steps: [
+        step("HrHead", "HR head", db.maricel),
+        step("VicePresident", "Vice President", db.celia),
+        step("President", "President", db.gregorio),
+      ],
+      refusal: null,
+    });
+    // An Admin with the tick and Angelica on its pay list gets the same line
+    expect(await sendCheckOf(db.angelica, rhea)).toEqual(await sendCheckOf(db.angelica));
+  });
+
+  it("the HR head's own leaves out her step; the Vice President's is the President only", async () => {
+    expect(await sendCheckOf(db.maricel)).toEqual({
+      steps: [
+        step("VicePresident", "Vice President", db.celia),
+        step("President", "President", db.gregorio),
+      ],
+      refusal: null,
+    });
+    expect(await sendCheckOf(db.celia)).toEqual({
+      steps: [step("President", "President", db.gregorio)],
+      refusal: null,
+    });
+  });
+
+  it("the President's own is the main account's step, with no name", async () => {
+    expect(await sendCheckOf(db.gregorio)).toEqual({
+      steps: [{ stage: "SuperAdmin", label: "Main account", name: null }],
+      refusal: null,
+    });
+  });
+
+  it("PC3: with no HR head, the send route's refusal and no steps", async () => {
+    await Dropdown.updateOne({}, { $unset: { "departmentHeads.HR": "" } });
+    expect(await sendCheckOf(db.angelica)).toEqual({
+      steps: [],
+      refusal: "No one can approve this change: the HR department has no head.",
+    });
+    const res = await send(db.angelica, EXAMPLE_A);
+    expect([res.status, res.body.message]).toEqual([409, MESSAGES.noHrHead]);
+  });
+
+  it("N4: for the Admin linked to the HR head, the send route's refusal; the Vice President's own still has its line", async () => {
+    const linked = await msantosAdmin();
+    expect(await sendCheckOf(db.angelica, linked)).toEqual({
+      steps: [],
+      refusal:
+        "Your linked employee approves this change. Another Admin or the main account must send it.",
+    });
+    const res = await send(db.angelica, EXAMPLE_A, linked);
+    expect([res.status, res.body.message]).toEqual([403, MESSAGES.senderApproves]);
+    // Maricel holds no step of Celia's change
+    expect(await sendCheckOf(db.celia, linked)).toEqual({
+      steps: [step("President", "President", db.gregorio)],
+      refusal: null,
+    });
+  });
+
+  it("is left out while a request is open (returned included), and back once it is cancelled", async () => {
+    const view = await sent(db.angelica);
+    let res = await card(db.angelica);
+    expect(res.body.open).toMatchObject({ _id: view._id });
+    expect(res.body).not.toHaveProperty("sendCheck");
+
+    await act(db.maricel, "return", view, { amount: 23500, note: "Lower" });
+    res = await card(db.angelica);
+    expect(res.body.open).toMatchObject({ _id: view._id, status: "Returned" });
+    expect(res.body).not.toHaveProperty("sendCheck");
+
+    await answer("cancel", view);
+    res = await card(db.angelica);
+    expect(res.body.open).toBeNull();
+    expect(res.body.sendCheck.steps).toHaveLength(3);
+  });
+
+  it("saves nothing, and a caller without the person on its pay list gets no line (403)", async () => {
+    await sendCheckOf(db.angelica);
+    expect(await PayChangeRequest.countDocuments()).toBe(0);
+    const res = await card(db.maricel, rhea);
+    expect([res.status, res.body]).toEqual([
+      403,
+      {
+        message: "This employee's pay is not shared with you.",
+        code: "PAY_NOT_SHARED",
+      },
+    ]);
+  });
+});
+
+// C5 B2 (choice l): `jobDescription.openPayChange` on the Employees list and the profile,
+// only where the pay is shown, and left out when nothing is open
+describe("C5 B2: openPayChange on the Employees list and profile", () => {
+  const listRow = async (who, by = boss) => {
+    const res = await call("get", "/api/employee/employees", by);
+    expect(res.status).toBe(200);
+    return res.body.find((row) => String(row._id) === who.id);
+  };
+  const profileJob = async (who, by = boss) => {
+    const res = await call("get", `/api/employee/employees/${who.id}`, by);
+    expect(res.status).toBe(200);
+    return res.body.jobDescription;
+  };
+
+  it("the open request's kind, Change or First, on the list row and the profile", async () => {
+    await sent(db.angelica);
+    const pia = await newHire();
+    await sent(pia, FIRST_PAY);
+
+    expect((await listRow(db.angelica)).jobDescription.openPayChange).toBe("Change");
+    expect((await profileJob(db.angelica)).openPayChange).toBe("Change");
+    expect((await listRow(pia)).jobDescription.openPayChange).toBe("First");
+    expect((await profileJob(pia)).openPayChange).toBe("First");
+  });
+
+  it("is left out when nothing is open, and again once the request is cancelled", async () => {
+    expect((await listRow(db.angelica)).jobDescription).not.toHaveProperty("openPayChange");
+    expect(await profileJob(db.angelica)).not.toHaveProperty("openPayChange");
+
+    const view = await sent(db.angelica);
+    // Someone else's open request adds nothing to Carlo's row
+    expect((await listRow(db.carlo)).jobDescription).not.toHaveProperty("openPayChange");
+    await answer("cancel", view);
+    expect((await listRow(db.angelica)).jobDescription).not.toHaveProperty("openPayChange");
+    expect(await profileJob(db.angelica)).not.toHaveProperty("openPayChange");
+  });
+
+  it("N7: left out of a row redacted for an Admin without the person on its pay list; there for one with it", async () => {
+    await sent(db.angelica);
+    const other = await account({
+      username: "ops.admin",
+      role: "Admin",
+      pageAccess: ["employees"],
+      payAccess: [db.carlo.id],
+    });
+    const row = await listRow(db.angelica, other);
+    expect(row.jobDescription).toMatchObject({ basicPay: null, payHidden: true });
+    expect(row.jobDescription).not.toHaveProperty("openPayChange");
+    const job = await profileJob(db.angelica, other);
+    expect(job).toMatchObject({ basicPay: null, payHidden: true });
+    expect(job).not.toHaveProperty("openPayChange");
+
+    // Rhea has Angelica on its pay list: the list shows it (the list needs no tick)
+    expect((await listRow(db.angelica, rhea)).jobDescription.openPayChange).toBe("Change");
+  });
+});
+
 describe("the approvers' list (N6, decision 8)", () => {
   it("waiting on the caller now, then decided by them; with the 13th month effect and no requester's name", async () => {
     const view = await sent(db.angelica, EXAMPLE_A, rhea);

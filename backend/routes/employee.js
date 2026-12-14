@@ -12,6 +12,7 @@ const User = require("../models/authUsers");
 const Employee = require("../models/employees");
 const Settings = require("../models/settings");
 const BasicPayChange = require("../models/basicPayChange");
+const PayChangeRequest = require("../models/payChangeRequest");
 
 const {
   checkJobDetails,
@@ -92,9 +93,22 @@ const router = express.Router();
 // (rule 24) or be marked resigned (rule 25). A head who resigns or is deleted just
 // leaves the slot empty. Deleting an employee cancels their open request (rule 28).
 // Edit can't empty a basic pay on record (FP1, 400).
+//
+// "Pay awaiting approval" (C5 choice l): where the pay is shown, the list and profile
+// give `jobDescription.openPayChange`, the open request's kind ("First" or "Change");
+// the key is left out when nothing is open, and on a redacted row.
 const requireEmployeesPage = requireAdminPage("employees");
 const notOwnRecord = (param) =>
   refuseOwnLinkedEmployee((req) => req.params[param]);
+
+// The job description as the scope may see it (jobFor), with `openPayChange` when a
+// request is open (`openKind`, else null) and the pay is shown
+const jobWithOpenPayChange = (scope, userId, job, openKind) => {
+  const shown = jobFor(scope, userId, job);
+  return openKind && canSeePay(scope, userId)
+    ? { ...shown, openPayChange: openKind }
+    : shown;
+};
 
 // Router for getting all the employees data. Only active employees, unless
 // ?includeResigned=true (the Employees page lists resigned employees at the bottom).
@@ -164,10 +178,22 @@ router.get("/employees", requireAdmin, async (req, res) => {
     ]);
 
     const scope = payScope(req.currentUser);
+    // One read of every open pay change request: account id -> kind
+    const openRequests = await PayChangeRequest.find({ open: true })
+      .select("userId kind")
+      .lean();
+    const openKinds = new Map(
+      openRequests.map((one) => [String(one.userId), one.kind]),
+    );
     res.status(200).json(
       employees.map((row) => ({
         ...row,
-        jobDescription: jobFor(scope, row._id, row.jobDescription),
+        jobDescription: jobWithOpenPayChange(
+          scope,
+          row._id,
+          row.jobDescription,
+          openKinds.get(String(row._id)) ?? null,
+        ),
       })),
     );
   } catch (err) {
@@ -184,12 +210,13 @@ router.get("/employees/:userId", requireEmployeesPage, async (req, res) => {
       return res.status(400).json({ message: "Invalid user id" });
     }
 
-    const [user, employee, settings] = await Promise.all([
+    const [user, employee, settings, openRequest] = await Promise.all([
       User.findById(userId)
         .select("username email role status profilePhoto createdAt lastLogin")
         .lean(),
       Employee.findOne({ userId }).lean(),
       Settings.findOne({ userId }).select("general.jobDescription").lean(),
+      PayChangeRequest.findOne({ userId, open: true }).select("kind").lean(),
     ]);
 
     if (!user || isAdminRole(user.role)) {
@@ -201,23 +228,28 @@ router.get("/employees/:userId", requireEmployeesPage, async (req, res) => {
     res.status(200).json({
       ...user,
       employee: employee || {},
-      jobDescription: jobFor(payScope(req.currentUser), userId, {
-        designation: job.designation || "",
-        department: job.department || "",
-        position: job.position || "",
-        employmentType: job.employmentType || "",
-        startDate: job.startDate || "",
-        regularizationDate: job.regularizationDate || "",
-        basicPay: job.basicPay ?? null,
-        payNotSet: job.payNotSet === true,
-        vacationLeaveOpening: job.vacationLeaveOpening || 0,
-        resignationDate: job.resignationDate || "",
-        resignationReason: job.resignationReason || "",
-        schedule: {
-          timeIn: job.schedule?.timeIn || "",
-          timeOut: job.schedule?.timeOut || "",
+      jobDescription: jobWithOpenPayChange(
+        payScope(req.currentUser),
+        userId,
+        {
+          designation: job.designation || "",
+          department: job.department || "",
+          position: job.position || "",
+          employmentType: job.employmentType || "",
+          startDate: job.startDate || "",
+          regularizationDate: job.regularizationDate || "",
+          basicPay: job.basicPay ?? null,
+          payNotSet: job.payNotSet === true,
+          vacationLeaveOpening: job.vacationLeaveOpening || 0,
+          resignationDate: job.resignationDate || "",
+          resignationReason: job.resignationReason || "",
+          schedule: {
+            timeIn: job.schedule?.timeIn || "",
+            timeOut: job.schedule?.timeOut || "",
+          },
         },
-      }),
+        openRequest?.kind ?? null,
+      ),
     });
   } catch (err) {
     console.error("Error fetching employee:", err);

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useContext, useState, useEffect } from "react";
 import ReactDOM from "react-dom";
 import "../Modal.css";
 import Dropdown from "../../Dropdown/Dropdown";
@@ -12,24 +12,52 @@ import API from "../../../api";
 import { manilaToday, toManilaDate } from "../../../utils/cutoff";
 import { checkPassword, PASSWORD_HINT } from "../../../utils/password";
 import {
-  isPayChanged,
   isPayHidden,
   RESTRICTED_LABEL,
   RESTRICTED_TITLE,
 } from "../../../utils/payVisibility";
+import {
+  REQUEST_TEXT,
+  canChangePay,
+  departmentNote,
+  editPayLine,
+  payTitle,
+  seesPayCard,
+} from "../../../utils/payChange";
+import { UserContext } from "../../../context/UserContext";
 import "../../Restricted/Restricted.css";
+import "../../Profile/BasicPayCard.css";
 
 // `canDelete`: show Delete Employee (the main account only; the caller decides,
 // so the form needs no user lookup of its own)
+// Basic pay (pay change approval, PR C5 decision 1(a)): shown as text and never sent;
+// it changes only through a pay change request. `payCard` is the profile's Basic pay
+// card reply (null while it is not loaded, or without the Pay Changes tick);
+// `onChangePay` opens the "Change basic pay" window over this one.
 const EditEmployeeModal = ({
   employee,
   onClose,
   onUpdateEmployee,
   canDelete = false,
+  payCard = null,
+  onChangePay,
 }) => {
-  // Pay the Super Admin has not shared with this Admin: shown as "Restricted" and
-  // never sent, so saving other changes leaves it untouched
+  const { userData } = useContext(UserContext);
+  // Pay the Super Admin has not shared with this Admin: shown as "Restricted"
   const payHidden = isPayHidden(employee.jobDescription);
+  const fullName = `${employee.firstName ?? ""} ${employee.lastName ?? ""}`.trim();
+  // The pay as text, with one status line while a pay change is open
+  const payLine = editPayLine(employee.jobDescription, payCard);
+  // "Change basic pay" / "Set basic pay" while nothing is open (choice k)
+  const showsPayButton =
+    Boolean(onChangePay) &&
+    Boolean(payCard) &&
+    !payCard.open &&
+    canChangePay(userData, employee._id, employee.jobDescription);
+  const needsPayTick =
+    !payHidden && !seesPayCard(userData, employee.jobDescription);
+  // While a pay change is open the department can't change (the server's lock, rule 21)
+  const lockNote = departmentNote(employee.jobDescription, payCard, fullName);
   const [isPasswordResetOpen, setIsPasswordResetOpen] = useState(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -57,7 +85,6 @@ const EditEmployeeModal = ({
       regularizationDate: employee.jobDescription.regularizationDate
         ? toManilaDate(employee.jobDescription.regularizationDate)
         : "",
-      basicPay: employee.jobDescription.basicPay ?? "",
       vacationLeaveOpening: employee.jobDescription.vacationLeaveOpening ?? 0,
       schedule: {
         timeIn: employee.jobDescription.schedule.timeIn || "",
@@ -90,12 +117,7 @@ const EditEmployeeModal = ({
   const handleChange = (e) => {
     const { name, value } = e.target;
     if (
-      [
-        "startDate",
-        "regularizationDate",
-        "basicPay",
-        "vacationLeaveOpening",
-      ].includes(name)
+      ["startDate", "regularizationDate", "vacationLeaveOpening"].includes(name)
     ) {
       setEditEmployee((prev) => ({
         ...prev,
@@ -263,15 +285,7 @@ const EditEmployeeModal = ({
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Basic pay goes only when the editor changed it: the server clears "Pay not
-    // set" on any sent basic pay, so a schedule-only save must not send it
-    const sendsPay =
-      !payHidden &&
-      isPayChanged(
-        employee.jobDescription.basicPay,
-        editEmployee.jobDescription.basicPay,
-      );
-
+    // No basic pay is sent: it changes only through a pay change request (C5)
     const payload = {
       ...editEmployee,
       designation: editEmployee.jobDescription.designation,
@@ -280,7 +294,6 @@ const EditEmployeeModal = ({
       employmentType: editEmployee.jobDescription.employmentType,
       startDate: editEmployee.jobDescription.startDate,
       regularizationDate: editEmployee.jobDescription.regularizationDate,
-      ...(sendsPay ? { basicPay: editEmployee.jobDescription.basicPay } : {}),
       vacationLeaveOpening: editEmployee.jobDescription.vacationLeaveOpening,
       timeIn: editEmployee.jobDescription.schedule.timeIn,
       timeOut: editEmployee.jobDescription.schedule.timeOut,
@@ -480,11 +493,20 @@ const EditEmployeeModal = ({
               <div className="label-container">
                 <label>Department</label> <span className="required">*</span>
               </div>
-              <Dropdown
-                options={[...dropdownOptions.departments]}
-                value={editEmployee.jobDescription.department}
-                onSelect={(value) => handleDropdownChange("department", value)}
-              />
+              {lockNote ? (
+                <>
+                  <p className="pay-text-box" aria-disabled="true">
+                    {editEmployee.jobDescription.department}
+                  </p>
+                  <p className="pay-field-note">{lockNote}</p>
+                </>
+              ) : (
+                <Dropdown
+                  options={[...dropdownOptions.departments]}
+                  value={editEmployee.jobDescription.department}
+                  onSelect={(value) => handleDropdownChange("department", value)}
+                />
+              )}
             </div>
 
             <div className="input-container">
@@ -557,10 +579,10 @@ const EditEmployeeModal = ({
 
             <div className="input-container">
               <div className="label-container">
-                <label>Basic Pay (monthly, PHP)</label>
+                <span>Basic Pay (monthly, PHP)</span>
               </div>
-              <div className="input-group-signup">
-                {payHidden ? (
+              {payHidden ? (
+                <div className="input-group-signup">
                   <input
                     type="text"
                     className="restricted-input"
@@ -569,18 +591,26 @@ const EditEmployeeModal = ({
                     aria-label="Basic pay (restricted)"
                     readOnly
                   />
-                ) : (
-                  <input
-                    type="number"
-                    name="basicPay"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={editEmployee.jobDescription.basicPay}
-                    onChange={handleChange}
-                  />
-                )}
-              </div>
+                </div>
+              ) : (
+                <>
+                  <p className="pay-text-box">{payLine}</p>
+                  {showsPayButton && (
+                    <div className="pay-text-actions">
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={onChangePay}
+                      >
+                        {payTitle(payCard.kind)}
+                      </button>
+                    </div>
+                  )}
+                  {needsPayTick && (
+                    <p className="pay-field-note">{REQUEST_TEXT.needsTick}</p>
+                  )}
+                </>
+              )}
             </div>
           </div>
 
@@ -750,4 +780,6 @@ EditEmployeeModal.propTypes = {
   onClose: PropTypes.func.isRequired,
   onUpdateEmployee: PropTypes.func.isRequired,
   canDelete: PropTypes.bool,
+  payCard: PropTypes.object,
+  onChangePay: PropTypes.func,
 };

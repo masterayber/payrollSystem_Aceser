@@ -10,6 +10,7 @@ import API from "../../api";
 import { activeFirst, matchesEmployeeSearch } from "../../utils/employees";
 import { manilaToday } from "../../utils/cutoff";
 import {
+  isPayAwaiting,
   isPayNotSet,
   PAY_NOT_SET_FILTER,
 } from "../../utils/payVisibility";
@@ -264,6 +265,9 @@ const Employees = () => {
                     </span>
                   )}
                 {isPayNotSet(employee.jobDescription) && <PayNotSetBadge />}
+                {isPayAwaiting(employee.jobDescription) && (
+                  <PayNotSetBadge awaiting />
+                )}
               </p>
             </article>
             <article className="table-content-container">

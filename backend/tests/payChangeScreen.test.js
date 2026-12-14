@@ -10,31 +10,67 @@
 // filingApprovalsScreen.test.js). The figures are the brief's three worked examples
 // (section 4), with the real thirteenthMonth(). The routes are proved in
 // payChangeApi.test.js and payChangeAccess.test.js.
+// C5 (brief "2026-12-14 C5 pay change request screen", section 3, rules R1 to R11) adds
+// the sender's side at the end: who may send, the "Change basic pay" window's live lines
+// (checked against the server's own figures and warnings), what each action sends, the
+// returned line on both sides, the profile's Basic pay card, Edit Employee's pay box, the
+// "Pay awaiting approval" badge, and that Edit Employee sends no basic pay.
 import {
   MAX_PAY_TEXT,
   PAY_ACTIONS,
+  PAY_CHANGES_TICK,
   PAY_TAB,
   PAY_TEXT,
+  PAY_WARNINGS,
+  REQUEST_ACTIONS,
+  REQUEST_TEXT,
   amountInput,
   amountLine,
+  answerBody,
+  answerWindow,
+  approvalsLine,
+  canChangePay,
   canConfirm,
+  canSendPay,
+  cardActions,
+  changeLine,
   dateLine,
+  dateTag,
   decideBody,
   decideUrl,
+  departmentNote,
+  earlierLine,
+  earlierRequests,
+  editPayLine,
   employeeLine,
+  historyLines,
   jobLine,
   newestFirst,
+  openRequestLines,
   payCardActions,
   payCardLines,
+  payDateRange,
   payDoneMessage,
+  payFormLines,
+  payFormStart,
+  payInForceOn,
   payLists,
   payTabCount,
+  payTitle,
   payTrail,
   payWindow,
   percentText,
   reasonLine,
+  requestDoneMessage,
+  requestUrl,
+  resendBody,
   returnFormStart,
+  returnedLine,
   roundLine,
+  seesPayCard,
+  sendBody,
+  sendRefusal,
+  sendWarnings,
   sentLine,
   showsPayTab,
   statusText,
@@ -42,22 +78,44 @@ import {
   warningLines,
 } from "../../frontend/src/utils/payChange";
 import { APPROVAL_TABS } from "../../frontend/src/utils/filingApprovals";
+import {
+  PAY_AWAITING_LABEL,
+  PAY_NOT_SET_LABEL,
+  isPayAwaiting,
+  isPayNotSet,
+  showsPayAwaitingBadge,
+  showsPayNotSetBadge,
+} from "../../frontend/src/utils/payVisibility";
 
 const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
-const { MAX_REASON } = require("../config/approvals");
+const { MAX_REASON, STAGE_LABELS } = require("../config/approvals");
 const {
   MESSAGES,
+  addMonthsKey,
+  payKind,
+  checkPayChangeRequest,
+  stepHolders,
+  buildChain,
   sendRequest,
   approveRequest,
   rejectRequest,
   returnRequest,
   acceptChanges,
+  resendRequest,
+  declineChanges,
+  cancelRequest,
+  currentPay,
+  lockRefusal,
   waitingStep,
   seenRefusal,
   requestView,
+  historyView,
 } = require("../utils/payChange");
+const {
+  isOwnLinkedEmployee: serverOwnLinked,
+} = require("../utils/linkedEmployee");
 
 const id = () => new mongoose.Types.ObjectId();
 const day = (key) => new Date(`${key}T00:00:00Z`);
@@ -702,5 +760,651 @@ describe("S11: the top bar title", () => {
     expect(employeeTitles[1]).toMatch(/name: "Approvals",\s*path: "\/approvals",/);
     const adminTitles = header.match(/const adminMenuTitles = \[([\s\S]*?)\];/);
     expect(adminTitles[1]).not.toContain("/approvals");
+  });
+});
+
+// ======== C5: the sender's side (rules R1 to R11) ========
+
+// The sender's names: Rhea's account reads "Admin Demo" on admin screens (decided h)
+const SENDER_NAMES = new Map([...NAMES, [String(RHEA._id), "Admin Demo"]]);
+const senderNames = (userId) => SENDER_NAMES.get(String(userId)) ?? null;
+
+// A request as the requester's side shows it (routes/payChanges.js requesterViews, with
+// the 13th month tick)
+const senderView = (request, context) =>
+  asJson(
+    requestView(request, context, {
+      forAdmin: true,
+      nameOf: senderNames,
+      withThirteenth: true,
+    }),
+  );
+
+// The card reply's `sendCheck`, from the same rules as the route's sendCheckFor
+// (buildChain, stepHolders, N4); the route itself is proved in payChangeApi.test.js B1
+const sendCheckOf = (context, sender = RHEA) => {
+  const built = buildChain(context);
+  if (built.error) return { steps: [], refusal: built.error };
+  const steps = built.chain
+    .filter(({ status }) => status !== "Skipped")
+    .map(({ stage }) => ({ stage, holders: stepHolders(stage, context) }));
+  const approves = steps.some(({ holders }) =>
+    holders.some((holder) => serverOwnLinked(sender, holder.userId)),
+  );
+  if (approves) return { steps: [], refusal: MESSAGES.senderApproves };
+  return {
+    steps: steps.map(({ stage, holders }) => ({
+      stage,
+      label: STAGE_LABELS[stage],
+      name: holders[0]?.name ?? null,
+    })),
+    refusal: null,
+  };
+};
+
+// GET /api/pay-changes/employee/:userId as the route builds it
+const cardFor = (context, requests = [], sender = RHEA) => {
+  const views = requests.map((request) => senderView(request, context));
+  const open = views.find((view) => view.open) ?? null;
+  const { employee } = context;
+  const kind = payKind(employee.job);
+  return asJson({
+    employee: {
+      userId: String(employee.userId),
+      name: employee.name,
+      employeeId: employee.employeeId,
+      status: employee.status,
+    },
+    kind,
+    currentPay:
+      kind === "First"
+        ? null
+        : currentPay(context.history, employee.job.basicPay, context.todayKey),
+    history: historyView(context.history),
+    open,
+    requests: views,
+    ...(open ? {} : { sendCheck: sendCheckOf(context, sender) }),
+  });
+};
+
+const piaCtx = contextFor(pia);
+const C5_REASON = "HANDTEST C5 annual review";
+const form = (amount, effectiveFrom = "", reason = C5_REASON) => ({
+  amount,
+  effectiveFrom,
+  reason,
+});
+const ON = { today: TODAY };
+
+// Carlo's request returned by Maricel at 25,500 with a note (the hand test's step 8)
+const carloReturned = () => {
+  const stored = carloSent();
+  return after(
+    stored,
+    returnRequest(
+      stored,
+      asCaller(maricel),
+      { amount: 25500, note: "HANDTEST C5 budget cap" },
+      carloCtx,
+    ),
+  );
+};
+
+describe("R1: who may change pay (canChangePay)", () => {
+  const job = { basicPay: 22000 };
+  const withTick = { _id: RHEA._id, role: "Admin", allowedPages: [PAY_CHANGES_TICK] };
+
+  test("the main account, and an Admin with the Pay Changes tick", () => {
+    expect(PAY_CHANGES_TICK).toBe("pay-changes");
+    expect(canChangePay({ role: "Super Admin" }, angelica.userId, job)).toBe(true);
+    expect(canChangePay(withTick, angelica.userId, job)).toBe(true);
+    expect(seesPayCard(withTick, job)).toBe(true);
+  });
+
+  test("not without the tick, or before the ticks have loaded", () => {
+    const noTick = { role: "Admin", allowedPages: ["employees", "thirteenth-month"] };
+    expect(canChangePay(noTick, angelica.userId, job)).toBe(false);
+    expect(seesPayCard(noTick, job)).toBe(false);
+    expect(canChangePay({ role: "Admin" }, angelica.userId, job)).toBe(false);
+    expect(canChangePay(null, angelica.userId, job)).toBe(false);
+  });
+
+  test("not when the pay is hidden (Restricted), card included", () => {
+    const hidden = { basicPay: null, payHidden: true };
+    expect(canChangePay(withTick, angelica.userId, hidden)).toBe(false);
+    expect(seesPayCard(withTick, hidden)).toBe(false);
+  });
+
+  test("not on the Admin's own linked employee, whose card shows without buttons", () => {
+    const linked = { ...withTick, linkedEmployeeId: String(angelica.userId) };
+    expect(canChangePay(linked, String(angelica.userId), job)).toBe(false);
+    expect(seesPayCard(linked, job)).toBe(true);
+    expect(canChangePay(linked, String(carlo.userId), job)).toBe(true);
+  });
+});
+
+describe("R2: the button and the window's title", () => {
+  test("Set basic pay for a first basic salary, else Change basic pay", () => {
+    expect(payTitle("First")).toBe("Set basic pay");
+    expect(payTitle("Change")).toBe("Change basic pay");
+    expect(payTitle(undefined)).toBe("Change basic pay");
+  });
+
+  test("the window's heading, current pay and dates", () => {
+    const carloCard = cardFor(carloCtx);
+    const lines = payFormLines(REQUEST_ACTIONS.SEND, carloCard, form(""), ON);
+    expect(lines.title).toBe("Change basic pay: Carlo Mercado (AC-012)");
+    expect(lines.currentPay).toBe("Current pay ₱24,000.00");
+    expect(lines.firstDate).toBe("");
+    expect(payFormLines(REQUEST_ACTIONS.RESEND, carloCard, form(""), ON).title).toBe(
+      "Edit and resend: Carlo Mercado (AC-012)",
+    );
+
+    // A first basic salary: no picker, the start date shown (FP-A)
+    const first = payFormLines(REQUEST_ACTIONS.SEND, cardFor(piaCtx), form("20000"), {
+      ...ON,
+      startKey: "2026-08-03T00:00:00.000Z",
+    });
+    expect(first.title).toBe("Set basic pay: Pia New");
+    expect(first.currentPay).toBe("");
+    expect(first.firstDate).toBe("Takes effect on the start date, Aug 3, 2026");
+    expect(first.tag).toBe("");
+    expect(REQUEST_TEXT.firstDateHint).toBe(
+      "To change it, correct the start date in Edit employment.",
+    );
+  });
+
+  test("the picker: start date to 6 months ahead (the server's limit), or the last working day", () => {
+    expect(
+      payDateRange({ startDate: "2025-09-01T00:00:00.000Z" }, "Active", TODAY),
+    ).toEqual({ min: "2025-09-01", max: addMonthsKey(TODAY, 6) });
+    expect(addMonthsKey(TODAY, 6)).toBe("2027-06-14");
+    expect(
+      payDateRange(
+        { startDate: day("2026-06-01"), resignationDate: day("2026-10-16") },
+        "Resigned",
+        TODAY,
+      ),
+    ).toEqual({ min: "2026-06-01", max: "2026-10-16" });
+    // A month-end day rolls to the last day, as on the server
+    expect(payDateRange({}, "Active", "2026-08-31").max).toBe(
+      addMonthsKey("2026-08-31", 6),
+    );
+  });
+
+  test("Send waits for the pay, the day (not for a first pay) and the reason", () => {
+    const carloCard = cardFor(carloCtx);
+    expect(canSendPay(REQUEST_ACTIONS.SEND, carloCard, form("", "", ""))).toBe(false);
+    expect(canSendPay(REQUEST_ACTIONS.SEND, carloCard, form("26000", "", C5_REASON))).toBe(
+      false,
+    );
+    expect(canSendPay(REQUEST_ACTIONS.SEND, carloCard, form("26000", "2026-12-21", " "))).toBe(
+      false,
+    );
+    expect(canSendPay(REQUEST_ACTIONS.SEND, carloCard, form("26000", "2026-12-21"))).toBe(true);
+    expect(canSendPay(REQUEST_ACTIONS.SEND, cardFor(piaCtx), form("20000"))).toBe(true);
+  });
+});
+
+describe("R3: the tag", () => {
+  test("Backdated before today, From today on today, Future after", () => {
+    expect(dateTag("2026-10-11", TODAY)).toBe("Backdated");
+    expect(dateTag("2026-12-13", TODAY)).toBe("Backdated");
+    expect(dateTag(TODAY, TODAY)).toBe("From today");
+    expect(dateTag("2026-12-21", TODAY)).toBe("Future");
+    expect(dateTag("", TODAY)).toBe("");
+    expect(dateTag("2026-02-30", TODAY)).toBe("");
+    expect(
+      payFormLines(REQUEST_ACTIONS.SEND, cardFor(angelicaCtx), form("24000", "2026-10-11"), ON)
+        .tag,
+    ).toBe("Backdated");
+  });
+});
+
+describe("R4: the change against the pay in force on that day", () => {
+  test("the worked examples: Angelica, Carlo, Liza", () => {
+    expect(changeLine(cardFor(angelicaCtx), form("24000", "2026-10-11"))).toBe(
+      "₱22,000.00 → ₱24,000.00 (+₱2,000.00, +9.09%)",
+    );
+    expect(changeLine(cardFor(carloCtx), form("26,000.00", "2026-12-21"))).toBe(
+      "₱24,000.00 → ₱26,000.00 (+₱2,000.00, +8.33%)",
+    );
+    expect(changeLine(cardFor(carloCtx), form("25500", "2026-12-21"))).toBe(
+      "₱24,000.00 → ₱25,500.00 (+₱1,500.00, +6.25%)",
+    );
+    expect(changeLine(cardFor(lizaCtx), form("19200", "2026-10-12"))).toBe(
+      "₱18,000.00 → ₱19,200.00 (+₱1,200.00, +6.67%)",
+    );
+    expect(changeLine(cardFor(angelicaCtx), form("20000", "2026-10-11"))).toBe(
+      "₱22,000.00 → ₱20,000.00 (-₱2,000.00, -9.09%)",
+    );
+  });
+
+  test("with history, the pay in force on the day picked, as the server reads it", () => {
+    const history = [
+      { amount: 22000, effectiveFrom: day("2025-09-01"), source: "Baseline" },
+      { amount: 25000, effectiveFrom: day("2027-01-01"), source: "Approved" },
+    ];
+    const context = { ...angelicaCtx, history };
+    const card = cardFor(context);
+    for (const [dayKey, amount] of [
+      ["2025-09-01", 23000],
+      ["2026-10-11", 24000],
+      ["2027-01-01", 24000],
+      ["2027-02-01", 24000],
+    ]) {
+      const server = checkPayChangeRequest(change(amount, dayKey), context);
+      expect(server.error).toBeUndefined();
+      expect(payInForceOn(card, dayKey)).toBe(server.previousAmount);
+    }
+    expect(changeLine(card, form("24000", "2027-02-01"))).toBe(
+      "₱25,000.00 → ₱24,000.00 (-₱1,000.00, -4.00%)",
+    );
+  });
+
+  test("a first pay shows the amount only; nothing until the figures are in", () => {
+    expect(changeLine(cardFor(piaCtx), form("20000"))).toBe("First basic pay: ₱20,000.00");
+    expect(changeLine(cardFor(piaCtx), form("20000"))).not.toMatch(/→|%/);
+    expect(changeLine(cardFor(angelicaCtx), form("", "2026-10-11"))).toBe("");
+    expect(changeLine(cardFor(angelicaCtx), form("24000", ""))).toBe("");
+    expect(changeLine(cardFor(angelicaCtx), form("24k", "2026-10-11"))).toBe("");
+  });
+});
+
+describe("R5: the warnings before sending, the server's warningsFor", () => {
+  test("the same texts on the same figures", () => {
+    const cases = [
+      [angelicaCtx, change(40000, "2026-10-11"), [MESSAGES.largeChange]],
+      [angelicaCtx, change(24000, "2025-12-01"), [MESSAGES.earlierYear("2025")]],
+      [
+        angelicaCtx,
+        change(40000, "2025-12-01"),
+        [MESSAGES.largeChange, MESSAGES.earlierYear("2025")],
+      ],
+      // Exactly 50% is not more than 50%
+      [angelicaCtx, change(33000, "2026-10-11"), []],
+      [angelicaCtx, change(24000, "2026-10-11"), []],
+      [carloCtx, change(10000, "2026-12-21"), [MESSAGES.largeChange]],
+    ];
+    for (const [context, body, expected] of cases) {
+      const server = checkPayChangeRequest(body, context);
+      expect(server.error).toBeUndefined();
+      expect(server.warnings).toEqual(expected);
+      const shown = sendWarnings(
+        cardFor(context),
+        form(String(body.amount), body.effectiveFrom),
+        ON,
+      );
+      expect(shown).toEqual(server.warnings);
+    }
+    expect(PAY_WARNINGS.largeChange).toBe(MESSAGES.largeChange);
+    expect(PAY_WARNINGS.earlierYear("2025")).toBe(MESSAGES.earlierYear("2025"));
+  });
+
+  test("a first pay counts from the start date (FP-A); nothing before the figures are in", () => {
+    const server = checkPayChangeRequest({ amount: 20000, reason: "Hired" }, piaCtx);
+    expect(server.warnings).toEqual([]);
+    expect(
+      sendWarnings(cardFor(piaCtx), form("20000"), { ...ON, startKey: "2026-08-03" }),
+    ).toEqual(server.warnings);
+    expect(sendWarnings(cardFor(angelicaCtx), form("", "2025-12-01"), ON)).toEqual([]);
+  });
+});
+
+describe("R6: the approvals line from sendCheck", () => {
+  test("the four shapes of choice c", () => {
+    expect(approvalsLine(sendCheckOf(angelicaCtx))).toBe(
+      "Approvals: Maricel Santos (HR head), then Celia Navarro (Vice President), then Gregorio Esguerra (President)",
+    );
+    expect(approvalsLine(sendCheckOf(contextFor(maricel)))).toBe(
+      "Approvals: Celia Navarro (Vice President), then Gregorio Esguerra (President)",
+    );
+    expect(approvalsLine(sendCheckOf(contextFor(celia)))).toBe(
+      "Approvals: Gregorio Esguerra (President)",
+    );
+    expect(approvalsLine(sendCheckOf(contextFor(gregorio)))).toBe(
+      "Approvals: the main account",
+    );
+  });
+
+  test("with a refusal: no line, the server's words in red, and Send greyed", () => {
+    const noHead = {
+      ...angelicaCtx,
+      dropdown: { ...DROPDOWN, departmentHeads: { Procurement: arnel.userId } },
+    };
+    const card = cardFor(noHead);
+    expect(approvalsLine(card.sendCheck)).toBe("");
+    expect(sendRefusal(card.sendCheck)).toBe(
+      "No one can approve this change: the HR department has no head.",
+    );
+    const filled = form("24000", "2026-10-11");
+    expect(canSendPay(REQUEST_ACTIONS.SEND, card, filled)).toBe(false);
+    expect(payFormLines(REQUEST_ACTIONS.SEND, card, filled, ON).refusal).toBe(
+      MESSAGES.noHrHead,
+    );
+
+    // N4: an Admin linked to Maricel's employee record
+    const linked = { ...RHEA, linkedEmployeeId: maricel.userId };
+    const n4 = cardFor(angelicaCtx, [], linked);
+    expect(sendRefusal(n4.sendCheck)).toBe(
+      "Your linked employee approves this change. Another Admin or the main account must send it.",
+    );
+    expect(sendRequest(linked, EXAMPLE_A, angelicaCtx).error).toBe(sendRefusal(n4.sendCheck));
+    expect(canSendPay(REQUEST_ACTIONS.SEND, n4, filled)).toBe(false);
+
+    // Without a refusal Send can go
+    expect(sendRefusal(cardFor(angelicaCtx).sendCheck)).toBe("");
+    expect(canSendPay(REQUEST_ACTIONS.SEND, cardFor(angelicaCtx), filled)).toBe(true);
+  });
+
+  test("no sendCheck while a request is open, and none for Edit and resend", () => {
+    const card = cardFor(carloCtx, [carloReturned()]);
+    expect(card).not.toHaveProperty("sendCheck");
+    expect(approvalsLine(card.sendCheck)).toBe("");
+    const lines = payFormLines(
+      REQUEST_ACTIONS.RESEND,
+      card,
+      payFormStart(REQUEST_ACTIONS.RESEND, card.open),
+      ON,
+    );
+    expect(lines.approvals).toBe("");
+    expect(lines.refusal).toBe("");
+  });
+});
+
+describe("R7: what each action sends", () => {
+  test("Send: { userId, amount, effectiveFrom, reason }, trimmed; the server takes it", () => {
+    const card = cardFor(angelicaCtx);
+    const body = sendBody(card, form(" 24,000 ", "2026-10-11", `  ${C5_REASON}  `));
+    expect(body).toEqual({
+      userId: String(angelica.userId),
+      amount: 24000,
+      effectiveFrom: "2026-10-11",
+      reason: C5_REASON,
+    });
+    expect(sendRequest(RHEA, body, angelicaCtx).error).toBeUndefined();
+    expect(requestUrl(REQUEST_ACTIONS.SEND)).toBe("/api/pay-changes");
+  });
+
+  test("a first pay sends no effectivity date (FP-A)", () => {
+    const body = sendBody(cardFor(piaCtx), form("22000", "2026-09-01"));
+    expect(body).toEqual({ userId: String(pia.userId), amount: 22000, reason: C5_REASON });
+    expect(sendRequest(RHEA, body, piaCtx).error).toBeUndefined();
+  });
+
+  test("Edit and resend: opens with the returned figures; always the amount and date, the reason only if changed, and the round", () => {
+    const stored = carloReturned();
+    const view = senderView(stored, carloCtx);
+    const start = payFormStart(REQUEST_ACTIONS.RESEND, view);
+    expect(start).toEqual({
+      amount: "25,500.00",
+      effectiveFrom: "2026-12-21",
+      reason: "HANDTEST C4 annual review",
+    });
+    expect(payFormStart(REQUEST_ACTIONS.SEND, view)).toEqual(form("", "", ""));
+
+    const same = resendBody(view, start);
+    expect(same).toEqual({ amount: 25500, effectiveFrom: "2026-12-21", round: 1 });
+    expect(resendRequest(stored, RHEA, same, carloCtx).error).toBeUndefined();
+
+    const edited = resendBody(view, { ...start, amount: "25,600", reason: " Budget " });
+    expect(edited).toEqual({
+      amount: 25600,
+      effectiveFrom: "2026-12-21",
+      reason: "Budget",
+      round: 1,
+    });
+    expect(resendRequest(stored, RHEA, edited, carloCtx).error).toBeUndefined();
+    expect(seenRefusal(stored, null, edited, { required: false })).toBeNull();
+    expect(requestUrl(REQUEST_ACTIONS.RESEND, view)).toBe(
+      `/api/pay-changes/${view._id}/resend`,
+    );
+  });
+
+  test("Accept, Decline and Cancel: the round, and the note or reason only if typed", () => {
+    const stored = carloReturned();
+    const view = senderView(stored, carloCtx);
+    expect(answerBody(REQUEST_ACTIONS.ACCEPT, view, "ignored")).toEqual({ round: 1 });
+    expect(answerBody(REQUEST_ACTIONS.DECLINE, view, "   ")).toEqual({ round: 1 });
+    expect(answerBody(REQUEST_ACTIONS.DECLINE, view, " Too low ")).toEqual({
+      note: "Too low",
+      round: 1,
+    });
+    expect(answerBody(REQUEST_ACTIONS.CANCEL, view, "")).toEqual({ round: 1 });
+    expect(answerBody(REQUEST_ACTIONS.CANCEL, view, "Sent by mistake")).toEqual({
+      reason: "Sent by mistake",
+      round: 1,
+    });
+    expect(acceptChanges(stored, RHEA, carloCtx).error).toBeUndefined();
+    expect(
+      declineChanges(stored, RHEA, answerBody(REQUEST_ACTIONS.DECLINE, view, "x"), carloCtx)
+        .error,
+    ).toBeUndefined();
+    expect(
+      cancelRequest(stored, RHEA, answerBody(REQUEST_ACTIONS.CANCEL, view, "x"), carloCtx)
+        .error,
+    ).toBeUndefined();
+    expect(
+      [REQUEST_ACTIONS.ACCEPT, REQUEST_ACTIONS.DECLINE, REQUEST_ACTIONS.CANCEL].map((action) =>
+        requestUrl(action, view),
+      ),
+    ).toEqual([
+      `/api/pay-changes/${view._id}/accept-changes`,
+      `/api/pay-changes/${view._id}/decline-changes`,
+      `/api/pay-changes/${view._id}/cancel`,
+    ]);
+  });
+
+  test("the done window: the server's message, then the warnings", () => {
+    expect(
+      requestDoneMessage({
+        message: "Pay change sent for approval.",
+        warnings: [MESSAGES.largeChange],
+      }),
+    ).toBe("Pay change sent for approval. The change is more than 50%.");
+    expect(requestDoneMessage({ message: "Pay change sent for approval again." })).toBe(
+      "Pay change sent for approval again.",
+    );
+  });
+});
+
+describe("R8: the returned line, on both sides", () => {
+  test("Returned by Maricel Santos (HR head) with ₱25,500.00 from Dec 21, 2026. Note: ...", () => {
+    const stored = carloReturned();
+    const line =
+      "Returned by Maricel Santos (HR head) with ₱25,500.00 from Dec 21, 2026. Note: HANDTEST C5 budget cap";
+    expect(returnedLine(senderView(stored, carloCtx))).toBe(line);
+
+    // The approver's Decided card (decision 2(a)), through payCardLines
+    const approverCard = viewFor(stored, carloCtx, maricel);
+    expect(payCardLines(approverCard, TODAY).at(-1)).toEqual({ key: "returned", text: line });
+    expect(payCardLines(approverCard, TODAY).map((one) => one.text).join("\n")).not.toContain(
+      "Admin Demo",
+    );
+  });
+
+  test("only while the current round is returned", () => {
+    const stored = carloReturned();
+    const round2 = after(stored, acceptChanges(stored, RHEA, carloCtx));
+    expect(returnedLine(senderView(round2, carloCtx))).toBe("");
+    expect(payCardLines(viewFor(round2, carloCtx, maricel), TODAY).at(-1).key).toBe("round");
+    expect(returnedLine(senderView(carloSent(), carloCtx))).toBe("");
+  });
+
+  test("the Accept, Decline and Cancel windows' words (choice h)", () => {
+    const view = senderView(carloReturned(), carloCtx);
+    expect(answerWindow(REQUEST_ACTIONS.ACCEPT, view)).toMatchObject({
+      question:
+        "Send it for approval again with ₱25,500.00 from Dec 21, 2026? It starts again at the HR head.",
+      confirm: "Accept changes",
+      field: "",
+    });
+    expect(answerWindow(REQUEST_ACTIONS.DECLINE, view)).toMatchObject({
+      question: "Decline the changes? The request is cancelled.",
+      field: "Note",
+      danger: true,
+    });
+    expect(answerWindow(REQUEST_ACTIONS.CANCEL, view)).toMatchObject({
+      question: "Cancel this pay change? Nothing changes in the pay.",
+      confirm: "Cancel request",
+      field: "Reason",
+    });
+  });
+
+  test("the sender's card: the open request, its buttons, the history and earlier requests", () => {
+    const card = cardFor(angelicaCtx, [angelicaSent()]);
+    expect(card.open.status).toBe("Pending");
+    expect(openRequestLines(card.open, TODAY).map((line) => line.text)).toEqual([
+      "₱22,000.00 → ₱24,000.00 (+9.09%)",
+      "From Oct 11, 2026 (Backdated)",
+      "Reason: HANDTEST C4 annual review",
+      "13th month 2026: ₱22,000.00 → ₱22,446.97",
+      "Sent by Admin Demo on Dec 14",
+    ]);
+    expect(texts(card.open)).toEqual(["Waiting: Maricel Santos", "Vice President", "President"]);
+    expect(cardActions(card, true)).toEqual([REQUEST_ACTIONS.CANCEL]);
+    expect(cardActions(card, false)).toEqual([]);
+    expect(cardActions(cardFor(angelicaCtx), true)).toEqual([REQUEST_ACTIONS.SEND]);
+    expect(cardActions(cardFor(carloCtx, [carloReturned()]), true)).toEqual([
+      REQUEST_ACTIONS.ACCEPT,
+      REQUEST_ACTIONS.RESEND,
+      REQUEST_ACTIONS.DECLINE,
+    ]);
+
+    const history = [
+      { amount: 22000, effectiveFrom: day("2025-09-01"), source: "Baseline" },
+      { amount: 24000, effectiveFrom: day("2026-10-11"), source: "Approved" },
+    ];
+    expect(historyLines(cardFor({ ...angelicaCtx, history }))).toEqual([
+      "₱22,000.00 from Sep 1, 2025 until Oct 10, 2026 (starting pay)",
+      "₱24,000.00 from Oct 11, 2026",
+    ]);
+
+    const stored = angelicaSent();
+    const cancelled = after(stored, cancelRequest(stored, RHEA, {}, angelicaCtx));
+    const closed = cardFor(angelicaCtx, [cancelled]);
+    expect(closed.open).toBeNull();
+    expect(earlierRequests(closed).map(earlierLine)).toEqual([
+      "Cancelled · ₱22,000.00 → ₱24,000.00 (+9.09%) · From Oct 11, 2026",
+    ]);
+  });
+});
+
+describe("R9: Edit Employee's pay box and Department note", () => {
+  const angelicaJob = { basicPay: 22000, department: "HR" };
+
+  test("the pay as text; one status line while a request is open", () => {
+    expect(editPayLine(angelicaJob, cardFor(angelicaCtx))).toBe("₱22,000.00");
+    expect(editPayLine(angelicaJob, null)).toBe("₱22,000.00");
+
+    const open = cardFor(angelicaCtx, [angelicaSent()]);
+    expect(editPayLine({ ...angelicaJob, openPayChange: "Change" }, open)).toBe(
+      "₱22,000.00. Pay change open: waiting for Maricel Santos (HR head).",
+    );
+    expect(editPayLine({ basicPay: 24000, openPayChange: "Change" }, cardFor(carloCtx, [carloReturned()]))).toBe(
+      "₱24,000.00. Returned with changes: answer it on the Basic pay card.",
+    );
+    // Without the card (no tick): from openPayChange alone
+    expect(editPayLine({ ...angelicaJob, openPayChange: "Change" }, null)).toBe(
+      "₱22,000.00. Pay change open.",
+    );
+    // A first basic salary waiting
+    const piaOpen = cardFor(piaCtx, [sent(piaCtx, { amount: 22000, reason: "Hired" })]);
+    expect(
+      editPayLine({ basicPay: 0, payNotSet: true, openPayChange: "First" }, piaOpen),
+    ).toBe("Not set. Pay change open: waiting for Maricel Santos (HR head).");
+    // With no HR head now, the step in words
+    const noHead = {
+      ...angelicaCtx,
+      dropdown: { ...DROPDOWN, departmentHeads: { Procurement: arnel.userId } },
+    };
+    expect(editPayLine(angelicaJob, cardFor(noHead, [angelicaSent()]))).toBe(
+      "₱22,000.00. Pay change open: waiting for the HR head.",
+    );
+  });
+
+  test("Department greyed with the server's lock message while open; the card wins once loaded", () => {
+    const open = cardFor(angelicaCtx, [angelicaSent()]);
+    const note = departmentNote({ ...angelicaJob, openPayChange: "Change" }, open, "Angelica Ramos");
+    expect(note).toBe(
+      "Angelica Ramos's department can't change while a pay change is open. Wait for it to be decided, or cancel it.",
+    );
+    expect(note).toBe(MESSAGES.departmentLocked("Angelica Ramos"));
+    expect(note).toBe(
+      lockRefusal({ name: "Angelica Ramos", hasOpenRequest: true }, { movedFrom: "HR" }).error,
+    );
+    expect(departmentNote({ ...angelicaJob, openPayChange: "Change" }, null, "Angelica Ramos")).toBe(
+      note,
+    );
+    expect(departmentNote(angelicaJob, cardFor(angelicaCtx), "Angelica Ramos")).toBe("");
+    // Cancelled meanwhile: the reloaded card says nothing is open
+    expect(
+      departmentNote({ ...angelicaJob, openPayChange: "Change" }, cardFor(angelicaCtx), "Angelica Ramos"),
+    ).toBe("");
+    expect(REQUEST_TEXT.needsTick).toBe("Changing basic pay needs the Pay Changes tick.");
+  });
+});
+
+describe("R10: the Pay awaiting approval badge", () => {
+  test("while a first basic salary is open, instead of Pay needs an update", () => {
+    const rowena = { basicPay: null, payNotSet: true, openPayChange: "First" };
+    expect(PAY_AWAITING_LABEL).toBe("Pay awaiting approval");
+    expect(PAY_NOT_SET_LABEL).toBe("Pay needs an update");
+    expect(isPayAwaiting(rowena)).toBe(true);
+    expect(isPayNotSet(rowena)).toBe(false);
+
+    const notSent = { basicPay: null, payNotSet: true };
+    expect(isPayAwaiting(notSent)).toBe(false);
+    expect(isPayNotSet(notSent)).toBe(true);
+
+    // An ordinary open change gets no badge; hidden pay never shows one
+    expect(isPayAwaiting({ basicPay: 22000, openPayChange: "Change" })).toBe(false);
+    expect(isPayAwaiting({ payHidden: true, openPayChange: "First" })).toBe(false);
+  });
+
+  test("the Dashboard count and the filter leave them out; the profile badge is never on your own record", () => {
+    const rows = [
+      { basicPay: null, payNotSet: true, openPayChange: "First" },
+      { basicPay: null, payNotSet: true },
+      { basicPay: 22000 },
+    ];
+    expect(rows.filter(isPayNotSet)).toHaveLength(1);
+    expect(rows.filter(isPayAwaiting)).toHaveLength(1);
+    const rowena = rows[0];
+    expect(showsPayAwaitingBadge(rowena, "owner", "viewer")).toBe(true);
+    expect(showsPayAwaitingBadge(rowena, "owner", "owner")).toBe(false);
+    expect(showsPayNotSetBadge(rowena, "owner", "viewer")).toBe(false);
+  });
+
+  test("the list and the profile place it", () => {
+    const read = (file) =>
+      fs.readFileSync(path.join(__dirname, "../../frontend/src", file), "utf8");
+    expect(read("pages/AdminPage/Employees.jsx")).toContain(
+      "isPayAwaiting(employee.jobDescription) && (",
+    );
+    expect(read("components/Profile/ProfileView.jsx")).toContain("<PayNotSetBadge awaiting />");
+  });
+});
+
+describe("R11: Edit Employee sends no basic pay", () => {
+  const read = (file) =>
+    fs.readFileSync(path.join(__dirname, "../../frontend/src", file), "utf8");
+
+  test("no basicPay in its form or its request, and the pay shown as text", () => {
+    const modal = read("components/Modals/EditEmployee/EditEmployeeModal.jsx");
+    expect(modal).not.toMatch(/basicPay\s*:/);
+    expect(modal).not.toContain('name="basicPay"');
+    expect(modal).not.toContain("isPayChanged");
+    expect(modal).toContain("editPayLine(employee.jobDescription, payCard)");
+    expect(modal).toContain('<p className="pay-text-box">{payLine}</p>');
+  });
+
+  test("the pay windows are inside the page: no browser pop-up", () => {
+    for (const file of [
+      "components/Modals/PayChange/PayChangeModal.jsx",
+      "components/Profile/BasicPayCard.jsx",
+    ]) {
+      expect(read(file)).not.toMatch(/\b(alert|confirm|prompt)\(/);
+    }
   });
 });
