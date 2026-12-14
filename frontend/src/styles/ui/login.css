@@ -70,11 +70,7 @@ body:has(.ui-v2.login-v2) {
   left: -140px;
   width: 560px;
   height: 560px;
-  background: radial-gradient(
-    circle,
-    #3b6fb6 0%,
-    rgba(59, 111, 182, 0) 70%
-  );
+  background: radial-gradient(circle, #3b6fb6 0%, rgba(59, 111, 182, 0) 70%);
   opacity: 0.75;
   animation: login-hero-drift-a 24s ease-in-out infinite alternate;
 }
@@ -84,11 +80,7 @@ body:has(.ui-v2.login-v2) {
   bottom: -180px;
   width: 520px;
   height: 520px;
-  background: radial-gradient(
-    circle,
-    #2f6fd0 0%,
-    rgba(47, 111, 208, 0) 70%
-  );
+  background: radial-gradient(circle, #2f6fd0 0%, rgba(47, 111, 208, 0) 70%);
   opacity: 0.6;
   animation: login-hero-drift-b 30s ease-in-out infinite alternate;
 }
@@ -98,11 +90,7 @@ body:has(.ui-v2.login-v2) {
   left: 46%;
   width: 380px;
   height: 380px;
-  background: radial-gradient(
-    circle,
-    #7fa6dc 0%,
-    rgba(127, 166, 220, 0) 70%
-  );
+  background: radial-gradient(circle, #7fa6dc 0%, rgba(127, 166, 220, 0) 70%);
   opacity: 0.35;
   animation: login-hero-drift-c 20s ease-in-out infinite alternate;
 }
@@ -539,7 +527,6 @@ body:has(.ui-v2.login-v2) {
   font-size: 24px;
   font-weight: var(--ui-weight-semibold);
   line-height: var(--ui-leading-title);
-  text-align: left;
   text-transform: none;
 }
 
@@ -654,7 +641,6 @@ body:has(.ui-v2.login-v2) {
    only their spacing and alignment follow the card */
 .ui-v2.login-v2 .login-form .feedback-message {
   margin: 0;
-  text-align: left;
 }
 
 /* Sign Up on the left, Forgot Password? on the right, words as written */
