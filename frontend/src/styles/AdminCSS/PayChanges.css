@@ -1,0 +1,26 @@
+/* The admin Pay Changes page (PR C6). Its tabs, tab counts, cards, buttons and step
+   trail come from the Approvals page (styles/UserCSS/Approvals.css, choice q); only
+   what is new is here. Group U9 restyles it later. */
+
+/* Decided: "Year [ 2026 ]" above the list */
+.pay-changes-page .pay-changes-year {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pay-changes-page .pay-changes-year-label {
+  color: var(--neutral-color-100);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pay-changes-page .pay-changes-year .dropdown-container {
+  width: 140px;
+}
+
+/* A closed request's outcome: "Approved by Gregorio Esguerra (President) on Dec 15" */
+.pay-changes-page .approvals-card .pay-changes-outcome {
+  color: var(--neutral-color-100);
+  font-weight: 600;
+}
