@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { useNavigate, useLocation } from "react-router-dom";
 import { UserContext } from "../context/UserContext";
 import { isAdminRole } from "../utils/roles";
+import { sidebarPayCount } from "../utils/payChangesPage";
 import {
   IconLayoutDashboard,
   IconUserSquare,
@@ -28,6 +29,7 @@ import {
   IconArrowsExchange,
   IconAdjustments,
   IconRubberStamp,
+  IconReportMoney,
 } from "@tabler/icons-react";
 
 // A page counts as showing on its own path and on paths below it (/employees/:userId)
@@ -167,6 +169,11 @@ function Sidebar({ role, allowedPages }) {
       >
         {item.icon}
         <span>{item.name}</span>
+        {item.count > 0 && (
+          <span className="sidebar-count" aria-label={`${item.count} waiting`}>
+            {item.count}
+          </span>
+        )}
       </button>
     );
   };
@@ -236,6 +243,15 @@ function Sidebar({ role, allowedPages }) {
           key: "employees",
           path: "/employees",
           icon: <IconUserSquare stroke={1.75} />,
+        },
+        {
+          // With the Pay Changes tick (the main account always); its count is the pay
+          // changes waiting on the viewer (PR C6 decision 1(a))
+          name: "Pay Changes",
+          key: "pay-changes",
+          path: "/pay-changes",
+          icon: <IconReportMoney stroke={1.75} />,
+          count: sidebarPayCount(userData),
         },
         {
           name: "Deductions",

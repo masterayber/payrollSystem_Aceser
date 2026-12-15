@@ -57,7 +57,7 @@ const {
 } = require("../utils/payVisibility");
 const { payChangeNote } = require("../utils/activityLog");
 const { checkYear } = require("../utils/thirteenthMonth");
-const { manilaToday } = require("../utils/leaveCredits");
+const { manilaToday, toDateKey } = require("../utils/leaveCredits");
 const {
   MESSAGES,
   stageInSentence,
@@ -393,8 +393,9 @@ router.get("/approvals", requireAuthenticated, async (req, res) => {
 // The profile's "Basic pay" card: the pay in force today (none for a first pay), the
 // history, the open request and every request, newest first. While nothing is open,
 // `sendCheck` (sendCheckFor) gives the window's approvals line; the key is left out
-// while a request is open. 404 for no such employee, 403 when the person is not on the
-// Admin's pay list.
+// while a request is open. `employee` carries the job's startDate and resignationDate as
+// day keys or null (C6 choice k: the Pay Changes page's Edit and resend reads them). 404
+// for no such employee, 403 when the person is not on the Admin's pay list.
 router.get("/employee/:userId", requirePayChanges, async (req, res) => {
   try {
     const employee = await loadEmployee(req.params.userId);
@@ -430,6 +431,8 @@ router.get("/employee/:userId", requirePayChanges, async (req, res) => {
         name: employee.name,
         employeeId: employee.employeeId,
         status: employee.status,
+        startDate: toDateKey(employee.job.startDate) || null,
+        resignationDate: toDateKey(employee.job.resignationDate) || null,
       },
       kind,
       currentPay:

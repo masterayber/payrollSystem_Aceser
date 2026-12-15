@@ -15,6 +15,10 @@
 // (checked against the server's own figures and warnings), what each action sends, the
 // returned line on both sides, the profile's Basic pay card, Edit Employee's pay box, the
 // "Pay awaiting approval" badge, and that Edit Employee sends no basic pay.
+// C6 (brief "2026-12-14 C6 pay changes page", section 3, rules P1 to P12) adds the admin
+// Pay Changes page at the very end (frontend/src/utils/payChangesPage.js): its tabs and
+// counts, the sidebar's count, the list addresses, the rows and their outcome line, the
+// row buttons, Edit and resend from the page, the year picker and the empty texts.
 import {
   MAX_PAY_TEXT,
   PAY_ACTIONS,
@@ -86,6 +90,30 @@ import {
   showsPayAwaitingBadge,
   showsPayNotSetBadge,
 } from "../../frontend/src/utils/payVisibility";
+import {
+  ACTION_WORDS,
+  PAGE_TABS,
+  PAGE_TEXT,
+  cardUrl,
+  decidedYearOptions,
+  defaultDecidedYear,
+  emptyText,
+  initialTabs,
+  listUrl,
+  openingTab,
+  outcomeLine,
+  pageTabs,
+  profilePath,
+  rowActions,
+  rowCard,
+  sidebarPayCount,
+  tabCount,
+} from "../../frontend/src/utils/payChangesPage";
+import {
+  currentManilaYear,
+  getThirteenthMonthYearOptions,
+} from "../../frontend/src/utils/thirteenthMonth";
+import { OWN_RECORD_NOTE } from "../../frontend/src/utils/pageAccess";
 
 const fs = require("fs");
 const path = require("path");
@@ -1406,5 +1434,628 @@ describe("R11: Edit Employee sends no basic pay", () => {
     ]) {
       expect(read(file)).not.toMatch(/\b(alert|confirm|prompt)\(/);
     }
+  });
+});
+
+// ======== C6: the Pay Changes page (rules P1 to P12) ========
+
+// The rows are the requester's lists (GET /api/pay-changes?view=returned|open|decided,
+// routes/payChanges.js requesterViews) and the main account's To approve list (GET
+// /api/pay-changes/approvals?view=pending, approverView), built by the server's own
+// requestView and passed through JSON. The figures are the brief's worked examples
+// (section 4), with the real thirteenthMonth(). The routes are proved in
+// payChangeApi.test.js (B3, B4 and the lists) and payChangeAccess.test.js (N1 to N4).
+const { DECLINED_REASON, DELETED_REASON } = require("../utils/payChange");
+const { toDateKey } = require("../utils/leaveCredits");
+
+const readFrontend = (file) =>
+  fs.readFileSync(path.join(__dirname, "../../frontend/src", file), "utf8");
+
+// The hand test's day (Tue Dec 15, 2026): everything is sent and closed that morning
+const C6_TODAY = "2026-12-15";
+const DEC_15 = at(C6_TODAY);
+const c6Change = (amount, effectiveFrom, reason) => ({
+  amount,
+  effectiveFrom,
+  reason: `HANDTEST C6 ${reason}`,
+});
+
+// Names as the requester's lists give them: Rhea's account "Admin Demo", the main
+// account "admin" (its username, choice u)
+const C6_NAMES = new Map([...SENDER_NAMES, [String(MAIN._id), "admin"]]);
+const c6Names = (userId) => C6_NAMES.get(String(userId)) ?? null;
+
+// Who opens the page
+const MAIN_USER = { _id: String(MAIN._id), role: "Super Admin" };
+const DEMO_ADMIN = {
+  _id: String(RHEA._id),
+  role: "Admin",
+  allowedPages: ["employees", "thirteenth-month", PAY_CHANGES_TICK],
+};
+
+// The examples' contexts on Dec 15; Gregorio (AC-001) at ₱150,000 since Jan 6, 2025
+const c6Ctx = (who) => contextFor(who, { todayKey: C6_TODAY, now: DEC_15 });
+const angelicaC6 = c6Ctx(angelica);
+const carloC6 = c6Ctx(carlo);
+const lizaC6 = c6Ctx(liza);
+const gregorioC6 = (() => {
+  const context = c6Ctx(gregorio);
+  return {
+    ...context,
+    employee: {
+      ...context.employee,
+      employeeId: "AC-001",
+      job: { ...context.employee.job, basicPay: 150000, startDate: day("2025-01-06") },
+    },
+  };
+})();
+
+const sentBy = (sender, context, body) => {
+  const result = sendRequest(sender, body, context);
+  expect(result.error).toBeUndefined();
+  return { _id: id(), ...result.fields };
+};
+
+// A row of Returned to you, Open or Decided; `thirteenth` is the 13th month tick
+const pageView = (request, context, { thirteenth = true } = {}) =>
+  asJson(
+    requestView(request, context, {
+      forAdmin: true,
+      nameOf: c6Names,
+      withThirteenth: thirteenth,
+    }),
+  );
+
+// A row of the main account's To approve
+const toApproveView = (request, context) =>
+  asJson(
+    requestView(request, context, {
+      forAdmin: true,
+      nameOf: c6Names,
+      caller: MAIN,
+      withThirteenth: true,
+    }),
+  );
+
+// GET /api/pay-changes/employee/:userId as the route answers now: the card, its
+// employee with startDate and resignationDate as day keys or null (C6 choice k)
+const pageCardFor = (context, requests = []) => {
+  const card = cardFor(context, requests);
+  const { job } = context.employee;
+  return asJson({
+    ...card,
+    employee: {
+      ...card.employee,
+      startDate: toDateKey(job.startDate) || null,
+      resignationDate: toDateKey(job.resignationDate) || null,
+    },
+  });
+};
+
+// The hand test's requests
+const angelicaPendingC6 = () =>
+  sentBy(RHEA, angelicaC6, c6Change(24000, "2026-10-11", "annual review"));
+const returnedBy = (stored, context, amount, note) =>
+  after(
+    stored,
+    returnRequest(stored, asCaller(maricel), { amount, note }, context),
+  );
+const carloReturnedC6 = () =>
+  returnedBy(
+    sentBy(RHEA, carloC6, c6Change(26000, "2026-12-21", "end of probation")),
+    carloC6,
+    25500,
+    "HANDTEST C6 budget cap",
+  );
+const lizaReturnedC6 = () =>
+  returnedBy(
+    sentBy(RHEA, lizaC6, c6Change(19200, "2026-10-12", "salary review")),
+    lizaC6,
+    19000,
+    "HANDTEST C6 cap",
+  );
+const gregorioPendingC6 = (sender = MAIN) =>
+  sentBy(sender, gregorioC6, c6Change(160000, "2026-12-21", "board review"));
+const lineTexts = (request, today = C6_TODAY) =>
+  openRequestLines(request, today).map((line) => line.text);
+
+describe("P1: the page is wired to its tick", () => {
+  test("main.jsx: /pay-changes for Admin accounts with the pay-changes tick", () => {
+    expect(readFrontend("main.jsx")).toMatch(
+      /path="pay-changes"\s*element=\{\s*<PrivateRoute\s*allowedRoles=\{\["Admin"\]\}\s*pageKey="pay-changes"\s*>\s*<MainLayout>\s*<PayChanges \/>/,
+    );
+  });
+
+  test("Sidebar.jsx: Pay Changes in HR right after Employees, with its icon and count", () => {
+    const sidebar = readFrontend("components/Sidebar.jsx");
+    const keys = [...sidebar.matchAll(/key: "([^"]+)"/g)].map((match) => match[1]);
+    const hr = keys.indexOf("hr");
+    expect(hr).toBeGreaterThan(-1);
+    expect(keys.slice(hr + 1, hr + 4)).toEqual(["employees", "pay-changes", "deductions"]);
+    expect(sidebar).toMatch(
+      /name: "Pay Changes",\s*key: "pay-changes",\s*path: "\/pay-changes",\s*icon: <IconReportMoney stroke=\{1\.75\} \/>,\s*count: sidebarPayCount\(userData\),/,
+    );
+  });
+
+  test("Header.jsx: the admin titles list Pay Changes after Employees; the employee titles don't", () => {
+    const header = readFrontend("components/Header.jsx");
+    const adminTitles = header.match(/const adminMenuTitles = \[([\s\S]*?)\];/)[1];
+    expect(adminTitles).toMatch(
+      /name: "Employees",\s*path: "\/employees",\s*\},\s*\{\s*name: "Pay Changes",\s*path: "\/pay-changes",/,
+    );
+    const employeeTitles = header.match(/const userMenuTitles = \[([\s\S]*?)\];/)[1];
+    expect(employeeTitles).not.toContain("/pay-changes");
+  });
+
+  test("the page: the Approvals look, its own styles, no browser pop-up, no send button", () => {
+    const page = readFrontend("pages/AdminPage/PayChanges.jsx");
+    expect(page).toContain('className="main-content approvals-page pay-changes-page"');
+    expect(page).toContain('import "../../styles/UserCSS/Approvals.css";');
+    expect(page).toContain('import "../../styles/AdminCSS/PayChanges.css";');
+    expect(page).not.toMatch(/\b(alert|confirm|prompt)\(/);
+    expect(page).not.toContain("REQUEST_ACTIONS.SEND");
+    expect(page).not.toMatch(/type="search"|placeholder="Search/);
+    // C5's and C4's windows, unchanged (choices j and l)
+    expect(page).toContain("<PayChangeModal");
+    expect(page).toContain("job={asking.card?.employee}");
+    expect(page).toContain("<DecidePayChangeModal");
+  });
+});
+
+describe("P2: the tabs", () => {
+  test("an Admin with the tick: Returned to you, Open, Decided", () => {
+    expect(pageTabs(DEMO_ADMIN)).toEqual([
+      { key: "returned", label: "Returned to you" },
+      { key: "open", label: "Open" },
+      { key: "decided", label: "Decided" },
+    ]);
+    expect(initialTabs(DEMO_ADMIN)).toEqual(["returned", "open"]);
+  });
+
+  test("the main account: To approve as well", () => {
+    expect(pageTabs(MAIN_USER).map((tab) => tab.label)).toEqual([
+      "Returned to you",
+      "Open",
+      "Decided",
+      "To approve",
+    ]);
+    expect(initialTabs(MAIN_USER)).toEqual(["returned", "open", "toApprove"]);
+    expect(pageTabs(null).map((tab) => tab.key)).toEqual(["returned", "open", "decided"]);
+  });
+});
+
+describe("P3: where the page opens", () => {
+  test("Returned to you when it has any; else To approve (main account); else Open", () => {
+    const returned = [pageView(carloReturnedC6(), carloC6)];
+    const toApprove = [toApproveView(gregorioPendingC6(), gregorioC6)];
+    expect(toApprove[0].canDecide).toBe(true);
+
+    expect(openingTab(MAIN_USER, { returned, toApprove })).toBe(PAGE_TABS.RETURNED);
+    expect(openingTab(MAIN_USER, { returned: [], toApprove })).toBe(PAGE_TABS.TO_APPROVE);
+    expect(openingTab(MAIN_USER, { returned: [], toApprove: [] })).toBe(PAGE_TABS.OPEN);
+    // An Admin has no To approve tab
+    expect(openingTab(DEMO_ADMIN, { returned: [], toApprove })).toBe(PAGE_TABS.OPEN);
+    expect(openingTab(DEMO_ADMIN, { returned })).toBe(PAGE_TABS.RETURNED);
+    expect(openingTab(DEMO_ADMIN)).toBe(PAGE_TABS.OPEN);
+  });
+});
+
+describe("P4: the counts", () => {
+  test("Returned to you is its list's length; To approve the ones the main account can decide", () => {
+    const returned = [pageView(carloReturnedC6(), carloC6), pageView(lizaReturnedC6(), lizaC6)];
+    const can = toApproveView(gregorioPendingC6(), gregorioC6);
+    // Angelica waits on Maricel: not the main account's to decide
+    const cannot = toApproveView(angelicaPendingC6(), angelicaC6);
+    expect(cannot.canDecide).toBe(false);
+    const lists = { returned, toApprove: [can, cannot] };
+    expect(tabCount(PAGE_TABS.RETURNED, lists)).toBe(2);
+    expect(tabCount(PAGE_TABS.TO_APPROVE, lists)).toBe(1);
+    expect(tabCount(PAGE_TABS.OPEN, lists)).toBe(0);
+    expect(tabCount(PAGE_TABS.DECIDED, lists)).toBe(0);
+    expect(tabCount(PAGE_TABS.RETURNED, {})).toBe(0);
+  });
+
+  test("decision 1(a): the sidebar's number", () => {
+    // demo.admin with Carlo's and Liza's returned: 2 (pendingPayApprovals is not its)
+    expect(sidebarPayCount({ ...DEMO_ADMIN, returnedPayChanges: 2, pendingPayApprovals: 1 })).toBe(2);
+    // The main account while Gregorio's change also waits on its step: 3
+    expect(sidebarPayCount({ ...MAIN_USER, returnedPayChanges: 2, pendingPayApprovals: 1 })).toBe(3);
+    // After Accept changes on Carlo: 1
+    expect(sidebarPayCount({ ...DEMO_ADMIN, returnedPayChanges: 1 })).toBe(1);
+    // 0 shows no number; missing counts as 0
+    expect(sidebarPayCount({ ...MAIN_USER, returnedPayChanges: 0, pendingPayApprovals: 0 })).toBe(0);
+    expect(sidebarPayCount({ ...MAIN_USER })).toBe(0);
+    expect(sidebarPayCount({ ...MAIN_USER, pendingPayApprovals: 1 })).toBe(1);
+    expect(sidebarPayCount({ ...DEMO_ADMIN, returnedPayChanges: "2" })).toBe(0);
+    expect(sidebarPayCount(null)).toBe(0);
+  });
+});
+
+describe("P5: the list addresses", () => {
+  test("the four lists of section 2; Decided with the year picked; the card for Edit and resend", () => {
+    expect(listUrl(PAGE_TABS.RETURNED)).toBe("/api/pay-changes?view=returned");
+    expect(listUrl(PAGE_TABS.OPEN)).toBe("/api/pay-changes?view=open");
+    expect(listUrl(PAGE_TABS.DECIDED, "2026")).toBe("/api/pay-changes?view=decided&year=2026");
+    expect(listUrl(PAGE_TABS.TO_APPROVE)).toBe("/api/pay-changes/approvals?view=pending");
+    const view = pageView(lizaReturnedC6(), lizaC6);
+    expect(cardUrl(view)).toBe(`/api/pay-changes/employee/${liza.userId}`);
+  });
+});
+
+describe("P6: the rows (the brief's worked examples)", () => {
+  test("Angelica Pending on Open", () => {
+    const view = pageView(angelicaPendingC6(), angelicaC6);
+    expect(employeeLine(view)).toBe("Angelica Ramos (AC-008)");
+    expect(jobLine(view)).toBe("HR · HR Staff");
+    expect(statusText(view)).toBe("Pending");
+    expect(lineTexts(view)).toEqual([
+      "₱22,000.00 → ₱24,000.00 (+9.09%)",
+      "From Oct 11, 2026 (Backdated)",
+      "Reason: HANDTEST C6 annual review",
+      "13th month 2026: ₱22,000.00 → ₱22,446.97",
+      "Sent by Admin Demo on Dec 15",
+    ]);
+    expect(texts(view)).toEqual(["Waiting: Maricel Santos", "Vice President", "President"]);
+    expect(outcomeLine(view, C6_TODAY)).toBe("");
+  });
+
+  test("Carlo Returned: the returned line, and the 13th month as sent, 9,909.09 → 9,977.27", () => {
+    const view = pageView(carloReturnedC6(), carloC6);
+    expect(employeeLine(view)).toBe("Carlo Mercado (AC-012)");
+    expect(jobLine(view)).toBe("Procurement · Procurement Staff");
+    expect(statusText(view)).toBe("Returned with changes");
+    expect(lineTexts(view)).toEqual([
+      "₱24,000.00 → ₱26,000.00 (+8.33%)",
+      "From Dec 21, 2026 (Future)",
+      "Reason: HANDTEST C6 end of probation",
+      "13th month 2026: ₱9,909.09 → ₱9,977.27",
+      "Sent by Admin Demo on Dec 15",
+      "Returned by Maricel Santos (HR head) with ₱25,500.00 from Dec 21, 2026. Note: HANDTEST C6 budget cap",
+    ]);
+    expect(texts(view)).toEqual(["↩ Maricel Santos"]);
+  });
+
+  test("Carlo after Accept changes: round 2, ₱25,500.00 (+6.25%), 9,909.09 → 9,960.23", () => {
+    const stored = carloReturnedC6();
+    const round2 = after(stored, acceptChanges(stored, RHEA, carloC6));
+    const view = pageView(round2, carloC6);
+    expect(lineTexts(view)).toEqual([
+      "₱24,000.00 → ₱25,500.00 (+6.25%)",
+      "From Dec 21, 2026 (Future)",
+      "Reason: HANDTEST C6 end of probation",
+      "13th month 2026: ₱9,909.09 → ₱9,960.23",
+      "Sent by Admin Demo on Dec 15",
+      "Sent again after changes (round 2)",
+    ]);
+    expect(texts(view)).toEqual(["Waiting: Maricel Santos", "Vice President", "President"]);
+  });
+
+  test("Liza resent at ₱19,100: round 2, +6.11%, 6,875.00 → 6,897.92", () => {
+    const stored = lizaReturnedC6();
+    const row = pageView(stored, lizaC6);
+    const body = resendBody(row, {
+      ...payFormStart(REQUEST_ACTIONS.RESEND, row),
+      amount: "19,100",
+    });
+    const resent = after(stored, resendRequest(stored, RHEA, body, lizaC6));
+    const view = pageView(resent, lizaC6);
+    expect(view.round).toBe(2);
+    expect(amountLine(view)).toBe("₱18,000.00 → ₱19,100.00 (+6.11%)");
+    expect(thirteenthLine(view)).toBe("13th month 2026: ₱6,875.00 → ₱6,897.92");
+    expect(roundLine(view)).toBe("Sent again after changes (round 2)");
+  });
+
+  test("Gregorio on To approve: +6.67%, 13th month 150,000.00 → 150,340.91 (worked by hand in the brief)", () => {
+    const view = toApproveView(gregorioPendingC6(), gregorioC6);
+    expect(employeeLine(view)).toBe("Gregorio Esguerra (AC-001)");
+    expect(jobLine(view)).toBe("Board · President");
+    expect(statusText(view)).toBe("Pending");
+    expect(lineTexts(view)).toEqual([
+      "₱150,000.00 → ₱160,000.00 (+6.67%)",
+      "From Dec 21, 2026 (Future)",
+      "Reason: HANDTEST C6 board review",
+      "13th month 2026: ₱150,000.00 → ₱150,340.91",
+      "Sent by admin on Dec 15",
+    ]);
+    expect(texts(view, { you: true })).toEqual(["Waiting: you"]);
+  });
+
+  test("an Admin without the 13th month tick gets no 13th month line", () => {
+    for (const [stored, context] of [
+      [angelicaPendingC6(), angelicaC6],
+      [carloReturnedC6(), carloC6],
+    ]) {
+      const view = pageView(stored, context, { thirteenth: false });
+      expect(view).not.toHaveProperty("thirteenthMonth");
+      expect(openRequestLines(view, C6_TODAY).map((line) => line.key)).not.toContain(
+        "thirteenth",
+      );
+    }
+  });
+});
+
+describe("P7: the outcome line", () => {
+  test("approved by a person, with their step's title; no 13th month line once closed", () => {
+    let stored = angelicaPendingC6();
+    for (const who of [maricel, celia, gregorio]) stored = approve(stored, who, angelicaC6);
+    const view = pageView(stored, angelicaC6);
+    expect(view.status).toBe("Approved");
+    expect(outcomeLine(view, C6_TODAY)).toBe(
+      "Approved by Gregorio Esguerra (President) on Dec 15",
+    );
+    expect(lineTexts(view)).toEqual([
+      "₱22,000.00 → ₱24,000.00 (+9.09%)",
+      "From Oct 11, 2026",
+      "Reason: HANDTEST C6 annual review",
+      "Sent by Admin Demo on Dec 15",
+    ]);
+  });
+
+  test("approved by the main account; sent and approved by the main account (N5)", () => {
+    const fromRhea = gregorioPendingC6(RHEA);
+    const byMain = after(fromRhea, approveRequest(fromRhea, MAIN, {}, gregorioC6));
+    expect(outcomeLine(pageView(byMain, gregorioC6), C6_TODAY)).toBe(
+      "Approved by the main account on Dec 15",
+    );
+
+    const fromMain = gregorioPendingC6();
+    const both = after(fromMain, approveRequest(fromMain, MAIN, {}, gregorioC6));
+    const view = pageView(both, gregorioC6);
+    expect(view.sentAndApprovedBySameAccount).toBe(true);
+    expect(outcomeLine(view, C6_TODAY)).toBe(
+      "Sent and approved by the main account on Dec 15",
+    );
+    expect(texts(view)).toEqual(["✓ Main account"]);
+    expect(dateLine(view)).toBe("From Dec 21, 2026");
+  });
+
+  test("rejected, with the rejecting step's note as the reason", () => {
+    const stored = angelicaPendingC6();
+    const rejected = after(
+      stored,
+      rejectRequest(stored, asCaller(maricel), { reason: "HANDTEST C6 over budget" }, angelicaC6),
+    );
+    expect(outcomeLine(pageView(rejected, angelicaC6), C6_TODAY)).toBe(
+      "Rejected by Maricel Santos (HR head) on Dec 15. Reason: HANDTEST C6 over budget",
+    );
+  });
+
+  test("cancelled with its reason, a decline's, and a deleted employee's", () => {
+    const stored = angelicaPendingC6();
+    const cancelled = after(
+      stored,
+      cancelRequest(stored, RHEA, { reason: "HANDTEST C6 no longer needed" }, angelicaC6),
+    );
+    const view = pageView(cancelled, angelicaC6);
+    expect(outcomeLine(view, C6_TODAY)).toBe(
+      "Cancelled by Admin Demo on Dec 15. Reason: HANDTEST C6 no longer needed",
+    );
+    // No reason typed: the line stops at the day
+    const plain = after(stored, cancelRequest(stored, RHEA, {}, angelicaC6));
+    expect(outcomeLine(pageView(plain, angelicaC6), C6_TODAY)).toBe(
+      "Cancelled by Admin Demo on Dec 15",
+    );
+
+    const returned = carloReturnedC6();
+    const declined = after(
+      returned,
+      declineChanges(returned, RHEA, { note: "Too low" }, carloC6),
+    );
+    expect(DECLINED_REASON).toBe("Declined the returned changes");
+    expect(outcomeLine(pageView(declined, carloC6), C6_TODAY)).toBe(
+      "Cancelled by Admin Demo on Dec 15. Reason: Declined the returned changes",
+    );
+
+    const deleted = after(
+      stored,
+      cancelRequest(stored, MAIN, { reason: DELETED_REASON }, angelicaC6),
+    );
+    expect(outcomeLine(pageView(deleted, angelicaC6), C6_TODAY)).toBe(
+      "Cancelled by admin on Dec 15. Reason: The employee was deleted",
+    );
+  });
+
+  test("a day in an earlier year shows the year; an open request has no outcome line", () => {
+    const stored = angelicaPendingC6();
+    const cancelled = after(
+      stored,
+      cancelRequest(stored, RHEA, { reason: "HANDTEST C6 no longer needed" }, angelicaC6),
+    );
+    // The same row read in 2027
+    expect(outcomeLine(pageView(cancelled, angelicaC6), "2027-01-05")).toBe(
+      "Cancelled by Admin Demo on Dec 15, 2026. Reason: HANDTEST C6 no longer needed",
+    );
+    expect(outcomeLine(pageView(stored, angelicaC6), C6_TODAY)).toBe("");
+    expect(outcomeLine(pageView(carloReturnedC6(), carloC6), C6_TODAY)).toBe("");
+  });
+});
+
+describe("P8: the row buttons", () => {
+  test("Returned: Accept changes, Edit and resend, Decline; Pending: Cancel request; closed: none", () => {
+    const returned = pageView(carloReturnedC6(), carloC6);
+    expect(rowActions(returned, PAGE_TABS.RETURNED, DEMO_ADMIN)).toEqual({
+      buttons: [REQUEST_ACTIONS.ACCEPT, REQUEST_ACTIONS.RESEND, REQUEST_ACTIONS.DECLINE],
+      note: "",
+    });
+    // The same on Open, and for the main account (it is also a requester)
+    expect(rowActions(returned, PAGE_TABS.OPEN, MAIN_USER).buttons).toEqual([
+      REQUEST_ACTIONS.ACCEPT,
+      REQUEST_ACTIONS.RESEND,
+      REQUEST_ACTIONS.DECLINE,
+    ]);
+    const pending = pageView(angelicaPendingC6(), angelicaC6);
+    expect(rowActions(pending, PAGE_TABS.OPEN, DEMO_ADMIN)).toEqual({
+      buttons: [REQUEST_ACTIONS.CANCEL],
+      note: "",
+    });
+    const stored = angelicaPendingC6();
+    const closed = pageView(after(stored, cancelRequest(stored, RHEA, {}, angelicaC6)), angelicaC6);
+    expect(rowActions(closed, PAGE_TABS.DECIDED, DEMO_ADMIN)).toEqual({ buttons: [], note: "" });
+    expect(
+      [REQUEST_ACTIONS.ACCEPT, REQUEST_ACTIONS.RESEND, REQUEST_ACTIONS.DECLINE, REQUEST_ACTIONS.CANCEL].map(
+        (action) => ACTION_WORDS[action],
+      ),
+    ).toEqual(["Accept changes", "Edit and resend", "Decline", "Cancel request"]);
+  });
+
+  test("an Admin's own linked employee: no buttons, and the own-record note", () => {
+    const linked = { ...DEMO_ADMIN, linkedEmployeeId: String(angelica.userId) };
+    const pending = pageView(angelicaPendingC6(), angelicaC6);
+    expect(rowActions(pending, PAGE_TABS.OPEN, linked)).toEqual({
+      buttons: [],
+      note: "This is your own record. Another Admin makes changes to it.",
+    });
+    expect(PAGE_TEXT.ownRecord).toBe(OWN_RECORD_NOTE);
+    // Someone else's row keeps its buttons
+    const carloRow = pageView(carloReturnedC6(), carloC6);
+    expect(rowActions(carloRow, PAGE_TABS.RETURNED, linked).buttons).toHaveLength(3);
+  });
+
+  test("To approve: Reject, Change and return, Approve only with canDecide; else C4's reason", () => {
+    const can = toApproveView(gregorioPendingC6(), gregorioC6);
+    expect(rowActions(can, PAGE_TABS.TO_APPROVE, MAIN_USER)).toEqual({
+      buttons: [PAY_ACTIONS.REJECT, PAY_ACTIONS.RETURN, PAY_ACTIONS.APPROVE],
+      note: "",
+    });
+    expect(
+      [PAY_ACTIONS.REJECT, PAY_ACTIONS.RETURN, PAY_ACTIONS.APPROVE].map(
+        (action) => ACTION_WORDS[action],
+      ),
+    ).toEqual(["Reject", "Change and return", "Approve"]);
+
+    const cannot = toApproveView(angelicaPendingC6(), angelicaC6);
+    expect(cannot.canDecide).toBe(false);
+    expect(cannot.cannotDecide).toBeTruthy();
+    expect(rowActions(cannot, PAGE_TABS.TO_APPROVE, MAIN_USER)).toEqual({
+      buttons: [],
+      note: cannot.cannotDecide,
+    });
+  });
+
+  test("the name links to the profile only with the Employees tick (choice m)", () => {
+    const view = pageView(angelicaPendingC6(), angelicaC6);
+    expect(profilePath(view, DEMO_ADMIN)).toBe(`/employees/${angelica.userId}`);
+    expect(profilePath(view, MAIN_USER)).toBe(`/employees/${angelica.userId}`);
+    expect(
+      profilePath(view, { ...DEMO_ADMIN, allowedPages: [PAY_CHANGES_TICK] }),
+    ).toBe("");
+  });
+});
+
+describe("P9: Edit and resend from the page", () => {
+  test("the card reply as the server builds it, its employee as the window's job", () => {
+    const stored = lizaReturnedC6();
+    const card = pageCardFor(lizaC6, [stored]);
+    expect(card.employee).toEqual({
+      userId: String(liza.userId),
+      name: "Liza Fernandez",
+      employeeId: "AC-013",
+      status: "Resigned",
+      startDate: "2026-06-01",
+      resignationDate: "2026-10-16",
+    });
+    // The date picker: Jun 1 to Oct 16, 2026
+    expect(payDateRange(card.employee, card.employee.status, C6_TODAY)).toEqual({
+      min: "2026-06-01",
+      max: "2026-10-16",
+    });
+    // Angelica: started Sep 1, 2025, no last day: up to 6 months from today
+    const angelicaCard = pageCardFor(angelicaC6);
+    expect(angelicaCard.employee.startDate).toBe("2025-09-01");
+    expect(angelicaCard.employee.resignationDate).toBeNull();
+    expect(
+      payDateRange(angelicaCard.employee, angelicaCard.employee.status, C6_TODAY),
+    ).toEqual({ min: "2025-09-01", max: addMonthsKey(C6_TODAY, 6) });
+  });
+
+  test("the window opens with the returned figures and sends the round", () => {
+    const stored = lizaReturnedC6();
+    const row = pageView(stored, lizaC6);
+    const card = pageCardFor(lizaC6, [stored]);
+    const start = payFormStart(REQUEST_ACTIONS.RESEND, row);
+    expect(start).toEqual({
+      amount: "19,000.00",
+      effectiveFrom: "2026-10-12",
+      reason: "HANDTEST C6 salary review",
+    });
+    const typed = { ...start, amount: "19,100" };
+    const lines = payFormLines(REQUEST_ACTIONS.RESEND, card, typed, { today: C6_TODAY });
+    expect(lines.title).toBe("Edit and resend: Liza Fernandez (AC-013)");
+    expect(lines.tag).toBe("Backdated");
+    expect(lines.change).toBe("₱18,000.00 → ₱19,100.00 (+₱1,100.00, +6.11%)");
+    expect(canSendPay(REQUEST_ACTIONS.RESEND, card, typed)).toBe(true);
+    const body = resendBody(row, typed);
+    expect(body).toEqual({ amount: 19100, effectiveFrom: "2026-10-12", round: 1 });
+    expect(resendRequest(stored, RHEA, body, lizaC6).error).toBeUndefined();
+    expect(requestUrl(REQUEST_ACTIONS.RESEND, row)).toBe(`/api/pay-changes/${row._id}/resend`);
+  });
+
+  test("Accept, Decline and Cancel pass the row as the card and send C5's bodies (R7)", () => {
+    const stored = carloReturnedC6();
+    const row = pageView(stored, carloC6);
+    expect(rowCard(row)).toEqual({ employee: row.employee, kind: "Change" });
+    expect(answerBody(REQUEST_ACTIONS.ACCEPT, row)).toEqual({ round: 1 });
+    expect(answerBody(REQUEST_ACTIONS.DECLINE, row, " Too low ")).toEqual({
+      note: "Too low",
+      round: 1,
+    });
+    expect(acceptChanges(stored, RHEA, carloC6).error).toBeUndefined();
+    expect(
+      declineChanges(stored, RHEA, answerBody(REQUEST_ACTIONS.DECLINE, row, "x"), carloC6)
+        .error,
+    ).toBeUndefined();
+    expect(answerWindow(REQUEST_ACTIONS.ACCEPT, row).question).toBe(
+      "Send it for approval again with ₱25,500.00 from Dec 21, 2026? It starts again at the HR head.",
+    );
+
+    const pending = angelicaPendingC6();
+    const pendingRow = pageView(pending, angelicaC6);
+    const cancelBody = answerBody(REQUEST_ACTIONS.CANCEL, pendingRow, "HANDTEST C6 no longer needed");
+    expect(cancelBody).toEqual({ reason: "HANDTEST C6 no longer needed", round: 1 });
+    expect(cancelRequest(pending, RHEA, cancelBody, angelicaC6).error).toBeUndefined();
+    expect(requestUrl(REQUEST_ACTIONS.CANCEL, pendingRow)).toBe(
+      `/api/pay-changes/${pendingRow._id}/cancel`,
+    );
+  });
+});
+
+describe("P10: the year picker", () => {
+  test("2026 to this year, newest first, this year selected (the Reports page's list)", () => {
+    const options = decidedYearOptions();
+    expect(options).toEqual(getThirteenthMonthYearOptions());
+    const years = options.map((option) => Number(option.value));
+    expect(years[0]).toBe(Math.max(currentManilaYear(), 2026));
+    expect(years.at(-1)).toBe(2026);
+    expect([...years].sort((a, b) => b - a)).toEqual(years);
+    expect(options.every((option) => option.label === option.value)).toBe(true);
+    expect(defaultDecidedYear()).toBe(options[0].value);
+  });
+});
+
+describe("P11: the empty and failed texts", () => {
+  test("one per tab, Decided with its year; C4's failed text", () => {
+    expect(emptyText(PAGE_TABS.RETURNED, "2026")).toBe("No pay change is returned to you.");
+    expect(emptyText(PAGE_TABS.OPEN, "2026")).toBe("No pay change is open.");
+    expect(emptyText(PAGE_TABS.DECIDED, "2026")).toBe("No pay change decided in 2026.");
+    expect(emptyText(PAGE_TABS.TO_APPROVE, "2026")).toBe("No pay change is waiting for you.");
+    expect(PAGE_TEXT.loadFailed).toBe("Could not load the pay changes.");
+    expect(PAGE_TEXT.loadFailed).toBe(PAY_TEXT.loadFailed);
+  });
+});
+
+describe("P12: the counts refresh", () => {
+  test("the page refreshes both count names when it opens and after each action", () => {
+    const page = readFrontend("pages/AdminPage/PayChanges.jsx");
+    expect(page).toContain(
+      'refreshDataSection(["returnedPayChanges", "pendingPayApprovals"])',
+    );
+    // On open (the first load's effect) and after an action (reloadAll)
+    const opening = page.match(/\/\/ On open:[\s\S]*?\}, \[role, loadList, refreshCounts\]\);/);
+    expect(opening).not.toBeNull();
+    expect(opening[0]).toContain("refreshCounts();");
+    const afterAction = page.match(/const reloadAll = useCallback\([\s\S]*?\}, \[[^\]]*\]\);/);
+    expect(afterAction).not.toBeNull();
+    expect(afterAction[0]).toContain("refreshCounts();");
+    expect(page).toMatch(/const handleDone = async \(message\) => \{[\s\S]*?await reloadAll\(\);/);
   });
 });

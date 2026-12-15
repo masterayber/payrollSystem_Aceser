@@ -130,6 +130,10 @@ function Header({ role }) {
       path: "/employees",
     },
     {
+      name: "Pay Changes",
+      path: "/pay-changes",
+    },
+    {
       name: "Deductions",
       path: "/deductions",
     },

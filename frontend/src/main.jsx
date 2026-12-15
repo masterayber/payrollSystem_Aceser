@@ -16,6 +16,7 @@ import ChangePassword from "./pages/ChangePassword";
 import AdminDashboard from "./pages/AdminPage/AdminDashboard";
 import Employees from "./pages/AdminPage/Employees";
 import EmployeeProfile from "./pages/AdminPage/EmployeeProfile";
+import PayChanges from "./pages/AdminPage/PayChanges";
 import Deductions from "./pages/AdminPage/Deductions";
 import AdminPayslips from "./pages/AdminPage/AdminPayslips";
 import AdminAttendance from "./pages/AdminPage/AdminAttendance";
@@ -183,6 +184,19 @@ ReactDOM.createRoot(document.getElementById("root")).render(
                         >
                           <MainLayout>
                             <EmployeeProfile />
+                          </MainLayout>
+                        </PrivateRoute>
+                      }
+                    />
+                    <Route
+                      path="pay-changes"
+                      element={
+                        <PrivateRoute
+                          allowedRoles={["Admin"]}
+                          pageKey="pay-changes"
+                        >
+                          <MainLayout>
+                            <PayChanges />
                           </MainLayout>
                         </PrivateRoute>
                       }

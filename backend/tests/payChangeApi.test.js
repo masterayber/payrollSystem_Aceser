@@ -1044,6 +1044,52 @@ describe("the requester's lists and the profile card", () => {
   });
 });
 
+// C6 (the admin Pay Changes page): the card's dates for Edit and resend (choice k), and
+// the main account's To approve list
+describe("C6: the card's dates and the main account's To approve list (B3, B4)", () => {
+  const cardEmployee = async (who, by = boss) => {
+    const res = await call("get", `/api/pay-changes/employee/${who.id}`, by);
+    expect(res.status).toBe(200);
+    return res.body.employee;
+  };
+
+  it("B3: the card's employee carries the start date and the last working day as day keys, or null", async () => {
+    expect(await cardEmployee(db.liza)).toEqual({
+      userId: db.liza.id,
+      name: "Liza Fernandez",
+      employeeId: "AC-008",
+      status: "Resigned",
+      startDate: "2026-06-01",
+      resignationDate: "2026-10-16",
+    });
+    // An Admin with the tick and the person on its pay list gets the same dates
+    expect(await cardEmployee(db.angelica, rhea)).toMatchObject({
+      name: "Angelica Ramos",
+      startDate: "2025-09-01",
+      resignationDate: null,
+    });
+  });
+
+  it("B4: the main account's To approve list holds the President's change, not one waiting on the HR head; an Admin's is empty", async () => {
+    const gregorios = await sent(db.gregorio, { amount: 160000, effectiveFrom: "2026-11-02", reason: "Board" });
+    expect(steps(gregorios)).toEqual(["SuperAdmin Pending"]);
+    const angelicas = await sent(db.angelica, EXAMPLE_A, rhea);
+    expect(steps(angelicas)[0]).toBe("HrHead Pending");
+
+    let res = await call("get", "/api/pay-changes/approvals?view=pending", boss);
+    expect(res.status).toBe(200);
+    expect(res.body.requests.map((one) => one._id)).toEqual([gregorios._id]);
+    expect(res.body.requests[0]).toMatchObject({
+      canDecide: true,
+      requestedByName: "admin",
+      employee: { name: "Gregorio Esguerra" },
+    });
+
+    res = await call("get", "/api/pay-changes/approvals?view=pending", rhea);
+    expect([res.status, res.body.requests]).toEqual([200, []]);
+  });
+});
+
 // C5 B1 (choice c): the card's `sendCheck`, the approvals line of the "Change basic pay"
 // window, worked out by the real chain rules while nothing is open
 describe("C5 B1: sendCheck on the profile card", () => {
