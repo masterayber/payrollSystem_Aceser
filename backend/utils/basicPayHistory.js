@@ -10,6 +10,9 @@
 // - Days before the first record use its amount; with no history, the current basic pay.
 // - An approved change may be dated earlier than the records there are, so it first needs
 //   a record of the pay it starts from (baselineToRecord; used by utils/payChange.js).
+// - The one-time tidy-up (C7b, scripts/migratePayHistory.js) works out what it writes
+//   with payHistoryMigration: old records marked "Direct", and the same starting record
+//   for everyone with a pay, with the 13th month totals before and after.
 
 const { toDateKey } = require("./leaveCredits");
 
@@ -67,8 +70,88 @@ const baselineToRecord = ({ history, savedPay, startDate }) => {
   return isAmount(amount) ? { amount, effectiveFrom: startKey } : null;
 };
 
+// ---- The one-time tidy-up (C7b, MG2 to MG6) ----
+
+// The account statuses the tidy-up gives a starting record to (as the 13th month report)
+const MIGRATED_STATUSES = ["Active", "Resigned"];
+
+// A 13th month total in whole centavos (null stays null: a blocked row)
+const totalInCentavos = (total) =>
+  typeof total === "number" ? Math.round(total * 100) : null;
+
+// What scripts/migratePayHistory.js writes, worked out without the database. `people`
+// are every account with a pay history or a job: { userId, name, role, status, job,
+// history }, `history` the account's records as stored ({ _id, amount, effectiveFrom,
+// changedAt, source }). `totalOf({ job, status, history })` is the person's 13th month
+// total for the year (null for no figure); the script passes the real 13th month
+// function (it can't be required here: it reads this file).
+// - MG2 `markDirect`: the ids of the records with no `source`, saved the old way.
+// - MG3 `baselines`: { userId, name, amount, effectiveFrom: "YYYY-MM-DD" } for every
+//   Active or Resigned Employee-role account with a real pay (0 included, as payKind
+//   reads it) and no record on or before the start date: baselineToRecord's record, the
+//   earliest record's amount, else the saved pay.
+// - MG4: nobody on "Pay needs an update" or with no pay, nobody whose first record is on
+//   or before the start date, no Admin, main account, Pending or Inactive account.
+// - MG5 `noStartDate`: { userId, name } of those with a real pay but no start date; they
+//   get nothing.
+// - MG6 `totals`: { before, after } in pesos, the sums of totalOf before and after the
+//   starting records, and `changed`: { userId, name, before, after } for every person
+//   whose own total differs (compared in whole centavos). The script writes nothing
+//   unless `changed` is empty.
+const payHistoryMigration = ({ people = [], totalOf = () => null }) => {
+  const markDirect = [];
+  const baselines = [];
+  const noStartDate = [];
+  const changed = [];
+  let before = 0;
+  let after = 0;
+
+  for (const person of people) {
+    const { userId, name, role, status, job = {}, history = [] } = person;
+    for (const record of history) {
+      if (record.source == null) markDirect.push(record._id);
+    }
+
+    const counted = role === "Employee" && MIGRATED_STATUSES.includes(status);
+    const hasPay = isAmount(job.basicPay) && job.payNotSet !== true;
+    let baseline = null;
+    if (counted && hasPay) {
+      if (!toDateKey(job.startDate)) {
+        noStartDate.push({ userId, name });
+      } else {
+        baseline = baselineToRecord({
+          history,
+          savedPay: job.basicPay,
+          startDate: job.startDate,
+        });
+        if (baseline) baselines.push({ userId, name, ...baseline });
+      }
+    }
+
+    if (role !== "Employee") continue;
+    const totalBefore = totalOf({ job, status, history });
+    const totalAfter = baseline
+      ? totalOf({ job, status, history: [...history, baseline] })
+      : totalBefore;
+    before += totalInCentavos(totalBefore) ?? 0;
+    after += totalInCentavos(totalAfter) ?? 0;
+    if (totalInCentavos(totalBefore) !== totalInCentavos(totalAfter)) {
+      changed.push({ userId, name, before: totalBefore, after: totalAfter });
+    }
+  }
+
+  return {
+    markDirect,
+    baselines,
+    noStartDate,
+    totals: { before: before / 100, after: after / 100 },
+    changed,
+  };
+};
+
 module.exports = {
   sortHistory,
   payInForce,
   baselineToRecord,
+  payHistoryMigration,
 };

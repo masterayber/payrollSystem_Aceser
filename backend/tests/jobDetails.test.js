@@ -5,7 +5,11 @@ const {
   checkResignation,
 } = require("../utils/jobDetails");
 
-// Add Employee: basic pay is required, whoever adds (replaces rule 22)
+// Add Employee: basic pay is required, whoever adds (replaces rule 22); since C7b (AE1,
+// N12) it is a pay change's amount, more than 0 with at most 2 decimals, never rounded,
+// and it is never part of the saved fields: it is sent for approval
+const AMOUNT = "Enter a basic pay of more than ₱0, with no more than 2 decimals.";
+
 describe("checkNewEmployeeJob", () => {
   it.each([[{}], [{ basicPay: undefined }], [{ basicPay: null }], [{ basicPay: "" }], [{ basicPay: "   " }], [undefined]])(
     "refuses %p as no basic pay",
@@ -21,10 +25,35 @@ describe("checkNewEmployeeJob", () => {
     });
   });
 
-  it.each([-1, "abc", "-0.01"])("gives the usual message for %p", (basicPay) => {
-    expect(checkNewEmployeeJob({ basicPay }).error).toBe(
-      "Basic pay must be an amount of 0 or more.",
-    );
+  it.each([
+    0,
+    "0",
+    "0.00",
+    -1,
+    "-0.01",
+    "abc",
+    "1e4",
+    "25,000",
+    25000.555,
+    "25000.555",
+    0.001,
+    NaN,
+    Infinity,
+    true,
+    [25000],
+    { amount: 25000 },
+  ])("AE1: refuses %p with the pay change's amount message", (basicPay) => {
+    expect(checkNewEmployeeJob({ basicPay })).toEqual({ error: AMOUNT });
+  });
+
+  it("AE1: the message is the pay change rule's own (utils/payChange.js)", () => {
+    expect(require("../utils/payChange").MESSAGES.amount).toBe(AMOUNT);
+  });
+
+  it("AE1: the amount is checked before the other job rules", () => {
+    expect(
+      checkNewEmployeeJob({ basicPay: 0, employmentType: "Regular" }),
+    ).toEqual({ error: AMOUNT });
   });
 
   it("then runs the usual job rules", () => {
@@ -35,12 +64,28 @@ describe("checkNewEmployeeJob", () => {
 
   it.each([
     [20000, 20000],
-    ["15000.555", 15000.56],
-    [0, 0],
-    ["0", 0],
-  ])("accepts %p as %p", (basicPay, stored) => {
-    expect(checkNewEmployeeJob({ basicPay })).toEqual({
-      fields: { basicPay: stored },
+    ["20000", 20000],
+    [" 25000 ", 25000],
+    ["25000.5", 25000.5],
+    ["25000.50", 25000.5],
+    [25000.55, 25000.55],
+    ["0.01", 0.01],
+  ])("AE1: accepts %p, never rounded: the amount to send is %p, and no pay is in the fields", (basicPay, amount) => {
+    expect(checkNewEmployeeJob({ basicPay })).toEqual({ fields: {}, amount });
+  });
+
+  it("AE2: the other job fields are kept, the basic pay is not", () => {
+    expect(
+      checkNewEmployeeJob({
+        basicPay: "25000",
+        employmentType: "Regular",
+        startDate: "2026-12-14",
+        regularizationDate: "2027-06-14",
+        vacationLeaveOpening: "2",
+      }),
+    ).toEqual({
+      fields: { regularizationDate: "2027-06-14", vacationLeaveOpening: 2 },
+      amount: 25000,
     });
   });
 });

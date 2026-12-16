@@ -1060,6 +1060,12 @@ describe("Add Employee: basic pay required, and the adding Admin's pay list", ()
     basicPay: 20000,
   };
   const REQUIRED = { message: "Basic pay is required." };
+  // Since C7b the pay is a pay change's amount (N12) and is sent for approval, never
+  // saved; these people have no HR head, so it is not sent (payChangeSwitch.test.js
+  // covers the sending)
+  const AMOUNT = {
+    message: "Enter a basic pay of more than ₱0, with no more than 2 decimals.",
+  };
   const nothingCreated = async () => {
     expect(await User.findOne({ username: "nina" })).toBeNull();
     expect(await Employee.findOne({ employeeId: "AC-050" })).toBeNull();
@@ -1089,20 +1095,20 @@ describe("Add Employee: basic pay required, and the adding Admin's pay list", ()
     },
   );
 
-  it.each([-1, "abc"])(
-    "refuses an invalid basic pay %p with the job details message, from both roles",
+  it.each([-1, "abc", 0, "0", "25000.555"])(
+    "refuses a basic pay of %p with the amount message, from both roles",
     async (basicPay) => {
       const { sa, rhea } = await worked();
       for (const { token } of [sa, rhea]) {
         const res = await send("post", ADD, token, { ...NEW_EMPLOYEE, basicPay });
         expect(res.status).toBe(400);
-        expect(res.body).toEqual({ message: "Basic pay must be an amount of 0 or more." });
+        expect(res.body).toEqual(AMOUNT);
       }
       await nothingCreated();
     },
   );
 
-  it("refuses in order: password, basic pay required, job details, taken", async () => {
+  it("refuses in order: password, basic pay required, the amount, job details, taken", async () => {
     const { rhea } = await worked();
     const post = (body) => send("post", ADD, rhea.token, { ...NEW_EMPLOYEE, ...body });
 
@@ -1116,8 +1122,15 @@ describe("Add Employee: basic pay required, and the adding Admin's pay list", ()
     });
     expect(pay.body).toEqual(REQUIRED);
 
-    const job = await post({ basicPay: -1, username: "aramos" });
-    expect(job.body.message).toBe("Basic pay must be an amount of 0 or more.");
+    const amount = await post({
+      basicPay: -1,
+      employmentType: "Regular",
+      username: "aramos",
+    });
+    expect(amount.body).toEqual(AMOUNT);
+
+    const job = await post({ employmentType: "Regular", username: "aramos" });
+    expect(job.body.message).toBe("A regular employee needs a date of regularization.");
 
     const taken = await post({ username: "aramos" });
     expect(taken.status).toBe(400);
@@ -1125,31 +1138,36 @@ describe("Add Employee: basic pay required, and the adding Admin's pay list", ()
     await nothingCreated();
   });
 
-  it("puts an Admin's new employee on its own pay list and shows the pay it entered", async () => {
+  it("puts an Admin's new employee on its own pay list, with no pay yet", async () => {
     const { angelica: a, liza: l, rhea } = await worked();
     const res = await send("post", ADD, rhea.token, NEW_EMPLOYEE);
 
     expect(res.status).toBe(201);
     const job = res.body.settings.general.jobDescription;
-    expect(job).toMatchObject({ basicPay: 20000, position: "Clerk" });
+    expect(job).toMatchObject({ basicPay: null, payNotSet: true, position: "Clerk" });
     expect(job).not.toHaveProperty("payHidden");
-    expect(job).not.toHaveProperty("payNotSet");
     expect(res.body.user).not.toHaveProperty("password");
 
     const nina = res.body.user._id;
-    expect(await storedPay(nina)).toBe(20000);
+    expect(await storedPay(nina)).toBeNull();
     const stored = (await Settings.findOne({ userId: nina }).lean()).general.jobDescription;
-    expect(stored.payNotSet).toBe(false);
+    expect(stored.payNotSet).toBe(true);
     expect(await payListOf(rhea.user)).toEqual([
       String(a.user._id),
       String(l.user._id),
       nina,
     ]);
 
-    // Its next list and report show the pay too
-    expect((await listOf(rhea.token)).get("AC-050")).toMatchObject({ basicPay: 20000 });
+    // Its next list shows "Pay needs an update" (not "Restricted"); the report lists the
+    // new person with no figures
+    expect((await listOf(rhea.token)).get("AC-050")).toMatchObject({
+      basicPay: null,
+      payNotSet: true,
+    });
+    expect((await listOf(rhea.token)).get("AC-050")).not.toHaveProperty("payHidden");
     const report = await get("/api/thirteenth-month?year=2026", rhea.token);
-    expect(report.body.rows.map((row) => row.employeeId)).toContain("AC-050");
+    const row = report.body.rows.find((one) => one.employeeId === "AC-050");
+    expect(row).toMatchObject({ total: null });
   });
 
   it("puts it on that Admin's list only, once", async () => {
@@ -1169,25 +1187,28 @@ describe("Add Employee: basic pay required, and the adding Admin's pay list", ()
     });
   });
 
-  it("accepts 0 as an entered basic pay", async () => {
+  it("refuses 0 (N12): nothing created", async () => {
     const { rhea } = await worked();
-    const res = await send("post", ADD, rhea.token, { ...NEW_EMPLOYEE, basicPay: 0 });
-    expect(res.status).toBe(201);
-    expect(res.body.settings.general.jobDescription.basicPay).toBe(0);
-    expect(res.body.settings.general.jobDescription).not.toHaveProperty("payNotSet");
-    expect(await storedPay(res.body.user._id)).toBe(0);
+    for (const basicPay of [0, "0", "0.00"]) {
+      const res = await send("post", ADD, rhea.token, { ...NEW_EMPLOYEE, basicPay });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual(AMOUNT);
+    }
+    await nothingCreated();
   });
 
-  it("lets the Super Admin add with pay, and changes no pay list", async () => {
+  it("lets the Super Admin add with a pay, saves no pay, and changes no pay list", async () => {
     const { sa, rhea } = await worked();
     const before = await payListOf(rhea.user);
     const res = await send("post", ADD, sa.token, { ...NEW_EMPLOYEE, basicPay: "15000" });
 
     expect(res.status).toBe(201);
-    expect(res.body.settings.general.jobDescription.basicPay).toBe(15000);
+    expect(res.body.settings.general.jobDescription).toMatchObject({
+      basicPay: null,
+      payNotSet: true,
+    });
     expect(res.body.settings.general.jobDescription).not.toHaveProperty("payHidden");
-    expect(res.body.settings.general.jobDescription).not.toHaveProperty("payNotSet");
-    expect(await storedPay(res.body.user._id)).toBe(15000);
+    expect(await storedPay(res.body.user._id)).toBeNull();
     expect((await User.findById(sa.user._id).lean()).payAccess || []).toEqual([]);
     expect(await payListOf(rhea.user)).toEqual(before);
     expect(await User.countDocuments({ payAccess: res.body.user._id })).toBe(0);

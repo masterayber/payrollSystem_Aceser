@@ -50,6 +50,7 @@ const {
 const {
   loadLockFacts,
   cancelOpenRequest,
+  sendFirstPay,
 } = require("../utils/payChangeRecords");
 const { normalize } = require("../utils/logisticsAccess");
 const { ignoreCase } = require("../utils/ignoreCase");
@@ -76,6 +77,14 @@ const router = express.Router();
 // basic pay from anyone, and puts the new employee on the adding Admin's pay list. The
 // Super Admin sees all pay. Where the pay is shown, `payNotSet: true` marks a pay not
 // yet set (a self sign-up's starting 0, or none).
+//
+// Add saves no basic pay either (the switch-over, C7b): the new account has none and is
+// marked "Pay needs an update", and the typed pay goes out as a first-pay request from
+// the start date (utils/payChangeRecords.js sendFirstPay), whoever adds, with or without
+// the Pay Changes tick. When the request can't start (no HR head, Vice President or
+// President, two holders of one title, an Admin linked to an approver, no start date, a
+// start date more than 6 months ahead, a database fault) the account is still created and
+// the reply says why. The reply and the activity log never hold the amount.
 //
 // Edit takes no basic pay (the switch-over, C7a; utils/payChange.js editPayRefusal): it
 // never saves one, never clears "Pay needs an update" and never writes a pay history
@@ -571,9 +580,25 @@ router.patch(
 // Add Employee: the "employees" tick, then an entry in the activity log
 const addEmployeeGuard = [requireEmployeesPage, logActivity("employee.add")];
 
+// What Add Employee answers (C7b): the account is created either way; `payRequest` says
+// whether the basic pay went out for approval
+const ADD_REPLIES = {
+  sent: "Employee account created. The basic pay was sent for approval.",
+  notSent: "Employee account created. The basic pay was not sent for approval.",
+};
+// The activity log entry's note: whether the first pay went out, never the amount
+const ADD_NOTES = {
+  sent: "First pay sent for approval",
+  notSent: "First pay not sent",
+};
+
 // Route for adding employee via admin manually. Refusal order: page tick (guard),
-// password, basic pay required, job details, taken, a second Vice President or
-// President; nothing is created on a refusal.
+// password, basic pay required, the basic pay amount (more than 0, at most 2 decimals),
+// job details, taken, a second Vice President or President; nothing is created on a
+// refusal. Then the account is created with no basic pay and "Pay needs an update", the
+// adding Admin's pay list gains it, and the typed pay is sent for approval (or not, with
+// the reason). 201 { message, user, employee, settings, payRequest }, `payRequest`
+// { sent: true } or { sent: false, reason }; no amount anywhere in it.
 router.post("/add-employee-via-admin", addEmployeeGuard, async (req, res) => {
   try {
     // The password rule, whoever adds the employee; checked before anything is created
@@ -585,8 +610,8 @@ router.post("/add-employee-via-admin", addEmployeeGuard, async (req, res) => {
       return res.status(400).json({ message: passwordRefusal });
     }
 
-    // A basic pay must be entered, by the Super Admin or any Admin (0 counts as
-    // entered); then the usual job checks
+    // A basic pay must be entered, by the Super Admin or any Admin, and be more than 0
+    // with at most 2 decimals; then the usual job checks
     const job = checkNewEmployeeJob(req.body);
     if (job.error) {
       return res.status(400).json({ message: job.error });
@@ -606,13 +631,13 @@ router.post("/add-employee-via-admin", addEmployeeGuard, async (req, res) => {
 
     // Always an Employee-role account; a role or mustChangePassword sent in the body
     // is ignored. The admin chose this password, so the new account must change it
-    // at first sign-in. The pay was entered, so it isn't marked "Pay needs an update".
+    // at first sign-in. No basic pay is saved (it stays null): the account is marked
+    // "Pay needs an update" until the first pay's final approval (AE2, N11).
     const { user, employee, settings } = await createEmployeeAccount(
       req.body,
-      { ...job.fields, payNotSet: false },
+      { ...job.fields, payNotSet: true },
       { mustChangePassword: true },
     );
-    res.locals.activity = { targetId: user._id };
 
     // An Admin who adds an employee goes on to see their pay: the new id joins its own
     // pay list (the Super Admin sees all pay and keeps no list)
@@ -628,16 +653,28 @@ router.post("/add-employee-via-admin", addEmployeeGuard, async (req, res) => {
       };
     }
 
+    // The typed pay goes out as a first-pay request (AE3, AE4), or the reason it can't
+    // (AE6, decision 1(a)); either way the account stays
+    const firstPay = await sendFirstPay(req.currentUser, user._id, job.amount);
+    const payRequest = firstPay.sent
+      ? { sent: true }
+      : { sent: false, reason: firstPay.reason };
+    res.locals.activity = {
+      targetId: user._id,
+      note: firstPay.sent ? ADD_NOTES.sent : ADD_NOTES.notSent,
+    };
+
     // Never send the password hash or a reset token back
     const userReply = user.toObject();
     delete userReply.password;
     delete userReply.resetToken;
 
     res.status(201).json({
-      message: "Employee account created successfully",
+      message: firstPay.sent ? ADD_REPLIES.sent : ADD_REPLIES.notSent,
       user: userReply,
       employee,
       settings: settingsFor(payScope(scopeUser), user._id, settings.toObject()),
+      payRequest,
     });
   } catch (error) {
     console.error("Error adding employee:", error);
