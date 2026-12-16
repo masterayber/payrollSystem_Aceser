@@ -50,22 +50,6 @@ export const showsPayAwaitingBadge = (jobDescription, ownerId, viewerId) =>
   Boolean(viewerId) &&
   String(ownerId) !== String(viewerId);
 
-// A basic pay as a number rounded to the centavo, or null when blank, so 15000,
-// "15000", "15000.00" and "15,000" compare equal. Text that is not a number stays
-// as typed, so it still counts as a change (and the server refuses it).
-const normalisePay = (value) => {
-  if (value === undefined || value === null) return null;
-  const text = String(value).replace(/,/g, "").trim();
-  if (text === "") return null;
-  const pay = Number(text);
-  return Number.isFinite(pay) ? Math.round(pay * 100) / 100 : text;
-};
-
-// True when the basic pay field differs from the value loaded with the form. Only
-// then is `basicPay` sent: the server clears `payNotSet` on any sent basic pay.
-export const isPayChanged = (loadedPay, currentPay) =>
-  normalisePay(loadedPay) !== normalisePay(currentPay);
-
 // `/employees?filter=pay-not-set`: the Employees list shows only those people
 export const PAY_NOT_SET_FILTER = "pay-not-set";
 

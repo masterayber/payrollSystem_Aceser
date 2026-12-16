@@ -19,6 +19,8 @@
 // - The locks (C3, lockRefusal): what can't happen to a person while a pay change is open
 //   for them, or while pay changes wait on their step. Edit Employee can't empty a pay on
 //   record either (FP1, removesPayOnRecord).
+// - The switch-over (C7a, editPayRefusal): Edit Employee takes no basic pay at all. One
+//   that differs from the saved pay is refused; the same amount is ignored.
 //
 // Every rule answers { error, status } when it refuses (status is the reply's). `request`
 // is a lean record. Days are "YYYY-MM-DD" keys in Manila, saved as that day at 00:00 UTC.
@@ -136,6 +138,12 @@ const MESSAGES = {
     `${name} can't stop being ${title} while ${payChangesWait(count)} for their approval.`,
   payOnRecord:
     "A basic pay on record can't be removed. Send a pay change instead.",
+
+  // The switch-over (C7a): Edit Employee takes no basic pay (SW1)
+  editChangesPay:
+    "Basic pay can't be changed here. Use Change basic pay, which sends the change for approval.",
+  editSetsPay:
+    "Basic pay can't be set here. Use Set basic pay, which sends it for approval.",
 };
 
 // "1 pay change waits", "3 pay changes wait"
@@ -901,7 +909,7 @@ const withRecords = (history, records) => {
   return sortHistory([...byDay.values()]);
 };
 
-// ---- The locks (rules 21 to 25, C3) and FP1 ----
+// ---- The locks (rules 21 to 25, C3), FP1 and the switch-over (C7a) ----
 
 // The step a Vice President or a President holds, by their title
 const STAGE_OF_TITLE = {
@@ -981,6 +989,27 @@ const lockRefusal = (
 // sign-up's starting 0 still marked "Pay needs an update") is not a pay on record.
 const removesPayOnRecord = (newPay, savedJob) =>
   newPay === null && payKind(savedJob) === KINDS.CHANGE;
+
+// SW1 to SW3 (C7a): why an Edit Employee save that carries a basic pay is refused (400,
+// nothing of that edit saved), or null. `sentPay` is the body's basic pay, after the
+// amount check and FP1; `savedJob` the stored job description. Edit Employee saves no
+// pay any more, so:
+// - an amount that differs from the saved pay is refused, worded by who the person is:
+//   someone with a pay is sent to "Change basic pay", someone with none yet (no pay, or a
+//   sign-up's starting 0 still marked "Pay needs an update") to "Set basic pay";
+// - the saved amount itself is let through, to be ignored. It is compared as a number
+//   (22000, "22000" and "22000.00" are the same) and never rounded: 22000.004 differs;
+// - a blank pay, or none sent, is let through too (FP1 has already answered a blank one
+//   for a pay on record).
+const editPayRefusal = (sentPay, savedJob) => {
+  if (isBlank(sentPay) || Number(sentPay) === savedJob?.basicPay) return null;
+  return refuse(
+    400,
+    payKind(savedJob) === KINDS.CHANGE
+      ? MESSAGES.editChangesPay
+      : MESSAGES.editSetsPay,
+  );
+};
 
 // ---- What the routes check before acting (C2) ----
 
@@ -1296,6 +1325,7 @@ module.exports = {
   waitingOn,
   lockRefusal,
   removesPayOnRecord,
+  editPayRefusal,
   seenRefusal,
   decisionsBy,
   waitsOn,

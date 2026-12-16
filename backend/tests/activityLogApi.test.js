@@ -336,21 +336,27 @@ describe("Employees", () => {
     await expectNoEntry();
   });
 
-  it("rule 6: the Super Admin's pay edit says 'basic pay' and holds no amount anywhere", async () => {
-    const res = await call("put", EDIT(angelica.id), boss, { basicPay: 23000 });
-    expect(res.status).toBe(200);
-    // The pay itself is saved, and kept in the pay history, not in the log
+  // The switch-over (C7a, SW7): Edit Employee takes no basic pay, so the log has no pay
+  // edit to describe. A pay change's own entries are payChangeApi.test.js (N8).
+  it("rule 6: a pay sent to Edit is refused and writes nothing", async () => {
+    for (const by of [boss, rhea]) {
+      const res = await call("put", EDIT(angelica.id), by, {
+        basicPay: 23000,
+        position: "Project Engineer",
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        "Basic pay can't be changed here. Use Change basic pay, which sends the change for approval.",
+      );
+    }
+    // Nothing of that edit was saved: not the pay, not the position sent with it
     const saved = await Settings.findOne({ userId: angelica.id }).lean();
-    expect(saved.general.jobDescription.basicPay).toBe(23000);
-
-    const entry = await expectOneEntry({
-      by: boss,
-      action: "employee.edit",
-      record: angelica.record,
-      recordId: angelica.id,
-      changed: ["basic pay"],
+    expect(saved.general.jobDescription).toMatchObject({
+      basicPay: 22000,
+      position: "Site Engineer",
     });
-    expect(wordsOf(entry)).not.toMatch(/23000|22000|23,000|22,000/);
+    expect(await BasicPayChange.countDocuments()).toBe(0);
+    await expectNoEntry();
   });
 
   it("rule 7: an Admin's edit of someone whose pay is hidden from it never lists basic pay (a blank one is dropped)", async () => {
@@ -425,8 +431,10 @@ describe("Employees", () => {
   });
 
   it("rule 8: lists only the fields whose saved value differs, in the table's order", async () => {
+    // The basic pay is sent unchanged, as a direct call may still do: it is ignored
+    // and never listed (C7a, SW7)
     const res = await call("put", EDIT(angelica.id), boss, {
-      basicPay: 23000,
+      basicPay: "22000.00",
       position: "Project Engineer",
       department: "Engineering",
       firstName: "Angel",
@@ -442,7 +450,7 @@ describe("Employees", () => {
       action: "employee.edit",
       // The record is named as it is after the save
       record: "Angel Ramos (AC-008)",
-      changed: ["name", "birthday", "position", "schedule", "basic pay"],
+      changed: ["name", "birthday", "position", "schedule"],
     });
   });
 
@@ -1904,7 +1912,7 @@ describe("GET /api/admins/activity", () => {
     });
 
     it("says no role for entries written through the routes either", async () => {
-      await call("put", EDIT(angelica.id), boss, { basicPay: 23000 });
+      await call("put", EDIT(angelica.id), boss, { position: "Project Engineer" });
       await call("put", EDIT(carlo.id), rhea, { contactNumber: "09175550101" });
       await call("post", "/api/admins", boss, {
         firstName: "Mara",
@@ -2163,9 +2171,12 @@ describe("GET /api/admins/activity", () => {
 
   describe("the plan's worked example (section 10)", () => {
     it("four entries from five actions, read back by the Super Admin and filtered", async () => {
-      // 9:00 You: Angelica's basic pay
-      const pay = await call("put", EDIT(angelica.id), boss, { basicPay: 23000 });
-      expect(pay.status).toBe(200);
+      // 9:00 You: Angelica's position (the plan's example changed her basic pay, which
+      // Edit Employee no longer takes: C7a)
+      const position = await call("put", EDIT(angelica.id), boss, {
+        position: "Project Engineer",
+      });
+      expect(position.status).toBe(200);
       // 9:10 Rhea: Carlo's contact number (he is not on her pay list)
       const contact = await call("put", EDIT(carlo.id), rhea, {
         contactNumber: "09175550101",
@@ -2215,7 +2226,7 @@ describe("GET /api/admins/activity", () => {
           "Last working day 2026-10-16",
         ],
         ["Rhea Cruz", "Edited employee", "Carlo Mercado (AC-012)", "contact number", ""],
-        ["You", "Edited employee", "Angelica Ramos (AC-008)", "basic pay", ""],
+        ["You", "Edited employee", "Angelica Ramos (AC-008)", "position", ""],
       ]);
       expect(res.text).not.toMatch(/23000|22000/);
 
