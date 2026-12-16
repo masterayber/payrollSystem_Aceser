@@ -172,7 +172,7 @@ function Header({ role }) {
   ];
 
   return (
-    <header className="header">
+    <header className="header ui-v2">
       {menuTitles
         .filter((item) => location.pathname === item.path)
         .map((item, index) => (

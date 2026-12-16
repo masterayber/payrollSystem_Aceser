@@ -1,10 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import ReactDOM from "react-dom";
 import "../Modal.css";
 import PropTypes from "prop-types";
+import useWindowFocus from "../useWindowFocus";
 
 // `title` is optional; every caller but Settings > Manage keeps the default "Success"
 const ConfirmedMessageModal = ({ title = "Success", message, onClose }) => {
+  const windowRef = useRef(null);
+  useWindowFocus(windowRef);
+
   useEffect(() => {
     document.documentElement.style.overflow = "hidden";
     return () => {
@@ -13,7 +17,7 @@ const ConfirmedMessageModal = ({ title = "Success", message, onClose }) => {
   }, []);
 
   return ReactDOM.createPortal(
-    <div className="modal">
+    <div ref={windowRef} className="modal ui-v2">
       <div className="modal-content">
         <h3>{title}</h3>
         <div className="message">

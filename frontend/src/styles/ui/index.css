@@ -2,7 +2,8 @@
    ./index.css so these rules win a tie against the old ones. Every rule except the
    :root tokens sits inside .ui-v2, so a page changes look only once it has that class.
    The parts are listed on the dev-only page /ui-parts (pages/UiParts.jsx).
-   shell.css (sidebar and top bar) is added in U1. */
+   shell.css (sidebar and top bar, U1) comes last, so its focus ring on the navy menu
+   wins over base.css's. */
 @import "./tokens.css";
 @import "./base.css";
 @import "./buttons.css";
@@ -10,3 +11,4 @@
 @import "./tables.css";
 @import "./surfaces.css";
 @import "./status.css";
+@import "./shell.css";

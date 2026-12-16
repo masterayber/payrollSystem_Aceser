@@ -5,33 +5,6 @@
   overflow-x: hidden;
 }
 
-.company-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100px;
-  padding: 25px;
-  width: 100%;
-}
-
-.aceser-logo-container {
-  height: 50px;
-  width: 50px;
-}
-
-.logo {
-  height: 50px;
-  width: 50px;
-}
-
-.company-container p {
-  font-size: 24px;
-  font-weight: bold;
-  width: 100%;
-  padding-left: 10px;
-  color: var(--neutral-color-100);
-}
-
 .table-container,
 .application-container,
 .table-row-container {
