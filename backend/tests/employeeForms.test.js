@@ -1,8 +1,17 @@
+import fs from "fs";
+import path from "path";
 import {
+  ADD_EMPLOYEE_DONE,
+  addEmployeeDoneLines,
+  addEmployeeDoneMessage,
+  BASIC_PAY_AMOUNT_MESSAGE,
+  BASIC_PAY_HINT,
+  checkBasicPay,
   matchesEmployeeSearch,
   missingAddEmployeeFields,
   missingFieldsMessage,
 } from "../../frontend/src/utils/employees";
+import { isPayAmount, MESSAGES } from "../utils/payChange";
 
 // Add Employee's form state starts with every key blank
 const emptyForm = {
@@ -250,5 +259,218 @@ describe("Employees page search", () => {
         .map((row) => row.lastName),
     ).toEqual(["Job"]);
     expect(matchesEmployeeSearch(null, "anything")).toBe(false);
+  });
+});
+
+// ======== C7b: Add Employee's basic pay (brief "2026-12-15 C7", rules S1 to S3) ========
+
+describe("S1: Add Employee's basic pay amount", () => {
+  test("the message is the server's own", () => {
+    expect(BASIC_PAY_AMOUNT_MESSAGE).toBe(
+      "Enter a basic pay of more than ₱0, with no more than 2 decimals.",
+    );
+    expect(BASIC_PAY_AMOUNT_MESSAGE).toBe(MESSAGES.amount);
+  });
+
+  test.each([
+    ["0", "0"],
+    ["0 as a number", 0],
+    ["0.00", "0.00"],
+    ["-5", "-5"],
+    ["-5 as a number", -5],
+    ["text", "abc"],
+    ["more than 2 decimals", "25000.555"],
+    ["more than 2 decimals as a number", 25000.555],
+    ["0.001", "0.001"],
+    ["a comma", "25,000"],
+    ["an exponent", "1e4"],
+    ["no digit before the point", ".5"],
+    ["a point with no decimals", "25000."],
+    ["a plus sign", "+25000"],
+    ["a peso sign", "₱25000"],
+    ["digits with a space inside", "25 000"],
+    ["too large to be exact to the centavo", "99999999999999999"],
+    ["not a number", NaN],
+    ["Infinity", Infinity],
+  ])("refuses %s", (_label, value) => {
+    expect(checkBasicPay(value)).toBe(BASIC_PAY_AMOUNT_MESSAGE);
+  });
+
+  test.each([
+    ["25000", "25000"],
+    ["25000 as a number", 25000],
+    ["25000.50", "25000.50"],
+    ["25000.5", "25000.5"],
+    ["0.01", "0.01"],
+    ["1.15 (a float that is not exact times 100)", "1.15"],
+    ["spaces around it", " 25000 "],
+    ["leading zeros", "025000"],
+  ])("accepts %s", (_label, value) => {
+    expect(checkBasicPay(value)).toBeNull();
+  });
+
+  test("never rounds: 25000.555 is refused, not read as 25000.56", () => {
+    expect(checkBasicPay("25000.555")).toBe(BASIC_PAY_AMOUNT_MESSAGE);
+    expect(checkBasicPay("25000.56")).toBeNull();
+  });
+
+  test("a blank box is left to the missing-fields line", () => {
+    for (const blank of ["", "   ", null, undefined]) {
+      expect(checkBasicPay(blank)).toBeNull();
+      expect(missingAddEmployeeFields({ ...fullForm, basicPay: blank })).toEqual([
+        "Basic Pay",
+      ]);
+    }
+  });
+
+  test("numbers agree with the server's isPayAmount", () => {
+    for (const value of [0, -5, 0.01, 1.15, 25000, 25000.5, 25000.555, 0.001]) {
+      expect(checkBasicPay(value) === null).toBe(isPayAmount(value));
+    }
+  });
+});
+
+describe("S2: Add Employee's done window", () => {
+  const NOT_SENT = "Employee account created. The basic pay was not sent for approval.";
+  const notSent = (reason) => ({
+    message: NOT_SENT,
+    user: {},
+    employee: {},
+    settings: {},
+    payRequest: { sent: false, reason },
+  });
+
+  test("sent: the server's message", () => {
+    const reply = {
+      message: "Employee account created. The basic pay was sent for approval.",
+      user: {},
+      employee: {},
+      settings: {},
+      payRequest: { sent: true },
+    };
+    expect(addEmployeeDoneLines(reply)).toEqual([
+      "Employee account created. The basic pay was sent for approval.",
+    ]);
+    expect(addEmployeeDoneMessage(reply)).toBe(
+      "Employee account created. The basic pay was sent for approval.",
+    );
+  });
+
+  test.each([
+    ["no HR head", MESSAGES.noHrHead],
+    ["no Vice President", MESSAGES.nobody("Vice President")],
+    ["no President", MESSAGES.nobody("President")],
+    [
+      "two Vice Presidents",
+      MESSAGES.tooMany("Vice President", "Celia Navarro, Ana Cruz"),
+    ],
+    ["an Admin linked to an approver", MESSAGES.senderApproves],
+    ["no start date", MESSAGES.noStartDate],
+    ["a start date more than 6 months ahead", MESSAGES.tooFar("June 16, 2027")],
+    ["a database fault", "The request could not be saved."],
+  ])("not sent, %s: the message with a colon, the reason, then Set basic pay", (_label, reason) => {
+    expect(addEmployeeDoneLines(notSent(reason))).toEqual([
+      "Employee account created. The basic pay was not sent for approval:",
+      reason,
+      "Use Set basic pay on the employee's profile.",
+    ]);
+    expect(addEmployeeDoneMessage(notSent(reason))).toBe(
+      `Employee account created. The basic pay was not sent for approval: ${reason} Use Set basic pay on the employee's profile.`,
+    );
+  });
+
+  test("the brief's example reads as one paragraph", () => {
+    expect(
+      addEmployeeDoneMessage(
+        notSent(
+          "Your linked employee approves this change. Another Admin or the main account must send it.",
+        ),
+      ),
+    ).toBe(
+      "Employee account created. The basic pay was not sent for approval: Your linked employee approves this change. Another Admin or the main account must send it. Use Set basic pay on the employee's profile.",
+    );
+  });
+
+  test("not sent with no reason: the message, then Set basic pay", () => {
+    expect(addEmployeeDoneLines(notSent(""))).toEqual([NOT_SENT, ADD_EMPLOYEE_DONE.setPay]);
+    expect(addEmployeeDoneLines(notSent(undefined))).toEqual([
+      NOT_SENT,
+      ADD_EMPLOYEE_DONE.setPay,
+    ]);
+  });
+
+  test("no message in the reply: the server's wording is used", () => {
+    expect(addEmployeeDoneLines({ payRequest: { sent: true } })).toEqual([
+      ADD_EMPLOYEE_DONE.sent,
+    ]);
+    expect(
+      addEmployeeDoneLines({ payRequest: { sent: false, reason: MESSAGES.noHrHead } }),
+    ).toEqual([
+      "Employee account created. The basic pay was not sent for approval:",
+      MESSAGES.noHrHead,
+      ADD_EMPLOYEE_DONE.setPay,
+    ]);
+  });
+
+  test("no payRequest: the server's message as it is, with no Set basic pay line", () => {
+    expect(addEmployeeDoneLines({ message: "Employee added." })).toEqual(["Employee added."]);
+    expect(addEmployeeDoneLines({ message: "Employee added.", payRequest: {} })).toEqual([
+      "Employee added.",
+    ]);
+    expect(addEmployeeDoneLines({})).toEqual(["Employee account created."]);
+    expect(addEmployeeDoneLines(undefined)).toEqual(["Employee account created."]);
+    expect(addEmployeeDoneLines(null)).toEqual(["Employee account created."]);
+    expect(addEmployeeDoneMessage(undefined)).toBe("Employee account created.");
+  });
+
+  test("the reply's amount is never shown (it carries none)", () => {
+    const lines = addEmployeeDoneLines({
+      ...notSent(MESSAGES.noHrHead),
+      employee: { basicPay: 25000 },
+    });
+    expect(lines.join(" ")).not.toMatch(/25,?000|₱\d/);
+  });
+});
+
+describe("S3: the Add Employee window", () => {
+  const modal = fs.readFileSync(
+    path.join(
+      __dirname,
+      "../../frontend/src/components/Modals/AddEmployee/AddEmployeeModal.jsx",
+    ),
+    "utf8",
+  );
+
+  test("the hint under the Basic Pay box", () => {
+    expect(BASIC_PAY_HINT).toBe(
+      "Sent for approval when you add the employee. It counts from the start date once approved.",
+    );
+    const box = modal.indexOf('name="basicPay"');
+    const hint = modal.indexOf("{BASIC_PAY_HINT}");
+    expect(box).toBeGreaterThan(-1);
+    expect(hint).toBeGreaterThan(box);
+    // Before the next field (Scheduled Time In)
+    expect(hint).toBeLessThan(modal.indexOf('name="timeIn"'));
+  });
+
+  test("the amount check runs before the confirm window opens", () => {
+    expect(modal).toContain("checkBasicPay(addEmployee.basicPay)");
+    const check = modal.indexOf("checkBasicPay(addEmployee.basicPay)");
+    expect(check).toBeLessThan(modal.indexOf("setIsConfirmModalOpen(true)"));
+  });
+
+  test("the done window shows the reply's text", () => {
+    expect(modal).toContain("addEmployeeDoneMessage(response.data)");
+    expect(modal).toContain("message={doneMessage}");
+    expect(modal).not.toContain("Added Successfully!");
+  });
+
+  test('no longer says "0 or more", and the Basic Pay box stays required', () => {
+    expect(modal).not.toContain("0 or more");
+    expect(modal).toMatch(/name="basicPay"[^>]*\brequired\b/);
+  });
+
+  test("raises no browser pop-up", () => {
+    expect(modal).not.toMatch(/\b(alert|confirm|prompt)\(/);
   });
 });

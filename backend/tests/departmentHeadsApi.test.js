@@ -17,6 +17,7 @@ const Employee = require("../models/employees");
 const Settings = require("../models/settings");
 const Dropdown = require("../models/dropdownOption");
 const ActivityLog = require("../models/activityLog");
+const PayChangeRequest = require("../models/payChangeRequest");
 const { pagesForRole } = require("../config/pages");
 const { releaseHeadSlots } = require("../utils/departmentHeads");
 const {
@@ -184,8 +185,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
   jest.restoreAllMocks();
+  // Since C7b an added employee's first pay waits for approval: cleared so it can't
+  // trip a later test's pay change locks
   await Promise.all(
-    [User, Employee, Settings, Dropdown, ActivityLog].map((Model) =>
+    [User, Employee, Settings, Dropdown, ActivityLog, PayChangeRequest].map((Model) =>
       Model.deleteMany({}),
     ),
   );

@@ -974,7 +974,10 @@ describe("The Add Employee reply", () => {
 
     const res = await addEmployee(token, newEmployeeBody());
     expect(res.status).toBe(201);
-    expect(res.body.message).toBe("Employee account created successfully");
+    // C7b: no HR head here, so the first pay is not sent (payChangeSwitch.test.js)
+    expect(res.body.message).toBe(
+      "Employee account created. The basic pay was not sent for approval.",
+    );
     expect(res.body.user.password).toBeUndefined();
     expect(res.body.user).not.toHaveProperty("resetToken");
     expect(res.body.user.username).toBe("rico");

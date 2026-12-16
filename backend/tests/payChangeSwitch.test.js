@@ -15,6 +15,21 @@
 // - SW10: sign-up and approve sign-up are unchanged
 // (SW8, the 13th month note, is thirteenthMonthScreen.test.js.) The worked examples are
 // the brief's section 4: Angelica Ramos and Liza Fernandez, on Wed Dec 16, 2026.
+//
+// C7b closes Add Employee: POST /api/employee/add-employee-via-admin saves no basic pay
+// and sends the typed one as a first-pay request (utils/payChangeRecords.js sendFirstPay).
+// - AE1: 0, a negative, text and more than 2 decimals are refused with the amount
+//   message; a blank one with "Basic pay is required."; nothing is created
+// - AE2: the account has no basic pay and "Pay needs an update"
+// - AE3: one first-pay request: the amount, from the start date, the fixed reason, the
+//   adding account, the chain as it is for that person
+// - AE4: the Employees tick is enough; AE5: the adding Admin's pay list gains the person
+// - AE6: when it can't be sent the account still exists, with the reason (every one)
+// - AE7: the reply, with no amount; AE8: the list and the profile
+// - AE9: after the third approval; AE10: the 13th month (Nina Lopez, 1,325.76)
+// - AE11: the activity log; AE12: the refusal order
+// And the one-time script (scripts/migratePayHistory.js, utils/basicPayHistory.js
+// payHistoryMigration), MG1 to MG7, on the test database only.
 jest.mock("../utils/nodemailer", () => jest.fn().mockResolvedValue());
 
 // "Today" is the day of the worked examples. Only manilaToday() is replaced.
@@ -39,7 +54,13 @@ const ActivityLog = require("../models/activityLog");
 const PayChangeRequest = require("../models/payChangeRequest");
 const BasicPayChange = require("../models/basicPayChange");
 const basicPayHistory = require("../utils/basicPayHistory");
+const thirteenthModule = require("../utils/thirteenthMonth");
 const { MESSAGES, editPayRefusal } = require("../utils/payChange");
+const {
+  FIRST_PAY_REASON,
+  FIRST_PAY_NOT_SAVED,
+} = require("../utils/payChangeRecords");
+const { migratePayHistory } = require("../scripts/migratePayHistory");
 
 const CHANGE_HERE =
   "Basic pay can't be changed here. Use Change basic pay, which sends the change for approval.";
@@ -832,5 +853,871 @@ describe("through the routes", () => {
         db.quin.id,
       ]);
     });
+  });
+
+  // ---- C7b: Add Employee sends the first pay for approval ----
+
+  describe("C7b: Add Employee", () => {
+    const ADD = "/api/employee/add-employee-via-admin";
+    const SENT = "Employee account created. The basic pay was sent for approval.";
+    const NOT_SENT = "Employee account created. The basic pay was not sent for approval.";
+    const AMOUNT = "Enter a basic pay of more than ₱0, with no more than 2 decimals.";
+    const REQUIRED = "Basic pay is required.";
+    const DENIED = {
+      message: "You do not have access to this page",
+      code: "PAGE_ACCESS_DENIED",
+    };
+    // Nina Lopez, the brief's worked example (Marketing, Probationary, starts Mon Dec 14)
+    const NINA = {
+      firstName: "Nina",
+      lastName: "Lopez",
+      employeeId: "AC-020",
+      gender: "Female",
+      email: "nlopez@example.com",
+      username: "nlopez",
+      password: "abcdefgh",
+      designation: "Head Office",
+      department: "Marketing",
+      position: "Marketing Staff",
+      employmentType: "Probationary",
+      startDate: "2026-12-14",
+      timeIn: "08:00",
+      timeOut: "17:00",
+      basicPay: 25000,
+    };
+    // A second person, for the tests that add two
+    const OMAR = { username: "oreyes", email: "oreyes@example.com", employeeId: "AC-021" };
+
+    const add = (body = {}, by = boss) => call("post", ADD, by, { ...NINA, ...body });
+    const nina = async () => {
+      const user = await User.findOne({ username: "nlopez" }).lean();
+      return user ? { id: String(user._id), user, employeeId: "AC-020" } : null;
+    };
+    const payListOf = async (who) =>
+      ((await User.findById(who.id).lean()).payAccess || []).map(String);
+    const requestsOf = (who) => PayChangeRequest.find({ userId: who.id }).lean();
+    const chainOf = (saved) =>
+      saved.rounds[saved.rounds.length - 1].chain.map(({ stage, status }) => [stage, status]);
+
+    // Nothing of the refused add exists: no account, record, settings, request, history
+    // or log entry, and Rhea's pay list is as it was
+    const expectNothingCreated = async (settingsBefore) => {
+      expect(await nina()).toBeNull();
+      expect(await Employee.findOne({ employeeId: "AC-020" })).toBeNull();
+      expect(await Settings.countDocuments()).toBe(settingsBefore);
+      await expectNothingWritten();
+      expect(await payListOf(rhea)).toEqual([db.angelica.id, db.liza.id, db.sol.id, db.quin.id]);
+    };
+
+    // A reply that says the account exists and the pay went out, or did not and why
+    const expectSent = (res) => {
+      expect(res.status).toBe(201);
+      expect(res.body.message).toBe(SENT);
+      expect(res.body.payRequest).toEqual({ sent: true });
+    };
+    const expectNotSent = (res, reason) => {
+      expect(res.status).toBe(201);
+      expect(res.body.message).toBe(NOT_SENT);
+      expect(res.body.payRequest).toEqual({ sent: false, reason });
+    };
+
+    // The step holders approve in turn, as the Approvals page sends it; answers the
+    // last reply's request
+    const approveBy = async (who, approvers) => {
+      const [open] = await requestsOf(who);
+      let view = { _id: String(open._id), round: open.rounds.length, step: open.step };
+      for (const approver of approvers) {
+        const res = await call("patch", `/api/pay-changes/${view._id}/approve`, approver, {
+          round: view.round,
+          step: view.step,
+        });
+        expect(res.status).toBe(200);
+        view = res.body.request;
+      }
+      return view;
+    };
+    const THREE = () => [db.maricel, db.celia, db.gregorio];
+
+    const listRow = async (who, by = boss) => {
+      const res = await call("get", "/api/employee/employees", by);
+      expect(res.status).toBe(200);
+      return res.body.find((row) => row.employeeId === who.employeeId).jobDescription;
+    };
+    const profileJob = async (who, by = boss) => {
+      const res = await call("get", `/api/employee/employees/${who.id}`, by);
+      expect(res.status).toBe(200);
+      return res.body.jobDescription;
+    };
+    const report2026 = async () => {
+      const res = await call("get", "/api/thirteenth-month?year=2026", boss);
+      expect(res.status).toBe(200);
+      return res.body;
+    };
+
+    describe("AE1 and AE12: refusals, nothing created", () => {
+      it.each([0, "0", "0.00", -1, "-5", "abc", "25000.555", 25000.555, "1e4"])(
+        "AE1: %p is refused with the amount message, by the main account and an Admin",
+        async (basicPay) => {
+          const settingsBefore = await Settings.countDocuments();
+          for (const by of [boss, rhea]) {
+            expect(refused(await add({ basicPay }, by))).toEqual([400, AMOUNT]);
+          }
+          await expectNothingCreated(settingsBefore);
+        },
+      );
+
+      it.each([undefined, null, "", "   "])(
+        "AE1: a blank pay (%p) is refused with \"Basic pay is required.\"",
+        async (basicPay) => {
+          const settingsBefore = await Settings.countDocuments();
+          for (const by of [boss, rhea]) {
+            expect(refused(await add({ basicPay }, by))).toEqual([400, REQUIRED]);
+          }
+          await expectNothingCreated(settingsBefore);
+        },
+      );
+
+      it("AE12: the refusal order: password, pay required, amount, job, taken, a second President", async () => {
+        const settingsBefore = await Settings.countDocuments();
+        // Every fault at once, then each one fixed in turn
+        const steps = [
+          [{}, 400, "Password must be at least 8 characters."],
+          [{ password: "abcdefgh" }, 400, REQUIRED],
+          [{ basicPay: 0 }, 400, AMOUNT],
+          [{ basicPay: 25000 }, 400, "A regular employee needs a date of regularization."],
+          [{ regularizationDate: "2027-06-14" }, 400, "Username is already taken."],
+          [
+            { username: "nlopez" },
+            409,
+            "Gregorio Esguerra is already the President. Change their position first.",
+          ],
+        ];
+        let body = {
+          password: "x",
+          basicPay: "",
+          employmentType: "Regular",
+          username: "aramos",
+          department: "Board",
+          position: "President",
+        };
+        for (const [fix, status, message] of steps) {
+          body = { ...body, ...fix };
+          for (const by of [boss, rhea]) {
+            expect(refused(await add(body, by))).toEqual([status, message]);
+          }
+        }
+        await expectNothingCreated(settingsBefore);
+
+        // With the last one fixed it goes through
+        expectSent(await add({ ...body, position: "Board Secretary" }));
+      });
+
+      it("AE4 and AE12: an Employee, and an Admin without the Employees tick, can't add at all", async () => {
+        const settingsBefore = await Settings.countDocuments();
+        const payOnly = await account({
+          username: "pay.only",
+          role: "Admin",
+          pageAccess: ["pay-changes"],
+          payAccess: [],
+        });
+
+        const byPayOnly = await add({}, payOnly);
+        expect([byPayOnly.status, byPayOnly.body]).toEqual([403, DENIED]);
+        expect(refused(await add({}, db.maricel))).toEqual([403, "Admin access required"]);
+        expect((await add({}, null)).status).toBe(401);
+
+        await expectNothingCreated(settingsBefore);
+      });
+    });
+
+    describe("AE2 to AE5: the account and its first-pay request", () => {
+      it("AE2: the account is created with no basic pay and \"Pay needs an update\"; no history record", async () => {
+        expectSent(await add());
+
+        const who = await nina();
+        expect(who.user).toMatchObject({ role: "Employee", status: "Active" });
+        const job = await jobOf(who);
+        expect(job.basicPay).toBeNull();
+        expect(job.payNotSet).toBe(true);
+        expect(job).toMatchObject({ department: "Marketing", position: "Marketing Staff" });
+        expect(await BasicPayChange.countDocuments()).toBe(0);
+      });
+
+      it("AE3: one first-pay request: 25,000 from the start date, the fixed reason, sent by the main account, HR head > VP > President", async () => {
+        expectSent(await add());
+
+        const who = await nina();
+        const saved = await requestsOf(who);
+        expect(saved).toHaveLength(1);
+        const [one] = saved;
+        expect(one).toMatchObject({
+          kind: "First",
+          amount: 25000,
+          previousAmount: null,
+          reason: FIRST_PAY_REASON,
+          status: "Pending",
+          open: true,
+          step: 1,
+        });
+        expect(FIRST_PAY_REASON).toBe("New employee: starting basic pay");
+        expect(one.effectiveFrom.toISOString().slice(0, 10)).toBe("2026-12-14");
+        expect(String(one.requestedBy)).toBe(boss.id);
+        expect(one.rounds).toHaveLength(1);
+        expect(String(one.rounds[0].startedBy)).toBe(boss.id);
+        expect(one.rounds[0].reason).toBe(FIRST_PAY_REASON);
+        expect(chainOf(one)).toEqual([
+          ["HrHead", "Pending"],
+          ["VicePresident", "Waiting"],
+          ["President", "Waiting"],
+        ]);
+      });
+
+      it("AE3: an amount typed with decimals is kept to the centavo, never rounded", async () => {
+        expectSent(await add({ basicPay: "25000.50" }));
+        const [one] = await requestsOf(await nina());
+        expect(one.amount).toBe(25000.5);
+      });
+
+      it("AE3 (PC1): a new Vice President's first pay goes to the President only", async () => {
+        await setJob(db.celia, { position: "Board Member" });
+        expectSent(await add({ department: "Board", position: "Vice President" }));
+
+        const [one] = await requestsOf(await nina());
+        expect(chainOf(one)).toEqual([["President", "Pending"]]);
+      });
+
+      it("AE3 (PC1): a new President's first pay goes to the main account only", async () => {
+        await setJob(db.gregorio, { position: "Chairman" });
+        expectSent(await add({ department: "Board", position: "President" }, rhea));
+
+        const [one] = await requestsOf(await nina());
+        expect(chainOf(one)).toEqual([["SuperAdmin", "Pending"]]);
+        expect(String(one.requestedBy)).toBe(rhea.id);
+      });
+
+      it("AE4 (decided c): an Admin with only the Employees tick sends it, in its own name", async () => {
+        expect((await User.findById(rhea.id).lean()).pageAccess).toEqual(["employees"]);
+        expectSent(await add({}, rhea));
+
+        const [one] = await requestsOf(await nina());
+        expect(String(one.requestedBy)).toBe(rhea.id);
+        expect(String(one.rounds[0].startedBy)).toBe(rhea.id);
+      });
+
+      it("AE4: an Admin linked to someone who holds no pay step sends it too", async () => {
+        const linked = await account({
+          username: "aramos.admin",
+          role: "Admin",
+          pageAccess: ["employees"],
+          linkedEmployeeId: db.angelica.user._id,
+        });
+        expectSent(await add({}, linked));
+        expect(await PayChangeRequest.countDocuments()).toBe(1);
+      });
+
+      it("AE5: the adding Admin's pay list gains the person, sent or not; the main account keeps no list", async () => {
+        expectSent(await add({}, rhea));
+        const first = await nina();
+        expect(await payListOf(rhea)).toEqual([
+          db.angelica.id,
+          db.liza.id,
+          db.sol.id,
+          db.quin.id,
+          first.id,
+        ]);
+
+        // Not sent (no start date): the list still gains Omar
+        const omar = await add({ ...OMAR, startDate: "" }, rhea);
+        expectNotSent(omar, MESSAGES.noStartDate);
+        expect(await payListOf(rhea)).toContain(omar.body.user._id);
+        expect(await payListOf(rhea)).toHaveLength(6);
+
+        // The main account adds a third: no list is kept, nobody's list changes
+        const third = await add({
+          username: "third",
+          email: "third@example.com",
+          employeeId: "AC-022",
+        });
+        expectSent(third);
+        expect((await User.findById(boss.id).lean()).payAccess || []).toEqual([]);
+        expect(await User.countDocuments({ payAccess: third.body.user._id })).toBe(0);
+        expect(await payListOf(rhea)).toHaveLength(6);
+      });
+    });
+
+    describe("AE6 (decision 1(a)): not sent, but the account is created", () => {
+      // The account exists with no pay and the badge, no request was saved, and Rhea's
+      // pay list gained it
+      const expectCreatedWithoutRequest = async () => {
+        const who = await nina();
+        expect(who).not.toBeNull();
+        expect(await Employee.findOne({ employeeId: "AC-020" })).not.toBeNull();
+        expect(await jobOf(who)).toMatchObject({ basicPay: null, payNotSet: true });
+        expect(await PayChangeRequest.countDocuments()).toBe(0);
+        expect(await BasicPayChange.countDocuments()).toBe(0);
+        expect(await payListOf(rhea)).toContain(who.id);
+      };
+
+      it("AE6: HR has no head", async () => {
+        await Dropdown.updateOne({}, { $set: { departmentHeads: {} } });
+        const res = await add({}, rhea);
+        expectNotSent(res, "No one can approve this change: the HR department has no head.");
+        await expectCreatedWithoutRequest();
+      });
+
+      it("AE6: there is no Vice President", async () => {
+        await setJob(db.celia, { position: "Board Member" });
+        const res = await add({}, rhea);
+        expectNotSent(res, "No one can approve this change: there is no Vice President.");
+        await expectCreatedWithoutRequest();
+      });
+
+      it("AE6: there is no President", async () => {
+        await setJob(db.gregorio, { position: "Chairman" });
+        const res = await add({}, rhea);
+        expectNotSent(res, "No one can approve this change: there is no President.");
+        await expectCreatedWithoutRequest();
+      });
+
+      it("AE6: two people are the President", async () => {
+        await employee("pdos", "Pablo Dos", "AC-030", "Board", "President");
+        const res = await add({}, rhea);
+        expectNotSent(
+          res,
+          "This change can't go through approval: more than one person is the President (Gregorio Esguerra, Pablo Dos). Correct their positions first.",
+        );
+        await expectCreatedWithoutRequest();
+      });
+
+      it.each([
+        ["the HR head (Maricel Santos)", "maricel"],
+        ["the Vice President (Celia Navarro)", "celia"],
+        ["the President (Gregorio Esguerra)", "gregorio"],
+      ])("AE6 (N4): the adding Admin is linked to %s", async (_, key) => {
+        const linked = await account({
+          username: `${key}.admin`,
+          role: "Admin",
+          pageAccess: ["employees", "pay-changes"],
+          linkedEmployeeId: db[key].user._id,
+        });
+        const res = await add({}, linked);
+        expectNotSent(
+          res,
+          "Your linked employee approves this change. Another Admin or the main account must send it.",
+        );
+        const who = await nina();
+        expect(await jobOf(who)).toMatchObject({ basicPay: null, payNotSet: true });
+        expect(await payListOf(linked)).toEqual([who.id]);
+        expect(await PayChangeRequest.countDocuments()).toBe(0);
+      });
+
+      it.each([[""], [undefined], [null]])("AE6: no start date (%p)", async (startDate) => {
+        const res = await add({ startDate }, rhea);
+        expectNotSent(res, "Set the employee's start date first.");
+        await expectCreatedWithoutRequest();
+      });
+
+      it("AE6: a start date more than 6 months ahead (today Dec 16, 2026: the last day is June 16, 2027)", async () => {
+        const res = await add({ startDate: "2027-07-05" }, rhea);
+        expectNotSent(
+          res,
+          "The effectivity date can't be more than 6 months from today (June 16, 2027).",
+        );
+        await expectCreatedWithoutRequest();
+      });
+
+      it("AE6: June 16, 2027 itself is still sent", async () => {
+        expectSent(await add({ startDate: "2027-06-16" }, rhea));
+        const [one] = await requestsOf(await nina());
+        expect(one.effectiveFrom.toISOString().slice(0, 10)).toBe("2027-06-16");
+      });
+
+      it("AE6: a database fault after the account is made: \"The request could not be saved.\"", async () => {
+        const quiet = jest.spyOn(console, "error").mockImplementation(() => {});
+        const create = jest
+          .spyOn(PayChangeRequest, "create")
+          .mockRejectedValueOnce(new Error("write failed"));
+        try {
+          const res = await add({}, rhea);
+          expectNotSent(res, "The request could not be saved.");
+          expect(FIRST_PAY_NOT_SAVED).toBe("The request could not be saved.");
+          await expectCreatedWithoutRequest();
+          expect(quiet).toHaveBeenCalled();
+        } finally {
+          create.mockRestore();
+          quiet.mockRestore();
+        }
+      });
+
+      it("AE6: the person can then be sent with Set basic pay, as any first pay", async () => {
+        await Dropdown.updateOne({}, { $set: { departmentHeads: {} } });
+        expectNotSent(
+          await add({}, rhea),
+          "No one can approve this change: the HR department has no head.",
+        );
+        await Dropdown.updateOne({}, { $set: { departmentHeads: { HR: db.maricel.id } } });
+
+        const who = await nina();
+        const sent = await call("post", "/api/pay-changes", boss, {
+          userId: who.id,
+          amount: 25000,
+          reason: "Starting pay",
+        });
+        expect(sent.status).toBe(201);
+        expect(sent.body.request.kind).toBe("First");
+      });
+    });
+
+    describe("AE7, AE8, AE11: what the reply, the screens and the log show", () => {
+      it("AE7: the reply has message, user, employee, settings and payRequest, and no amount anywhere", async () => {
+        for (const [by, extra, sent] of [
+          [boss, {}, true],
+          [rhea, { ...OMAR, startDate: "2027-07-05" }, false],
+        ]) {
+          const res = await add({ ...extra, basicPay: "31234.56" }, by);
+          expect(res.status).toBe(201);
+          expect(Object.keys(res.body).sort()).toEqual([
+            "employee",
+            "message",
+            "payRequest",
+            "settings",
+            "user",
+          ]);
+          expect(res.body.payRequest.sent).toBe(sent);
+          const text = JSON.stringify(res.body);
+          expect(text).not.toMatch(/31234|31,234/);
+          expect(text).not.toContain('"amount"');
+          expect(res.body.user).not.toHaveProperty("password");
+          expect(res.body.settings.general.jobDescription).toMatchObject({
+            basicPay: null,
+            payNotSet: true,
+          });
+        }
+      });
+
+      it("AE8: sent: the list and the profile show \"Pay awaiting approval\" (openPayChange First) with the badge", async () => {
+        expectSent(await add({}, rhea));
+        const who = await nina();
+        for (const by of [boss, rhea]) {
+          for (const job of [await listRow(who, by), await profileJob(who, by)]) {
+            expect(job).toMatchObject({
+              basicPay: null,
+              payNotSet: true,
+              openPayChange: "First",
+            });
+          }
+        }
+      });
+
+      it("AE8: not sent: only \"Pay needs an update\"", async () => {
+        expectNotSent(
+          await add({ startDate: "2027-07-05" }, rhea),
+          "The effectivity date can't be more than 6 months from today (June 16, 2027).",
+        );
+        const who = await nina();
+        for (const by of [boss, rhea]) {
+          for (const job of [await listRow(who, by), await profileJob(who, by)]) {
+            expect(job).toMatchObject({ basicPay: null, payNotSet: true });
+            expect(job).not.toHaveProperty("openPayChange");
+          }
+        }
+      });
+
+      it("AE11: one \"Added employee\" entry with the note, never the amount, sent or not; no pay change entry", async () => {
+        expectSent(await add({}, rhea));
+        expectNotSent(
+          await add({ ...OMAR, startDate: "" }, rhea),
+          "Set the employee's start date first.",
+        );
+
+        const entries = await ActivityLog.find().sort({ at: 1, _id: 1 }).lean();
+        expect(
+          entries.map(({ action, targetName, changed, note }) => [action, targetName, changed, note]),
+        ).toEqual([
+          ["employee.add", "Nina Lopez (AC-020)", [], "First pay sent for approval"],
+          ["employee.add", "Nina Lopez (AC-021)", [], "First pay not sent"],
+        ]);
+        expect(JSON.stringify(entries)).not.toMatch(/25000|25,000/);
+      });
+    });
+
+    describe("AE9 and AE10: after the three approvals", () => {
+      it("AE9: the saved pay is 25,000, the badge is off, and one history record sits on the start date with no starting record", async () => {
+        expectSent(await add({}, rhea));
+        const who = await nina();
+
+        const view = await approveBy(who, THREE());
+
+        expect(view.status).toBe("Approved");
+        expect(await jobOf(who)).toMatchObject({ basicPay: 25000, payNotSet: false });
+        expect(await historyOf(who)).toEqual([[25000, "2026-12-14", "Approved"]]);
+        const row = await listRow(who, rhea);
+        expect(row).toMatchObject({ basicPay: 25000 });
+        expect(row).not.toHaveProperty("payNotSet");
+        expect(row).not.toHaveProperty("openPayChange");
+      });
+
+      it("AE10: no 13th month figures while it waits, left out of the totals; 1,325.76 from the start date once approved (Nina Lopez)", async () => {
+        expectSent(await add());
+        const who = await nina();
+
+        const waiting = await report2026();
+        expect(waiting.rows.find((row) => row.employeeId === "AC-020")).toMatchObject({
+          total: null,
+        });
+        expect(await total2026(who)).toBeNull();
+
+        // Two of three approvals: still no figures
+        await approveBy(who, [db.maricel, db.celia]);
+        expect(await total2026(who)).toBeNull();
+        expect((await report2026()).totals).toEqual(waiting.totals);
+
+        const [open] = await requestsOf(who);
+        const last = await call("patch", `/api/pay-changes/${open._id}/approve`, db.gregorio, {
+          round: open.rounds.length,
+          step: open.step,
+        });
+        expect(last.status).toBe(200);
+
+        // 1,041.67 x 10/11 + 1,041.67 x 4/11 (brief, section 4)
+        expect(await total2026(who)).toBe(1325.76);
+        const approved = await report2026();
+        expect(approved.rows.find((row) => row.employeeId === "AC-020").total).toBe(1325.76);
+        expect(approved.totals.employees).toBe(waiting.totals.employees + 1);
+        expect(Math.round((approved.totals.total - waiting.totals.total) * 100)).toBe(132576);
+      });
+    });
+  });
+
+  // ---- C7b: the one-time pay history script, on the test database ----
+
+  describe("C7b: scripts/migratePayHistory.js", () => {
+    const run = async (apply) => {
+      const lines = [];
+      const result = await migratePayHistory({
+        apply,
+        todayKey: "2026-12-16",
+        log: (line) => lines.push(line),
+      });
+      return { ...result, lines };
+    };
+    const allRecords = () =>
+      BasicPayChange.find().sort({ userId: 1, effectiveFrom: 1 }).lean();
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    const planned = ({ plan }) =>
+      [...plan.baselines]
+        .sort(byName)
+        .map(({ name, amount, effectiveFrom }) => [name, amount, effectiveFrom]);
+
+    // Beside the people of every test: Angelica has a record saved the old way after her
+    // start date (no source); Carlo's first record is on his start date; an Admin, a
+    // Pending and an Inactive account with a pay; and Dina, with a pay and no start date
+    beforeEach(async () => {
+      await BasicPayChange.create([
+        { userId: db.angelica.id, amount: 22000, effectiveFrom: day("2026-11-04") },
+        {
+          userId: db.carlo.id,
+          amount: 24000,
+          effectiveFrom: day("2026-08-03"),
+          source: "Approved",
+        },
+      ]);
+      const adminWithPay = await account({ username: "hr.pay", role: "Admin" });
+      await Settings.create({
+        userId: adminWithPay.id,
+        general: { jobDescription: { startDate: day("2025-01-06"), basicPay: 40000 } },
+      });
+      await employee("ppending", "Paz Pending", "AC-040", "HR", "HR Staff", {}, "Pending");
+      await employee("iinactive", "Ida Inactive", "AC-041", "HR", "HR Staff", {}, "Inactive");
+      db.dina = await employee("dnostart", "Dina Nostart", "AC-042", "HR", "HR Staff", {
+        startDate: null,
+        basicPay: 20000,
+      });
+    });
+
+    const EXPECTED = [
+      ["Angelica Ramos (AC-008)", 22000, "2025-09-01"],
+      ["Celia Navarro (AC-002)", 30000, "2025-01-06"],
+      ["Gregorio Esguerra (AC-001)", 30000, "2025-01-06"],
+      ["Liza Fernandez (AC-013)", 18000, "2026-06-01"],
+      ["Maricel Santos (AC-003)", 30000, "2025-01-06"],
+    ];
+
+    it("MG1: without --apply it prints and writes nothing", async () => {
+      const before = await allRecords();
+      const result = await run(false);
+
+      expect(result.written).toBe(false);
+      expect(await allRecords()).toEqual(before);
+      expect(planned(result)).toEqual(EXPECTED);
+      expect(result.lines).toEqual(
+        expect.arrayContaining([
+          "Pay history tidy-up, dry run, as of 2026-12-16",
+          'Records saved the old way, to mark "Direct": 1',
+          "Starting records to add: 5",
+          "  Angelica Ramos (AC-008): ₱22,000.00 from 2025-09-01 (starting pay)",
+          "  Liza Fernandez (AC-013): ₱18,000.00 from 2026-06-01 (starting pay)",
+          "With a basic pay but no start date (nothing added): 1",
+          "  Dina Nostart (AC-042)",
+          "Dry run: nothing written. Re-run with --apply to write them.",
+        ]),
+      );
+      const [before2026, after2026] = ["before:", "after: "].map((when) =>
+        result.lines.find((line) => line.startsWith(`2026 13th month total ${when}`)),
+      );
+      expect(before2026.split(":")[1].trim()).toBe(after2026.split(":")[1].trim());
+    });
+
+    it("MG2: a record with no source becomes \"Direct\"; one with a source keeps it", async () => {
+      const result = await run(true);
+
+      expect(result.marked).toBe(1);
+      expect(await historyOf(db.angelica)).toEqual([
+        [22000, "2025-09-01", "Baseline"],
+        [22000, "2026-11-04", "Direct"],
+      ]);
+      expect(await historyOf(db.carlo)).toEqual([[24000, "2026-08-03", "Approved"]]);
+    });
+
+    it("MG3: one starting record on the start date for everyone with a pay and none on or before it, Active and Resigned; the 13th month stays", async () => {
+      const totalsNow = async () => ({
+        angelica: await total2026(db.angelica),
+        liza: await total2026(db.liza),
+        carlo: await total2026(db.carlo),
+      });
+      const before = await totalsNow();
+      expect(before).toEqual({ angelica: 22000, liza: 6875, carlo: 9909.09 });
+
+      const result = await run(true);
+
+      expect(result.written).toBe(true);
+      expect(result.added).toBe(5);
+      expect(planned(result)).toEqual(EXPECTED);
+      expect(await historyOf(db.liza)).toEqual([[18000, "2026-06-01", "Baseline"]]);
+      expect(await historyOf(db.gregorio)).toEqual([[30000, "2025-01-06", "Baseline"]]);
+      expect(result.plan.totals.before).toBe(result.plan.totals.after);
+      expect(result.plan.changed).toEqual([]);
+      expect(await totalsNow()).toEqual(before);
+    });
+
+    it("MG3: with records only after the start date, the starting record is the earliest record's amount", async () => {
+      await BasicPayChange.create([
+        { userId: db.celia.id, amount: 28000, effectiveFrom: day("2026-03-01"), source: "Approved" },
+        { userId: db.celia.id, amount: 30000, effectiveFrom: day("2026-09-01"), source: "Approved" },
+      ]);
+
+      await run(true);
+
+      expect(await historyOf(db.celia)).toEqual([
+        [28000, "2025-01-06", "Baseline"],
+        [28000, "2026-03-01", "Approved"],
+        [30000, "2026-09-01", "Approved"],
+      ]);
+    });
+
+    it("MG4: nobody else: Pay needs an update, no pay, a first record on the start date, an Admin, the main account, Pending, Inactive, an approved first pay", async () => {
+      // Nina, added and approved through C7b: her first record is on her start date
+      const added = await call("post", "/api/employee/add-employee-via-admin", boss, {
+        firstName: "Nina",
+        lastName: "Lopez",
+        employeeId: "AC-020",
+        gender: "Female",
+        email: "nlopez@example.com",
+        username: "nlopez",
+        password: "abcdefgh",
+        department: "Marketing",
+        position: "Marketing Staff",
+        employmentType: "Probationary",
+        startDate: "2026-12-14",
+        basicPay: 25000,
+      });
+      expect(added.body.payRequest).toEqual({ sent: true });
+      const [open] = await PayChangeRequest.find().lean();
+      let view = { _id: String(open._id), round: open.rounds.length, step: open.step };
+      for (const approver of [db.maricel, db.celia, db.gregorio]) {
+        view = (
+          await call("patch", `/api/pay-changes/${view._id}/approve`, approver, {
+            round: view.round,
+            step: view.step,
+          })
+        ).body.request;
+      }
+      expect(view.status).toBe("Approved");
+
+      const result = await run(true);
+
+      const names = result.plan.baselines.map(({ name }) => name);
+      for (const name of [
+        "Sol Reyes (AC-014)",
+        "Quin New (AC-015)",
+        "Carlo Mercado (AC-012)",
+        "Paz Pending (AC-040)",
+        "Ida Inactive (AC-041)",
+        "Dina Nostart (AC-042)",
+        "Nina Lopez (AC-020)",
+      ]) {
+        expect(names).not.toContain(name);
+      }
+      expect(planned(result)).toEqual(EXPECTED);
+      const adminIds = (await User.find({ role: { $ne: "Employee" } }).lean()).map(
+        ({ _id }) => _id,
+      );
+      expect(await BasicPayChange.countDocuments({ userId: { $in: adminIds } })).toBe(0);
+      expect(await jobOf(db.sol)).toMatchObject({ basicPay: 0, payNotSet: true });
+      expect(await historyOf(db.sol)).toEqual([]);
+    });
+
+    it("MG5: someone with a pay but no start date is listed and gets nothing", async () => {
+      const result = await run(true);
+
+      expect(result.plan.noStartDate).toEqual([
+        { userId: db.dina.id, name: "Dina Nostart (AC-042)" },
+      ]);
+      expect(await historyOf(db.dina)).toEqual([]);
+    });
+
+    it("MG6: when a 13th month total would change, nothing is written, not even with --apply", async () => {
+      const real = thirteenthModule.thirteenthMonth;
+      // A starting record (it has no _id yet) made to move the figure by one centavo
+      const spy = jest
+        .spyOn(thirteenthModule, "thirteenthMonth")
+        .mockImplementation((job, options) => {
+          const row = real(job, options);
+          const moved = (options.history || []).some((entry) => !entry._id);
+          return moved && row.total !== null ? { ...row, total: row.total + 0.01 } : row;
+        });
+      try {
+        const before = await allRecords();
+        const result = await run(true);
+
+        expect(result.written).toBe(false);
+        expect(result.plan.changed.map(({ name }) => name).sort()).toEqual(
+          EXPECTED.map(([name]) => name),
+        );
+        expect(result.lines).toContain(
+          "The totals differ, so nothing is written. People whose total would change:",
+        );
+        expect(await allRecords()).toEqual(before);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("MG7: a second --apply writes nothing", async () => {
+      const first = await run(true);
+      expect(first.written).toBe(true);
+      const after = await allRecords();
+
+      const second = await run(true);
+
+      expect(second).toMatchObject({ written: false, marked: 0, added: 0 });
+      expect(second.plan.markDirect).toEqual([]);
+      expect(second.plan.baselines).toEqual([]);
+      expect(second.lines).toContain("Nothing to write.");
+      expect(await allRecords()).toEqual(after);
+    });
+  });
+});
+
+// ---- C7b: the script's rules, without the database (utils/basicPayHistory.js) ----
+
+describe("payHistoryMigration (utils/basicPayHistory.js)", () => {
+  const { payHistoryMigration } = basicPayHistory;
+  const person = (name, job, extra = {}) => ({
+    userId: name.toLowerCase(),
+    name,
+    role: "Employee",
+    status: "Active",
+    job: { startDate: day("2025-09-01"), basicPay: 22000, ...job },
+    history: [],
+    ...extra,
+  });
+  const record = (id, amount, key, source) => ({
+    _id: id,
+    amount,
+    effectiveFrom: day(key),
+    ...(source ? { source } : {}),
+  });
+
+  it("MG2: only the records with no source are marked Direct", () => {
+    const { markDirect } = payHistoryMigration({
+      people: [
+        person("Ana", {}, {
+          history: [
+            record("r1", 22000, "2026-11-04"),
+            record("r2", 24000, "2026-12-01", "Approved"),
+            { ...record("r3", 23000, "2026-11-20"), source: null },
+          ],
+        }),
+      ],
+    });
+    expect(markDirect).toEqual(["r1", "r3"]);
+  });
+
+  it("MG3: the earliest record's amount, else the saved pay, on the start date; Active and Resigned; a real 0 too", () => {
+    const { baselines } = payHistoryMigration({
+      people: [
+        person("Ana", {}, { history: [record("r1", 21000, "2026-03-01")] }),
+        person("Ben", { basicPay: 18000 }, { status: "Resigned" }),
+        person("Cid", { basicPay: 0 }),
+      ],
+    });
+    expect(baselines).toEqual([
+      { userId: "ana", name: "Ana", amount: 21000, effectiveFrom: "2025-09-01" },
+      { userId: "ben", name: "Ben", amount: 18000, effectiveFrom: "2025-09-01" },
+      { userId: "cid", name: "Cid", amount: 0, effectiveFrom: "2025-09-01" },
+    ]);
+  });
+
+  it("MG4 and MG5: nobody else; a pay with no start date is only listed", () => {
+    const result = payHistoryMigration({
+      people: [
+        person("Pns", { basicPay: 0, payNotSet: true }),
+        person("Nop", { basicPay: null }),
+        person("Non", { basicPay: undefined }),
+        person("Onstart", {}, { history: [record("r1", 22000, "2025-09-01", "Approved")] }),
+        person("Before", {}, { history: [record("r2", 20000, "2025-01-01")] }),
+        person("Adm", {}, { role: "Admin" }),
+        person("Main", {}, { role: "Super Admin" }),
+        person("Pend", {}, { status: "Pending" }),
+        person("Inac", {}, { status: "Inactive" }),
+        person("Nostart", { startDate: null }),
+        person("Nostart2", { startDate: null, payNotSet: true, basicPay: 0 }),
+      ],
+    });
+    expect(result.baselines).toEqual([]);
+    expect(result.noStartDate).toEqual([{ userId: "nostart", name: "Nostart" }]);
+    // The record before the start date was saved the old way: it is still marked
+    expect(result.markDirect).toEqual(["r2"]);
+  });
+
+  it("MG6: totals before and after from totalOf; a person whose total moves is listed", () => {
+    const people = [
+      person("Ana", {}),
+      person("Ben", {}, { history: [record("r1", 1, "2024-01-01", "Approved")] }),
+    ];
+    const same = payHistoryMigration({ people, totalOf: () => 100.5 });
+    expect(same.totals).toEqual({ before: 201, after: 201 });
+    expect(same.changed).toEqual([]);
+
+    // A total that counts the records: Ana's starting record moves hers
+    const moved = payHistoryMigration({
+      people,
+      totalOf: ({ history }) => history.length * 10,
+    });
+    expect(moved.totals).toEqual({ before: 10, after: 20 });
+    expect(moved.changed).toEqual([{ userId: "ana", name: "Ana", before: 0, after: 10 }]);
+  });
+
+  it("MG6: compared in whole centavos; a blocked row (null) counts as none", () => {
+    const people = [person("Ana", {})];
+    const tiny = payHistoryMigration({
+      people,
+      totalOf: ({ history }) => (history.length ? 0.1 + 0.2 : 0.3),
+    });
+    expect(tiny.changed).toEqual([]);
+    const blocked = payHistoryMigration({ people, totalOf: () => null });
+    expect(blocked.totals).toEqual({ before: 0, after: 0 });
+    expect(blocked.changed).toEqual([]);
   });
 });

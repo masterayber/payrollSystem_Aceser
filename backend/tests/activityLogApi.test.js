@@ -317,11 +317,16 @@ describe("Employees", () => {
     );
     expect(res.status).toBe(201);
 
+    // C7b (planner p): the one entry says whether the first pay went out, never the
+    // amount. These people have no HR head, so it was not sent; the "sent" note is in
+    // payChangeSwitch.test.js (AE11).
+    expect(res.body.payRequest.sent).toBe(false);
     const entry = await expectOneEntry({
       by: rhea,
       action: "employee.add",
       record: "Nina Lopez (AC-050)",
       recordId: res.body.user._id,
+      note: "First pay not sent",
     });
     expect(wordsOf(entry)).not.toContain("20000");
     expect(wordsOf(entry)).not.toContain("abcdefgh");

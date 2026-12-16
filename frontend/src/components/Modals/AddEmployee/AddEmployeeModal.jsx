@@ -13,6 +13,9 @@ import API from "../../../api";
 import { manilaToday } from "../../../utils/cutoff";
 import { checkPassword, PASSWORD_HINT } from "../../../utils/password";
 import {
+  addEmployeeDoneMessage,
+  BASIC_PAY_HINT,
+  checkBasicPay,
   missingAddEmployeeFields,
   missingFieldsMessage,
 } from "../../../utils/employees";
@@ -21,6 +24,8 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
   const [isConfirmedModalOpen, setIsConfirmedModalOpen] = useState(false);
+  // The done window's text: whether the basic pay was sent for approval, and why not
+  const [doneMessage, setDoneMessage] = useState("");
   const [addEmployee, setAddEmployee] = useState({
     firstName: "",
     lastName: "",
@@ -125,13 +130,11 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
       return;
     }
 
-    // A blank basic pay is named in the missing-fields line above
-    const basicPay = String(addEmployee.basicPay).trim();
-    if (!Number.isFinite(Number(basicPay)) || Number(basicPay) < 0) {
-      setMessage({
-        type: "warning",
-        text: "Basic pay must be an amount of 0 or more.",
-      });
+    // A blank basic pay is named in the missing-fields line above; 0, a negative,
+    // text or more than 2 decimals is refused here, before the confirm window
+    const basicPayProblem = checkBasicPay(addEmployee.basicPay);
+    if (basicPayProblem) {
+      setMessage({ type: "warning", text: basicPayProblem });
       return;
     }
     setMessage(null);
@@ -179,9 +182,14 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
 
   const handleSubmit = async () => {
     try {
-      // Always with basicPay; an Admin who adds someone gets them on its pay list
-      await API.post("/api/employee/add-employee-via-admin", addEmployee);
+      // Always with basicPay, which the server sends for approval as the first pay
+      // (it saves none); an Admin who adds someone gets them on its pay list
+      const response = await API.post(
+        "/api/employee/add-employee-via-admin",
+        addEmployee,
+      );
 
+      setDoneMessage(addEmployeeDoneMessage(response.data));
       setIsConfirmModalOpen(false);
 
       if (onUpdateEmployee) await onUpdateEmployee();
@@ -453,6 +461,7 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
                   required
                 />
               </div>
+              <p className="password-rule">{BASIC_PAY_HINT}</p>
             </div>
           </div>
 
@@ -540,7 +549,7 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
 
       {isConfirmedModalOpen && (
         <ConfirmedMessageModal
-          message="Added Successfully!"
+          message={doneMessage}
           onClose={() => {
             setIsConfirmedModalOpen(false);
             onClose();

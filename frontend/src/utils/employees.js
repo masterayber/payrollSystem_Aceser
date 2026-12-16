@@ -74,6 +74,76 @@ export const missingAddEmployeeFields = (form = {}) =>
 export const missingFieldsMessage = (labels) =>
   `Fill in every field marked *: ${labels.join(", ")}.`;
 
+// ---- Add Employee's basic pay (C7b): sent for approval, never saved at once ----
+
+// The hint under the Basic Pay box (brief "2026-12-15 C7", planner q)
+export const BASIC_PAY_HINT =
+  "Sent for approval when you add the employee. It counts from the start date once approved.";
+
+// The server's own words for a bad amount (MESSAGES.amount in backend/utils/payChange.js)
+export const BASIC_PAY_AMOUNT_MESSAGE =
+  "Enter a basic pay of more than ₱0, with no more than 2 decimals.";
+
+const toCentavos = (amount) => Math.round(amount * 100);
+
+// S1. The amount rule of a pay change, read the way the server reads it (readAmount
+// and isPayAmount in backend/utils/payChange.js): a number, or digits with at most 2
+// decimals after trimming the spaces around them, above 0 and exact to the centavo.
+// Never rounded: "25000.555" is refused, not saved as 25,000.56. Commas, "1e4", ".5"
+// and "-5" are refused, as the server refuses them. Returns the message, or null for
+// a good amount. A blank box is not checked here: it is named in the missing-fields
+// line ("Basic Pay"), as the server answers it with "Basic pay is required.".
+export const checkBasicPay = (value) => {
+  if (isBlank(value)) return null;
+  const typed = typeof value === "string" ? value.trim() : value;
+  const amount =
+    typeof typed === "number"
+      ? typed
+      : typeof typed === "string" && /^\d+(\.\d{1,2})?$/.test(typed)
+        ? Number(typed)
+        : NaN;
+  const isPay =
+    amount > 0 &&
+    Number.isSafeInteger(toCentavos(amount)) &&
+    toCentavos(amount) / 100 === amount;
+  return isPay ? null : BASIC_PAY_AMOUNT_MESSAGE;
+};
+
+// The done window's words; `sent` and `notSent` are the server's two messages, used
+// when a reply carries none
+export const ADD_EMPLOYEE_DONE = {
+  sent: "Employee account created. The basic pay was sent for approval.",
+  notSent: "Employee account created. The basic pay was not sent for approval.",
+  created: "Employee account created.",
+  setPay: "Use Set basic pay on the employee's profile.",
+};
+
+const replyText = (value) => (typeof value === "string" ? value.trim() : "");
+
+// S2. The done window's lines from POST /api/employee/add-employee-via-admin's reply
+// { message, payRequest: { sent: true } | { sent: false, reason } }:
+// - sent: the server's message
+// - not sent, with a reason: the server's message ending in a colon instead of its
+//   full stop, the reason, then "Use Set basic pay on the employee's profile."
+// - not sent, no reason: the server's message, then the Set basic pay line
+// - no payRequest (or one without `sent` true or false): the server's message as it
+//   is, with no Set basic pay line, since nothing says the pay was not sent
+export const addEmployeeDoneLines = (reply) => {
+  const message = replyText(reply?.message);
+  const sent = reply?.payRequest?.sent;
+  if (sent === true) return [message || ADD_EMPLOYEE_DONE.sent];
+  if (sent !== false) return [message || ADD_EMPLOYEE_DONE.created];
+
+  const head = message || ADD_EMPLOYEE_DONE.notSent;
+  const reason = replyText(reply.payRequest.reason);
+  if (!reason) return [head, ADD_EMPLOYEE_DONE.setPay];
+  return [`${head.replace(/[.:]$/, "")}:`, reason, ADD_EMPLOYEE_DONE.setPay];
+};
+
+// The same lines as one paragraph, for the done window's single message
+export const addEmployeeDoneMessage = (reply) =>
+  addEmployeeDoneLines(reply).join(" ");
+
 // Employees page search: the columns the table shows (Employee ID, Last Name,
 // First Name, Designation, Department, Position, Employment Type) plus email and
 // username, ignoring capitals. Empty values are skipped; an empty query keeps

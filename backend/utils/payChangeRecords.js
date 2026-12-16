@@ -12,6 +12,8 @@
 // - What the locks read and save (C3): the facts for lockRefusal (loadLockFacts), the
 //   cancel of a deleted employee's open request (rule 28), and the HR head step of a
 //   request whose employee has just become the HR head (saveOwnPaySkips).
+// - Add Employee's first pay (C7b, sendFirstPay): the typed pay goes out as a first-pay
+//   request, or the reason it can't.
 const mongoose = require("mongoose");
 
 const PayChangeRequest = require("../models/payChangeRequest");
@@ -40,6 +42,7 @@ const {
   currentPayUpdates,
   waitingOn,
   stepHolders,
+  sendRequest,
 } = require("./payChange");
 
 // The Admin tick for the requester's side (decided a)
@@ -319,6 +322,43 @@ const saveOwnPaySkips = async () => {
   return saved;
 };
 
+// ---- Add Employee's first pay (C7b) ----
+
+// The reason saved on the first-pay request Add Employee sends (planner j)
+const FIRST_PAY_REASON = "New employee: starting basic pay";
+// The "not sent" reason when the request could not be written (a database fault)
+const FIRST_PAY_NOT_SAVED = "The request could not be saved.";
+
+// Sends the first basic pay of a person Add Employee has just created (AE3, AE6): a
+// first-pay request of `amount`, from the start date (FP-A, planner k), with the fixed
+// reason, sent by `sender` (req.currentUser), through the same rules as a pay change
+// sent by hand (sendRequest): the start date, the 6 months, the chain as it is for that
+// person (PC1: a new Vice President's goes to the President, a new President's to the
+// main account) and N4. It needs no Pay Changes tick (decided c). Answers
+// { sent: true, request } or { sent: false, reason }, `reason` the rule's own sentence,
+// or FIRST_PAY_NOT_SAVED when a read or the save fails. Never throws: the account
+// already exists either way (decision 1(a)).
+const sendFirstPay = async (sender, userId, amount) => {
+  try {
+    const shared = await loadShared();
+    const [context, hasOpenRequest] = await Promise.all([
+      loadContext(userId, shared),
+      PayChangeRequest.exists({ userId, open: true }),
+    ]);
+    const result = sendRequest(
+      sender,
+      { amount, reason: FIRST_PAY_REASON },
+      { ...context, hasOpenRequest: Boolean(hasOpenRequest) },
+    );
+    if (result.error) return { sent: false, reason: result.error };
+    const created = await PayChangeRequest.create(result.fields);
+    return { sent: true, request: created.toObject() };
+  } catch (err) {
+    console.error("Employee added, but the first pay was not sent:", err);
+    return { sent: false, reason: FIRST_PAY_NOT_SAVED };
+  }
+};
+
 // ---- Badges (sign-in and /me) ----
 
 // The steps whose holders decide pay (PC1)
@@ -398,6 +438,8 @@ const loadPayBadges = async (user) => {
 
 module.exports = {
   PAY_CHANGES_KEY,
+  FIRST_PAY_REASON,
+  FIRST_PAY_NOT_SAVED,
   loadEmployee,
   loadHistory,
   loadShared,
@@ -409,5 +451,6 @@ module.exports = {
   loadLockFacts,
   cancelOpenRequest,
   saveOwnPaySkips,
+  sendFirstPay,
   loadPayBadges,
 };
