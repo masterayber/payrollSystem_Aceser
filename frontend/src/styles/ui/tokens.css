@@ -35,6 +35,14 @@
   --ui-info-bg: #eff4fb;
   --ui-info-border: #c9d8ee;
   --ui-info-text: #1d3a66;
+  /* Grey tone: Cancelled, Draft, Rest Day and any status not named in status.css;
+     also the grey hover circle of the quiet and icon buttons */
+  --ui-neutral-bg: #f2f4f7;
+  --ui-neutral-border: #e3e8ef;
+  --ui-neutral-text: #475467;
+
+  /* Window backdrop (dark 50%) */
+  --ui-backdrop: rgba(16, 24, 40, 0.5);
 
   /* Chart and calendar */
   --ui-chart-ontime: #16a34a;
@@ -70,6 +78,7 @@
 
   /* Corners */
   --ui-radius-control: 6px; /* buttons and fields */
+  --ui-radius-message: 8px; /* the coloured message boxes */
   --ui-radius-card: 10px; /* cards and tables */
   --ui-radius-window: 12px; /* windows */
   --ui-radius-pill: 999px; /* badges and pills */
@@ -84,6 +93,10 @@
   --ui-height-control-lg: 44px; /* large buttons and fields (sign-in) */
   --ui-height-control-sm: 32px; /* small buttons (table rows, pager) */
   --ui-height-row: 48px; /* table rows */
+
+  /* Windows: min(560px, 100% - 32px) wide unless a wide form sets its own (decided 6) */
+  --ui-window-width: 560px;
+  --ui-window-gap: 32px;
 
   /* Focus ring (2 px, 2 px gap) */
   --ui-focus-ring-width: 2px;

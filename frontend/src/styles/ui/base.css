@@ -1,4 +1,5 @@
-/* Base look inside the .ui-v2 switch: text colour, font, links and the one focus ring.
+/* Base look inside the .ui-v2 switch: text colour, font, headings, links and the one
+   focus ring.
    Nothing applies until an area's outer element has the ui-v2 class (plan 3.2). */
 .ui-v2 {
   color: var(--ui-text);
@@ -6,6 +7,35 @@
   line-height: var(--ui-leading-text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Headings: dark text, 600, normal case. :where() keeps them at one class, so they
+   beat the old global "h3 { 40px blue }" (index.css) but a page's own heading rule,
+   such as the sign-in card's h2 (login.css), still wins. Sizes from the type scale:
+   h1 22 (page title), h2 18 (window title), h3 16 (card title), h4 to h6 14. */
+.ui-v2 :where(h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-semibold);
+  line-height: var(--ui-leading-title);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.ui-v2 :where(h1) {
+  font-size: var(--ui-text-2xl);
+}
+
+.ui-v2 :where(h2) {
+  font-size: var(--ui-text-xl);
+}
+
+.ui-v2 :where(h3) {
+  font-size: var(--ui-text-lg);
+}
+
+.ui-v2 :where(h4, h5, h6) {
+  font-size: var(--ui-text-md);
 }
 
 /* Links: navy, darker and underlined on hover */

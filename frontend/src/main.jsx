@@ -60,6 +60,13 @@ import { FilingProvider } from "./context/FilingContext";
 import { LogisticsProvider } from "./context/LogisticsContext";
 import MainLayout from "./layouts/MainLayout";
 
+// The design system's preview page, /ui-parts (UI remodel U0): `npm run dev` only.
+// Vite sets import.meta.env.DEV to false in a production build, so the page, its
+// import and its route are all dropped from the built files.
+const UiParts = import.meta.env.DEV
+  ? React.lazy(() => import("./pages/UiParts"))
+  : null;
+
 // One access key per page (an admin ticks them in Manage Access); Setup is admin only
 const LOGISTICS_ROUTES = [
   {
@@ -147,6 +154,17 @@ ReactDOM.createRoot(document.getElementById("root")).render(
                       path="change-password"
                       element={<ChangePassword />}
                     />
+                    {/* Development only: no sign-in, no server calls */}
+                    {import.meta.env.DEV && (
+                      <Route
+                        path="ui-parts"
+                        element={
+                          <React.Suspense fallback={null}>
+                            <UiParts />
+                          </React.Suspense>
+                        }
+                      />
+                    )}
   
                     {/* Admin Routes */}
                     <Route

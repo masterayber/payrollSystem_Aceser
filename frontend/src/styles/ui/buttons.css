@@ -1,5 +1,16 @@
-/* Buttons inside the .ui-v2 switch (plan 3.4). The main button for now; the
-   secondary, danger, outline, quiet and small kinds are added in U0. */
+/* Buttons inside the .ui-v2 switch (plan 3.4): the main button, and the kinds added
+   beside .btn: secondary, danger, danger outline (.danger.outline), quiet, icon-only
+   and small. The pager's buttons (Pagination.jsx, "btn pagination-button") are small
+   secondary buttons without a new class.
+
+   How the rules stack, so one disabled look covers every kind:
+   - the main button is ".ui-v2 .btn" (two classes);
+   - each kind is ".ui-v2 .btn:where(.kind)", still two classes, written later, so it
+     wins over the main button and ties with a page's own two-class rule (it loads
+     after the page CSS, so it wins that tie too);
+   - disabled (":disabled" or the old ".disabled" class) is three, so it wins over
+     every kind;
+   - hover and press are four and skip disabled buttons. */
 
 /* Main button: navy, 40 px, 6 px corners, words as written in the code (decision 7),
    darker on hover with no lift (decided 9) */
@@ -25,22 +36,150 @@
     color 0.15s ease;
 }
 
-.ui-v2 .btn:hover:not(:disabled) {
+.ui-v2 .btn:hover:not(:disabled, .disabled) {
   border-color: var(--ui-primary-hover);
   background-color: var(--ui-primary-hover);
   box-shadow: none;
   transform: none;
 }
 
-.ui-v2 .btn:active:not(:disabled) {
+.ui-v2 .btn:active:not(:disabled, .disabled) {
   border-color: var(--ui-primary-pressed);
   background-color: var(--ui-primary-pressed);
   box-shadow: none;
   transform: none;
 }
 
-/* Disabled (every kind): grey fill, grey letters, no shadow */
-.ui-v2 .btn:disabled {
+/* Icons inside a button: 18 px, never squeezed */
+.ui-v2 .btn svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- Secondary: white, grey border, navy words ("Cancel") ---------- */
+
+.ui-v2 .btn:where(.secondary, .pagination-button) {
+  border-color: var(--ui-border-strong);
+  background-color: var(--ui-surface);
+  color: var(--ui-primary);
+}
+
+.ui-v2 .btn:where(.secondary, .pagination-button):hover:not(:disabled, .disabled) {
+  border-color: var(--ui-border-strong);
+  background-color: var(--ui-surface-muted);
+  color: var(--ui-primary-hover);
+}
+
+.ui-v2 .btn:where(.secondary, .pagination-button):active:not(:disabled, .disabled) {
+  border-color: var(--ui-border-strong);
+  background-color: var(--ui-primary-soft);
+  color: var(--ui-primary-pressed);
+}
+
+/* ---------- Danger: the agreed red, white words ("Disapprove") ----------
+   .modal-button.danger (the decide window and Admin Filing's confirm) is a .btn as
+   well, so it takes this look; its old shadow in Modal.css is cleared here. */
+
+.ui-v2 .btn:where(.danger) {
+  border-color: var(--ui-danger);
+  background-color: var(--ui-danger);
+  color: #ffffff;
+}
+
+.ui-v2 .modal-button.danger:not(:disabled, .disabled) {
+  box-shadow: none;
+}
+
+.ui-v2 .btn:where(.danger):hover:not(:disabled, .disabled),
+.ui-v2 .btn:where(.danger):active:not(:disabled, .disabled) {
+  border-color: var(--ui-danger-hover);
+  background-color: var(--ui-danger-hover);
+  box-shadow: none;
+  color: #ffffff;
+}
+
+/* ---------- Danger outline: white, red border and words (Approvals card) ---------- */
+
+.ui-v2 .btn:where(.danger.outline) {
+  border-color: var(--ui-danger);
+  background-color: var(--ui-surface);
+  color: var(--ui-danger);
+}
+
+.ui-v2 .btn:where(.danger.outline):hover:not(:disabled, .disabled),
+.ui-v2 .btn:where(.danger.outline):active:not(:disabled, .disabled) {
+  border-color: var(--ui-danger-hover);
+  background-color: var(--ui-danger-bg);
+  color: var(--ui-danger-hover);
+}
+
+/* ---------- Quiet: no border, navy words, grey on hover ("View Details") ---------- */
+
+.ui-v2 .btn:where(.quiet) {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--ui-primary);
+}
+
+.ui-v2 .btn:where(.quiet):hover:not(:disabled, .disabled),
+.ui-v2 .btn:where(.quiet):active:not(:disabled, .disabled) {
+  border-color: transparent;
+  background-color: var(--ui-neutral-bg);
+  color: var(--ui-primary-hover);
+}
+
+/* ---------- Icon only: a round button with no words (the ⋮ menu) ----------
+   It needs an aria-label, since it shows no words. */
+
+.ui-v2 .btn:where(.icon-only) {
+  width: var(--ui-height-control);
+  min-width: var(--ui-height-control);
+  height: var(--ui-height-control);
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  background-color: transparent;
+  color: var(--ui-text-muted);
+}
+
+.ui-v2 .btn:where(.icon-only):hover:not(:disabled, .disabled),
+.ui-v2 .btn:where(.icon-only):active:not(:disabled, .disabled) {
+  border-color: transparent;
+  background-color: var(--ui-neutral-bg);
+  color: var(--ui-text);
+}
+
+.ui-v2 .btn:where(.icon-only) svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---------- Small: 32 px (table rows, the pager) ---------- */
+
+.ui-v2 .btn:where(.small, .pagination-button) {
+  min-height: var(--ui-height-control-sm);
+  padding: 0 var(--ui-space-3);
+  font-size: var(--ui-text-sm);
+}
+
+.ui-v2 .btn:where(.small.icon-only) {
+  width: var(--ui-height-control-sm);
+  min-width: var(--ui-height-control-sm);
+  height: var(--ui-height-control-sm);
+  padding: 0;
+}
+
+.ui-v2 .btn:where(.small) svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Disabled (every kind): grey fill, grey letters, no shadow ----------
+   Also the old ".disabled" class (Add Employee, Edit Employee, the Leave and Overtime
+   forms) that keeps the button clickable for its message. Fixes the white letters on
+   grey and the pager that looks active (decision 9). */
+.ui-v2 .btn:is(:disabled, .disabled) {
   border-color: var(--ui-border);
   background-color: var(--ui-border);
   box-shadow: none;

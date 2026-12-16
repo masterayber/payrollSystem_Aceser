@@ -1,0 +1,185 @@
+/* Tables inside the .ui-v2 switch (plan 3.4): a white card with 10 px corners, a grey
+   heading row in normal case, 48 px rows with 1 px lines and a grey hover, text that
+   wraps onto more lines instead of "...", and a sideways scroll inside the card when
+   the table is wider than the screen.
+
+   These rules draw the look only. The columns (grid-template-columns, min-width) stay
+   with each page, as today, so a page's table keeps its layout.
+
+   Two kinds:
+   - the portal's div tables: .table > .table-header > .table-header-container, and
+     .table-content (a row) > .table-content-container (a cell)
+   - a real <table>: class "table" on the <table>, inside a .table-scroll card */
+
+/* ---------- Div tables ---------- */
+
+.ui-v2 .table:not(table) {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.ui-v2 .table-header {
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface-muted);
+}
+
+.ui-v2 :is(.table-header-container, .table-content-container) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-1) var(--ui-space-2);
+  min-width: 0;
+  padding: var(--ui-space-2) var(--ui-space-4);
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.ui-v2 .table-header-container {
+  min-height: var(--ui-height-control);
+  background: transparent;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: normal;
+  line-height: var(--ui-leading-title);
+  text-transform: none;
+}
+
+.ui-v2 .table-content {
+  min-height: var(--ui-height-row);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  transition: background-color 0.15s ease;
+}
+
+.ui-v2 .table-content:last-child {
+  border-bottom: 0;
+}
+
+.ui-v2 .table-content:hover {
+  background: var(--ui-surface-muted);
+}
+
+.ui-v2 .table-content-container {
+  min-height: var(--ui-height-row);
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  line-height: 1.4;
+}
+
+/* The words inside a cell are often a <p>: no margin, and they wrap */
+.ui-v2 :is(.table-header-container, .table-content-container) p {
+  margin: 0;
+  overflow: visible;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  text-transform: inherit;
+  white-space: normal;
+}
+
+/* A selected row (Approve Employees, the deduction tables): light navy with a navy edge
+   drawn inside the row, so the columns don't move */
+.ui-v2 .selected-row,
+.ui-v2 .selected-row:hover {
+  border-left: 0;
+  background-color: var(--ui-primary-soft);
+  box-shadow: inset 3px 0 0 var(--ui-primary);
+}
+
+/* Numbers: right-aligned in figures of one width (add "numeric" to the heading and the
+   cells of a money or count column) */
+.ui-v2 :is(.table-header-container, .table-content-container).numeric {
+  justify-content: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ...including the <p> inside, which the old global cell rule (Dashboard.css,
+   "text-align: left; width: 100%") styles directly */
+.ui-v2 :is(.table-header-container, .table-content-container).numeric p {
+  text-align: right;
+}
+
+/* The line under an empty table ("No employees found.") */
+.ui-v2 .no-data {
+  margin: 0;
+  padding: var(--ui-space-6) var(--ui-space-4);
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-md);
+  text-align: center;
+}
+
+/* ---------- Real <table>s ---------- */
+
+.ui-v2 .table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+/* display: table undoes the old global ".table { display: flex }" (Dashboard.css), which
+   matches a <table class="table"> too and squeezed its rows to their content */
+.ui-v2 table.table {
+  display: table;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  line-height: 1.4;
+}
+
+/* break-word, not anywhere: a word is never split to make the table narrower, so on a
+   narrow screen the table keeps its words whole and scrolls inside .table-scroll */
+.ui-v2 table.table :is(th, td) {
+  padding: var(--ui-space-2) var(--ui-space-4);
+  border-bottom: 1px solid var(--ui-border);
+  overflow-wrap: break-word;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ui-v2 table.table th {
+  height: var(--ui-height-control);
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  text-transform: none;
+}
+
+.ui-v2 table.table td {
+  height: var(--ui-height-row);
+}
+
+.ui-v2 table.table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.ui-v2 table.table tbody tr:hover {
+  background: var(--ui-surface-muted);
+}
+
+.ui-v2 table.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ui-v2 table.table :is(th, td).numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
