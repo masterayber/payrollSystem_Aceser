@@ -1,0 +1,260 @@
+/* Badges, tabs, the coloured message boxes and the step trail inside the .ui-v2 switch
+   (plan 3.4, decided 4: one colour per status on every page). */
+
+/* ---------- Badge: a pill, 12/600, tinted background and border, coloured words ----------
+   Its colour comes from data-tone="success | warning | danger | neutral | info", or,
+   without a tone, from the status it shows in data-status (the table below; the
+   match ignores capitals). A status not named here is grey. */
+
+.ui-v2 .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  max-width: 100%;
+  min-height: 22px;
+  padding: 1px var(--ui-space-2);
+  border: 1px solid var(--ui-neutral-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral-text);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: normal;
+  line-height: 1.4;
+  text-transform: none;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* Green: Approved, Active, Regular, On-Time, Delivered, Paid */
+.ui-v2
+  .badge:is(
+    [data-status="Approved" i],
+    [data-status="Active" i],
+    [data-status="Regular" i],
+    [data-status="On-Time" i],
+    [data-status="On Time" i],
+    [data-status="Delivered" i],
+    [data-status="Paid" i]
+  ) {
+  border-color: var(--ui-success-border);
+  background: var(--ui-success-bg);
+  color: var(--ui-success-text);
+}
+
+/* Yellow: Pending, Due for regularization, Pay needs an update, Late, Returned */
+.ui-v2
+  .badge:is(
+    [data-status="Pending" i],
+    [data-status="Due for regularization" i],
+    [data-status="Pay needs an update" i],
+    [data-status="Late" i],
+    [data-status="Returned" i]
+  ) {
+  border-color: var(--ui-warning-border);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning-text);
+}
+
+/* Red: Disapproved, Resigned, Absent, No Time Out, Rejected */
+.ui-v2
+  .badge:is(
+    [data-status="Disapproved" i],
+    [data-status="Resigned" i],
+    [data-status="Absent" i],
+    [data-status="No Time Out" i],
+    [data-status="Rejected" i]
+  ) {
+  border-color: var(--ui-danger-border);
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger-text);
+}
+
+/* Grey (named so the list is complete; it is also the default): Cancelled, Draft,
+   Rest Day, Weekend, Not hired yet */
+.ui-v2
+  .badge:is(
+    [data-status="Cancelled" i],
+    [data-status="Draft" i],
+    [data-status="Rest Day" i],
+    [data-status="Weekend" i],
+    [data-status="Not hired yet" i]
+  ) {
+  border-color: var(--ui-neutral-border);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral-text);
+}
+
+/* Navy: Probationary, On-Leave, Open. The other employment types come from the
+   company's own list, so their badges say data-tone="info". */
+.ui-v2
+  .badge:is(
+    [data-status="Probationary" i],
+    [data-status="On-Leave" i],
+    [data-status="On Leave" i],
+    [data-status="Open" i]
+  ) {
+  border-color: var(--ui-info-border);
+  background: var(--ui-info-bg);
+  color: var(--ui-info-text);
+}
+
+/* data-tone, written after the status list, wins over it */
+.ui-v2 .badge[data-tone="success"] {
+  border-color: var(--ui-success-border);
+  background: var(--ui-success-bg);
+  color: var(--ui-success-text);
+}
+
+.ui-v2 .badge[data-tone="warning"] {
+  border-color: var(--ui-warning-border);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning-text);
+}
+
+.ui-v2 .badge[data-tone="danger"] {
+  border-color: var(--ui-danger-border);
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger-text);
+}
+
+.ui-v2 .badge[data-tone="neutral"] {
+  border-color: var(--ui-neutral-border);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral-text);
+}
+
+.ui-v2 .badge[data-tone="info"] {
+  border-color: var(--ui-info-border);
+  background: var(--ui-info-bg);
+  color: var(--ui-info-text);
+}
+
+/* ---------- Tabs: words with a 2 px navy line under the active one ----------
+   .tabs is the row, .tab each button (active: the class "active" or
+   aria-selected="true" or aria-pressed="true"), .tab-count the navy count pill.
+   The row wraps onto a second line on a narrow screen instead of scrolling sideways
+   (agreed Nov 27). */
+
+.ui-v2 .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ui-space-6);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.ui-v2 .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-height-control);
+  margin: 0 0 -1px;
+  padding: var(--ui-space-2) 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-text-muted);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+  text-transform: none;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.ui-v2 .tab:hover {
+  color: var(--ui-text);
+}
+
+.ui-v2 .tab:is(.active, [aria-selected="true"], [aria-pressed="true"]) {
+  border-bottom-color: var(--ui-primary);
+  color: var(--ui-primary);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.ui-v2 .tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-primary);
+  color: #ffffff;
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* ---------- Message boxes (.feedback-message success, warning, error) ----------
+   The agreed colours (Oct 23 and 27; the G2 hand test checks the yellow by its codes),
+   from the tokens, with 8 px corners. The sign-in page (PR #106) keeps its message box
+   exactly as it is until U2 restyles the sign-in pages, hence :not(.login-v2 *). */
+
+.ui-v2 .feedback-message:where(:not(.login-v2 *)) {
+  border-radius: var(--ui-radius-message);
+}
+
+.ui-v2 .feedback-message.success:where(:not(.login-v2 *)) {
+  border-color: var(--ui-success-border);
+  background: var(--ui-success-bg);
+  color: var(--ui-success-text);
+}
+
+.ui-v2 .feedback-message.warning:where(:not(.login-v2 *)) {
+  border-color: var(--ui-warning-border);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning-text);
+}
+
+.ui-v2 .feedback-message.error:where(:not(.login-v2 *)) {
+  border-color: var(--ui-danger-border);
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger-text);
+}
+
+/* ---------- The step trail (components/Filing/StepTrail.jsx) ----------
+   "✓ Ramon Domingo › Waiting: you › Vice President": the same states, in the new
+   colours (only "yours" changes, from the old blue to navy). */
+
+.ui-v2 .step-trail {
+  color: var(--ui-text-muted);
+}
+
+.ui-v2 .step-trail-separator {
+  color: var(--ui-text-subtle);
+}
+
+.ui-v2 .step-trail-step[data-state="approved"] .step-trail-text {
+  color: var(--ui-text);
+}
+
+.ui-v2 .step-trail-step[data-state="disapproved"] .step-trail-text,
+.ui-v2 .step-trail-step[data-state="stuck"] .step-trail-text {
+  color: var(--ui-danger-text);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.ui-v2 .step-trail-step[data-state="yours"] .step-trail-text {
+  color: var(--ui-primary);
+  font-weight: var(--ui-weight-bold);
+}
+
+.ui-v2 .step-trail-step[data-state="waiting"] .step-trail-text {
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.ui-v2 .step-trail-step[data-state="later"] .step-trail-text {
+  color: var(--ui-text-subtle);
+}
+
+.ui-v2 .step-trail-step[data-state="returned"] .step-trail-text {
+  color: var(--ui-warning-text);
+  font-weight: var(--ui-weight-semibold);
+}

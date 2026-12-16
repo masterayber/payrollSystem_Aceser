@@ -1,8 +1,7 @@
 /* Form fields inside the .ui-v2 switch (plan 3.4): 40 px, 1 px strong border,
    6 px corners; on focus a navy border plus the focus ring from base.css.
    The selectors stay low (one class and one element) so a page's own field box,
-   such as the sign-in .input-group, can draw the border around an icon instead.
-   Labels, the Dropdown, the search box and the field error come in U0. */
+   such as the sign-in .input-group, can draw the border around an icon instead. */
 .ui-v2
   :is(
     input:not(
@@ -42,4 +41,167 @@
   background-color: var(--ui-surface-muted);
   color: var(--ui-text-subtle);
   cursor: not-allowed;
+}
+
+/* Ticks and round choices in navy */
+.ui-v2 :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--ui-primary);
+}
+
+/* ---------- Labels: 13/500 above the field, the red star kept ---------- */
+
+.ui-v2 .label-container {
+  margin-bottom: 6px;
+  padding-left: 0;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-medium);
+  line-height: var(--ui-leading-text);
+}
+
+.ui-v2 .required {
+  color: var(--ui-danger);
+}
+
+/* Hint under a field ("At least 8 characters") */
+.ui-v2 .password-rule {
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-text);
+}
+
+/* ---------- Field boxes: the form box (.input-group-signup) and the search box ----------
+   The box draws the border; the field inside has none. Focus: navy border, and the
+   ring around the whole box (the field's own ring is turned off). A Show/Hide button
+   inside the box keeps its own ring. */
+
+.ui-v2 :is(.input-group-signup, .search-container) {
+  display: flex;
+  align-items: center;
+  min-height: var(--ui-height-control);
+  overflow: visible;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  box-shadow: none;
+  transition: border-color 0.15s ease;
+}
+
+.ui-v2 :is(.input-group-signup, .search-container) :is(input, select, textarea) {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--ui-height-control) - 2px);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ui-v2 :is(.input-group-signup, .search-container):focus-within {
+  border-width: 1px;
+  border-color: var(--ui-primary);
+  box-shadow: none;
+}
+
+.ui-v2
+  :is(.input-group-signup, .search-container):has(
+    :is(input, select, textarea):focus-visible
+  ) {
+  outline: var(--ui-focus-ring-width) solid var(--ui-focus);
+  outline-offset: var(--ui-focus-ring-offset);
+}
+
+.ui-v2
+  :is(.input-group-signup, .search-container)
+  :is(input, select, textarea):focus-visible {
+  outline: none;
+}
+
+.ui-v2 :is(.input-group-signup, .search-container):has(:is(input, select):disabled) {
+  background: var(--ui-surface-muted);
+  cursor: not-allowed;
+}
+
+/* The search box's magnifier: 18 px grey, at the left */
+.ui-v2 .search-container .icon-container {
+  flex: 0 0 36px;
+  width: 36px;
+  color: var(--ui-text-subtle);
+}
+
+.ui-v2 .search-container .icon {
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+
+.ui-v2 .search-container input {
+  padding-left: 0;
+}
+
+/* ---------- Field error: the border turns red; the words stay in the red message
+   box under the form (as today), so a field marks itself with aria-invalid ---------- */
+
+.ui-v2 :is(input, select, textarea)[aria-invalid="true"],
+.ui-v2
+  :is(.input-group-signup, .search-container):has(
+    :is(input, select, textarea)[aria-invalid="true"]
+  ) {
+  border-color: var(--ui-danger);
+}
+
+/* ---------- The Dropdown (components/Dropdown): a field-like button and its list ---------- */
+
+.ui-v2 .dropdown-container {
+  width: 100%;
+}
+
+.ui-v2 .dropdown-button {
+  gap: var(--ui-space-2);
+  min-height: var(--ui-height-control);
+  padding: 0 var(--ui-space-3);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  transition: border-color 0.15s ease;
+}
+
+.ui-v2 .dropdown-button:hover {
+  border-color: var(--ui-text-subtle);
+}
+
+.ui-v2 .dropdown-button.open {
+  border-width: 1px;
+  border-color: var(--ui-primary);
+}
+
+.ui-v2 .dropdown-icon {
+  flex: none;
+  color: var(--ui-text-subtle);
+}
+
+.ui-v2 .dropdown-list {
+  margin-top: var(--ui-space-1);
+  padding: var(--ui-space-1);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-md);
+}
+
+.ui-v2 .dropdown-option {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: 4px;
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-regular);
+  line-height: var(--ui-leading-text);
+}
+
+.ui-v2 .dropdown-option:hover {
+  background-color: var(--ui-surface-muted);
 }

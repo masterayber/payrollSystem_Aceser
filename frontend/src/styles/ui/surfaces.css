@@ -1,0 +1,108 @@
+/* Cards, stat cards, windows and the pager inside the .ui-v2 switch (plan 3.4). */
+
+/* ---------- Card (.data-card): white, 1 px line, 10 px corners, 20 px padding ---------- */
+
+.ui-v2 .data-card {
+  padding: var(--ui-space-5);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
+  color: var(--ui-text);
+}
+
+.ui-v2 .data-card-container {
+  gap: var(--ui-space-4);
+}
+
+/* ---------- Stat card: a 12 px grey label and a 28/700 number ("Total employees 12") */
+
+.ui-v2 .data-title {
+  margin: 0;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-medium);
+  letter-spacing: normal;
+  line-height: var(--ui-leading-text);
+  text-transform: none;
+}
+
+.ui-v2 .data-value {
+  margin-top: var(--ui-space-2);
+  color: var(--ui-text);
+  font-size: var(--ui-text-3xl);
+  font-weight: var(--ui-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--ui-leading-title);
+}
+
+/* ---------- Window (.modal / .modal-content) ----------
+   A window is drawn outside the page, so its outer .modal gets ui-v2 itself
+   (".modal.ui-v2"); a window inside a ui-v2 page works as well. */
+
+:is(.ui-v2.modal, .ui-v2 .modal) {
+  background: var(--ui-backdrop);
+}
+
+/* The width sits in :where() (one class) so a wide form's own width still wins, for
+   example ".modal-content.employee-modal-content { width: min(900px, ...) }" */
+.ui-v2 :where(.modal-content) {
+  width: min(var(--ui-window-width), 100% - var(--ui-window-gap));
+}
+
+/* ...and every window, wide or not, stays inside the screen */
+.ui-v2 .modal-content {
+  max-width: calc(100% - var(--ui-window-gap));
+  max-height: calc(100vh - 2 * var(--ui-window-gap));
+  max-height: calc(100dvh - 2 * var(--ui-window-gap));
+  margin: 0;
+  padding: var(--ui-space-6);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-window);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-lg);
+  color: var(--ui-text);
+}
+
+/* The window's title: 18/600 dark (no more 40 px blue) */
+.ui-v2 .modal-content > :is(h2, h3) {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-semibold);
+  line-height: var(--ui-leading-title);
+}
+
+/* The question under the title */
+.ui-v2 .modal-content .message {
+  margin: var(--ui-space-2) 0 0;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-leading-text);
+}
+
+.ui-v2 .modal-content .message p {
+  margin: 0;
+}
+
+/* Buttons at the bottom right: secondary first, then the main one */
+.ui-v2 .modal-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-6);
+}
+
+/* ---------- Pager: "Previous", "Page 1 of 2", "Next" at the right ----------
+   The buttons are small secondary buttons (buttons.css). */
+
+.ui-v2 .pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-space-3);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+  font-variant-numeric: tabular-nums;
+}
