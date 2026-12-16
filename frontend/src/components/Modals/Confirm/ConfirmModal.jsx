@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import ReactDOM from "react-dom";
 import "../Modal.css";
 import PropTypes from "prop-types";
+import useWindowFocus from "../useWindowFocus";
 
 const ConfirmModal = ({
   title = "Confirmation",
@@ -12,6 +13,9 @@ const ConfirmModal = ({
   cancelText = "Cancel",
   danger = false,
 }) => {
+  const windowRef = useRef(null);
+  useWindowFocus(windowRef);
+
   useEffect(() => {
     document.documentElement.style.overflow = "hidden";
     return () => {
@@ -20,7 +24,7 @@ const ConfirmModal = ({
   }, []);
 
   return ReactDOM.createPortal(
-    <div className="modal">
+    <div ref={windowRef} className="modal ui-v2">
       <div className="modal-content">
         <h3>{title}</h3>
         <div className="message">
@@ -28,7 +32,7 @@ const ConfirmModal = ({
         </div>
 
         <div className="modal-buttons">
-          <button onClick={onClose} className="btn modal-button">
+          <button onClick={onClose} className="btn modal-button secondary">
             {cancelText}
           </button>
           <button

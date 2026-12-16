@@ -156,7 +156,7 @@ h3 {
   width: 100%;
   min-height: 100vh;
   overflow-x: hidden;
-  background-color: var(--gray-50);
+  background-color: var(--ui-page);
 }
 
 .sidebar {
@@ -476,15 +476,18 @@ h3 {
   display: inline-block;
 }
 
+/* The page under the top bar (and, on a phone, under the menu strip too). Its height
+   is one screen less those bars, so a short page doesn't scroll; the heights are
+   --ui-topbar-height and --ui-strip-height in styles/ui/shell.css (UI remodel U1). */
 .main-content {
   display: flex;
   gap: 16px;
   margin-left: 250px;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--ui-topbar-height) - var(--ui-strip-height));
   width: calc(100% - 250px);
-  margin-top: 80px;
+  margin-top: calc(var(--ui-topbar-height) + var(--ui-strip-height));
   flex-direction: column;
-  background-color: var(--gray-50);
+  background-color: var(--ui-page);
   padding: 24px 32px 32px;
 }
 
@@ -524,6 +527,7 @@ h3 {
 
   .sidebar-menu {
     flex-direction: row;
+    justify-content: center;
     gap: 4px;
     width: max-content;
     min-width: 100%;
@@ -593,7 +597,6 @@ h3 {
   .main-content {
     width: 100%;
     margin-left: 0;
-    margin-top: 132px;
     padding: 20px 20px 28px;
   }
 }

@@ -147,6 +147,16 @@
   border-radius: 10px;
 }
 
+/* Dark grey letters on the greyed button, not white (UI remodel decision 9; the same
+   grey as Import holidays' Save in AdminCalendar.css). A ".disabled" button stays
+   clickable for its message, so on hover it still turns blue with white letters, as
+   before. Windows with ui-v2 take the new disabled look from styles/ui/buttons.css. */
+.modal-button:disabled,
+.modal-button.disabled:not(:hover, :active) {
+  color: var(--neutral-color-80);
+  box-shadow: none;
+}
+
 .form-container {
   display: flex;
   flex-direction: column;

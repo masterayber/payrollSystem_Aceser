@@ -1,0 +1,534 @@
+/* The shell: the navy sidebar and the white top bar (UI remodel U1, plan sections 2.3
+   and 5). Sidebar.jsx and Header.jsx carry ui-v2 on their outer element, so these rules
+   style the class names they already use; the old rules in index.css stay underneath
+   for whatever is not set here (the sidebar's 250 px and 220 px widths, the fixed
+   positions, the submenu animation, the phone strip's layout).
+
+   The pages inside the shell keep their own look until their group adds ui-v2. */
+
+/* ---------- Heights of the fixed bars ----------
+   index.css's .main-content uses them for its top margin and its minimum height, so
+   a short page fills the screen exactly and doesn't scroll. */
+:root {
+  --ui-topbar-height: 64px;
+  --ui-strip-height: 0px; /* the phone's menu strip under the top bar (below) */
+
+  /* The sidebar's colours on navy */
+  --ui-sidebar-bg: var(--ui-navy-900);
+  --ui-sidebar-text: #c7d2e3;
+  --ui-sidebar-line: rgba(255, 255, 255, 0.08);
+  --ui-sidebar-hover: rgba(255, 255, 255, 0.06);
+  /* The focus ring on navy: the agreed blue is too dark to see on it */
+  --ui-sidebar-focus: #8fb3e8;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --ui-topbar-height: 56px;
+    --ui-strip-height: 64px;
+  }
+}
+
+/* ---------- Sidebar ---------- */
+
+.ui-v2.sidebar {
+  border-right-color: transparent;
+  background-color: var(--ui-sidebar-bg);
+  color: var(--ui-sidebar-text);
+}
+
+/* The logo block: as tall as the top bar, so their lines meet. The logo sits on a
+   white tile (the picture has a white background). */
+.ui-v2 .company-container {
+  gap: var(--ui-space-3);
+  min-height: 0;
+  height: var(--ui-topbar-height);
+  padding: 0 var(--ui-space-5);
+  border-bottom: 1px solid var(--ui-sidebar-line);
+}
+
+.ui-v2 .aceser-logo-container {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: var(--ui-radius-message);
+  background: var(--ui-surface);
+}
+
+.ui-v2 .company-container .logo {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.ui-v2 .company-container p {
+  margin: 0;
+  color: #ffffff;
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-bold);
+  letter-spacing: 0.06em;
+}
+
+.ui-v2 .sidebar-menu {
+  gap: 2px;
+  padding: var(--ui-space-4) var(--ui-space-3);
+}
+
+/* A menu item: light words on navy, lighter on hover */
+.ui-v2 .sidebar-item {
+  position: relative;
+  gap: var(--ui-space-3);
+  min-height: var(--ui-height-control);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-color: transparent;
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-sidebar-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+  line-height: 1.3;
+}
+
+.ui-v2 .sidebar-item:hover {
+  background-color: var(--ui-sidebar-hover);
+  color: #ffffff;
+}
+
+.ui-v2 .sidebar-item svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* The page showing: a light background, navy words and a navy bar on its left */
+.ui-v2 .sidebar-item.active,
+.ui-v2 .sidebar-item.active:hover {
+  border-color: transparent;
+  background-color: var(--ui-primary-soft);
+  color: var(--ui-primary);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.ui-v2 .sidebar-item.active::before {
+  content: "";
+  position: absolute;
+  top: var(--ui-space-2);
+  bottom: var(--ui-space-2);
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ui-primary);
+}
+
+/* A group (HR, Logistics) with the page showing inside it: white words */
+.ui-v2 .sidebar-group.has-active {
+  color: #ffffff;
+  font-weight: var(--ui-weight-semibold);
+}
+
+.ui-v2 .sidebar-chevron {
+  width: 16px;
+  height: 16px;
+  opacity: 0.7;
+}
+
+.ui-v2 .sidebar-submenu {
+  margin-top: -2px;
+}
+
+.ui-v2 .sidebar-submenu-inner .sidebar-subitem {
+  margin-top: 2px;
+}
+
+.ui-v2 .sidebar-subitem {
+  min-height: 36px;
+  padding-left: var(--ui-space-8);
+}
+
+.ui-v2 .sidebar-subitem svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* The count on Pay Changes: a light pill on navy, a navy pill on the light item */
+.ui-v2 .sidebar-item .sidebar-count {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+}
+
+.ui-v2 .sidebar-item.active .sidebar-count {
+  background: var(--ui-primary);
+  color: #ffffff;
+}
+
+/* The focus ring for the keyboard, drawn inside the item: the submenu clips what
+   sticks out, and inside it always sits on the item's own colour. Light blue on navy,
+   the agreed blue on the light item. */
+.ui-v2.sidebar .sidebar-item:focus-visible {
+  outline: var(--ui-focus-ring-width) solid var(--ui-sidebar-focus);
+  outline-offset: calc(-1 * var(--ui-focus-ring-width));
+}
+
+.ui-v2.sidebar .sidebar-item.active:focus-visible {
+  outline-color: var(--ui-focus);
+}
+
+/* ---------- Top bar ---------- */
+
+.ui-v2.header {
+  gap: var(--ui-space-4);
+  height: var(--ui-topbar-height);
+  padding: 0 var(--ui-space-6);
+  border-bottom: 1px solid var(--ui-border);
+  background-color: var(--ui-surface);
+}
+
+/* The page title: 20/600 dark (the mock-up's size for a 64 px bar). It wraps onto a
+   second line on a phone rather than being cut off. */
+.ui-v2 .header-title {
+  min-width: 0;
+}
+
+.ui-v2 .header-title h3 {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: 20px;
+  font-weight: var(--ui-weight-semibold);
+  line-height: var(--ui-leading-title);
+}
+
+/* The first name and the photo button, kept at the right */
+.ui-v2 .user-header {
+  flex: 0 0 auto;
+  gap: 10px;
+  height: auto;
+  margin-left: auto;
+}
+
+.ui-v2 .user-header > p {
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+}
+
+.ui-v2 .profile-menu-toggle {
+  width: 44px;
+  height: 44px;
+}
+
+.ui-v2 .profile-menu-toggle:hover {
+  background-color: var(--ui-neutral-bg);
+}
+
+/* The photo is drawn 50 px by Header.jsx (an inline size); the max size shows it at
+   36 px without changing the markup */
+.ui-v2 .profile-menu-toggle img {
+  display: block;
+  max-width: 36px;
+  max-height: 36px;
+  border: 1px solid var(--ui-border);
+}
+
+.ui-v2 .profile-menu-toggle .dropdown-arrow {
+  bottom: 0;
+  right: 0;
+  color: var(--ui-primary);
+}
+
+.ui-v2 .profile-menu-toggle .dropdown-arrow svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The profile menu: the full name, Settings and Log Out in a small white panel */
+.ui-v2 .dropdown-overlay {
+  align-items: stretch;
+  gap: var(--ui-space-1);
+  min-width: 200px;
+  max-width: calc(100vw - 2 * var(--ui-space-4));
+  padding: var(--ui-space-2);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-md);
+}
+
+/* The full name. index.css's phone rule for the first name (".user-header p", 96 px
+   with "...") reaches this one too; here it is shown whole and wraps if it must. */
+.ui-v2 .dropdown-overlay > p {
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-1);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.ui-v2 .dropdown-overlay .dropdown-item {
+  min-height: 36px;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+  text-align: left;
+}
+
+.ui-v2 .dropdown-overlay .dropdown-item:hover {
+  background-color: var(--ui-neutral-bg);
+}
+
+.ui-v2 .dropdown-overlay .btn {
+  width: 100%;
+  margin-top: var(--ui-space-1);
+}
+
+/* ---------- Wider than a phone: the logo block stays, only the list scrolls ----------
+   With HR and Logistics both open the menu is taller than the screen. The sidebar
+   itself no longer scrolls (that took the logo block with it); the item list does,
+   with a thin light scroll bar on the navy, and room under Settings. */
+
+@media (min-width: 769px) {
+  .ui-v2.sidebar {
+    overflow: hidden;
+  }
+
+  .ui-v2 .company-container {
+    flex: 0 0 auto;
+  }
+
+  .ui-v2 .sidebar-menu {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-bottom: var(--ui-space-6);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+  }
+
+  /* The items keep their height; the list scrolls instead of squeezing them */
+  .ui-v2 .sidebar-menu > * {
+    flex-shrink: 0;
+  }
+
+  /* Browsers without scrollbar-color (older Chrome and Safari) */
+  .ui-v2 .sidebar-menu::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .ui-v2 .sidebar-menu::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .ui-v2 .sidebar-menu::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: var(--ui-radius-pill);
+    background: rgba(255, 255, 255, 0.28);
+    background-clip: padding-box;
+  }
+}
+
+/* ---------- 1024 px and narrower: the sidebar is 220 px (index.css) ---------- */
+
+@media (max-width: 1024px) {
+  .ui-v2.header {
+    padding: 0 var(--ui-space-5);
+  }
+}
+
+/* ---------- Phone: the menu becomes a strip of icons under the top bar ---------- */
+
+@media (max-width: 768px) {
+  /* The strip still scrolls sideways (touch, trackpad, Shift + wheel, and Tab moves
+     it to the focused item), but without a scroll bar: on Windows the bar took 16 px
+     of the 64 px and hid the active item's bar and the bottom of the labels. Sidebar.jsx
+     brings the page's item (or its group's) into view. */
+  .ui-v2.sidebar {
+    top: var(--ui-topbar-height);
+    height: var(--ui-strip-height);
+    border-bottom-color: var(--ui-sidebar-line);
+    scrollbar-width: none;
+  }
+
+  .ui-v2.sidebar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ui-v2 .sidebar-menu {
+    gap: var(--ui-space-1);
+    padding: 6px var(--ui-space-2);
+  }
+
+  .ui-v2 .sidebar-item {
+    gap: 2px;
+    min-width: 72px;
+    min-height: 52px;
+    padding: var(--ui-space-1) var(--ui-space-2);
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .ui-v2 .sidebar-subitem {
+    padding-left: var(--ui-space-2);
+  }
+
+  .ui-v2 .sidebar-item svg,
+  .ui-v2 .sidebar-subitem svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .ui-v2 .sidebar-submenu-inner .sidebar-subitem {
+    margin-top: 0;
+  }
+
+  /* In the strip the bar goes under the item */
+  .ui-v2 .sidebar-item.active::before {
+    top: auto;
+    right: var(--ui-space-2);
+    bottom: 0;
+    left: var(--ui-space-2);
+    width: auto;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+  }
+
+  /* A group shows only its own item in the strip. With the page showing in it, it
+     looks like the page's item (light, navy words, the bar under it); with its panel
+     open, it is lit like a hovered item. */
+  .ui-v2 .sidebar-group[aria-expanded="true"] {
+    background-color: var(--ui-sidebar-hover);
+    color: #ffffff;
+  }
+
+  .ui-v2 .sidebar-group.has-active,
+  .ui-v2 .sidebar-group.has-active:hover {
+    background-color: var(--ui-primary-soft);
+    color: var(--ui-primary);
+  }
+
+  .ui-v2 .sidebar-group.has-active::before {
+    content: "";
+    position: absolute;
+    right: var(--ui-space-2);
+    bottom: 0;
+    left: var(--ui-space-2);
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: var(--ui-primary);
+  }
+
+  .ui-v2.sidebar .sidebar-group.has-active:focus-visible {
+    outline-color: var(--ui-focus);
+  }
+
+  /* The group's drop-down panel (useStripMenu.js places it under the group's item,
+     inside the screen). It is fixed, so the strip's sideways scroll doesn't clip it,
+     and it stays inside the sidebar's layer: over the page, under the top bar's
+     profile menu and the windows. */
+  .ui-v2 .sidebar-submenu {
+    display: none;
+    margin: 0;
+  }
+
+  .ui-v2 .sidebar-submenu.open {
+    display: block;
+    position: fixed;
+    top: calc(var(--ui-topbar-height) + var(--ui-strip-height) + var(--ui-space-1));
+    left: var(--ui-space-2);
+    min-width: 220px;
+    max-width: calc(100vw - 2 * var(--ui-space-2));
+    max-height: calc(
+      100vh - var(--ui-topbar-height) - var(--ui-strip-height) - var(--ui-space-4)
+    );
+    overflow-y: auto;
+    padding: var(--ui-space-1);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-card);
+    background: var(--ui-surface);
+    box-shadow: var(--ui-shadow-md);
+    color: var(--ui-text);
+  }
+
+  .ui-v2 .sidebar-submenu-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow: visible;
+  }
+
+  /* Its pages as rows: icon, then the words */
+  .ui-v2 .sidebar-submenu .sidebar-subitem {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--ui-space-3);
+    width: 100%;
+    min-width: 0;
+    min-height: var(--ui-height-control);
+    padding: var(--ui-space-2) var(--ui-space-3);
+    color: var(--ui-text);
+    font-size: var(--ui-text-md);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .ui-v2 .sidebar-submenu .sidebar-subitem svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .ui-v2 .sidebar-submenu .sidebar-subitem:not(.active):hover {
+    background-color: var(--ui-neutral-bg);
+    color: var(--ui-text);
+  }
+
+  /* The page showing: marked as in the wide sidebar, with the bar on its left */
+  .ui-v2 .sidebar-submenu .sidebar-item.active {
+    background-color: var(--ui-primary-soft);
+    color: var(--ui-primary);
+  }
+
+  .ui-v2 .sidebar-submenu .sidebar-item.active::before {
+    top: var(--ui-space-2);
+    right: auto;
+    bottom: var(--ui-space-2);
+    left: 0;
+    width: 3px;
+    height: auto;
+    border-radius: 0 3px 3px 0;
+  }
+
+  .ui-v2 .sidebar-submenu .sidebar-count {
+    margin-left: auto;
+  }
+
+  /* On the white panel the agreed blue ring shows */
+  .ui-v2.sidebar .sidebar-submenu .sidebar-item:focus-visible {
+    outline-color: var(--ui-focus);
+  }
+
+  /* Above the strip (index.css: sidebar 110, top bar 100), so the open profile menu
+     isn't drawn under the strip */
+  .ui-v2.header {
+    z-index: 120;
+    padding: 0 var(--ui-space-4);
+  }
+
+  .ui-v2 .header-title h3 {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 480px) {
+  .ui-v2.header {
+    gap: var(--ui-space-2);
+    padding: 0 14px;
+  }
+
+  .ui-v2 .user-header {
+    gap: var(--ui-space-2);
+  }
+}

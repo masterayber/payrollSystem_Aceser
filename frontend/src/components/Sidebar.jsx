@@ -1,9 +1,10 @@
-import { Fragment, useContext, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useNavigate, useLocation } from "react-router-dom";
 import { UserContext } from "../context/UserContext";
 import { isAdminRole } from "../utils/roles";
 import { sidebarPayCount } from "../utils/payChangesPage";
+import useStripMenu from "./useStripMenu";
 import {
   IconLayoutDashboard,
   IconUserSquare,
@@ -156,6 +157,25 @@ function Sidebar({ role, allowedPages }) {
   const { userData } = useContext(UserContext);
 
   const [openGroups, setOpenGroups] = useState({});
+  const sidebarRef = useRef(null);
+  // On a phone (the strip) a group opens its pages in a drop-down panel
+  const strip = useStripMenu(sidebarRef, location.pathname);
+
+  // On a phone the menu is a strip that scrolls sideways: bring the page's item into
+  // view (its group's item when the page is in a group's panel). Only the strip's own
+  // sideways scroll moves, never the page. Runs again when the menu changes as the
+  // account loads (Approvals shows only once it has).
+  useEffect(() => {
+    const bar = sidebarRef.current;
+    const item =
+      bar?.querySelector(".sidebar-group.has-active") ??
+      bar?.querySelector(".sidebar-item.active");
+    if (!item || bar.scrollWidth <= bar.clientWidth) return;
+    const box = bar.getBoundingClientRect();
+    const { left, right } = item.getBoundingClientRect();
+    if (left < box.left) bar.scrollLeft -= box.left - left;
+    else if (right > box.right) bar.scrollLeft += right - box.right;
+  }, [location.pathname, allowedPages, userData?.approves]);
 
   const renderLink = (item, className = "sidebar-item") => {
     const isActive = isPathActive(location.pathname, item.path);
@@ -305,7 +325,7 @@ function Sidebar({ role, allowedPages }) {
   const menuItems = filterByAccess(roleMenuItems, allowedPages);
 
   return (
-    <div className="sidebar">
+    <div ref={sidebarRef} className="sidebar ui-v2">
       <div className="company-container">
         <div className="aceser-logo-container">
           <img
@@ -321,11 +341,14 @@ function Sidebar({ role, allowedPages }) {
         {menuItems.map((item) => {
           if (!item.children) return renderLink(item);
 
-          // A group starts open while one of its pages is showing
+          // A group starts open while one of its pages is showing (wide screens); on a
+          // phone only its drop-down panel opens, one at a time
           const hasActive = item.children.some((child) =>
             isPathActive(location.pathname, child.path),
           );
-          const isOpen = openGroups[item.key] ?? hasActive;
+          const isOpen = strip.isStrip
+            ? strip.openKey === item.key
+            : (openGroups[item.key] ?? hasActive);
 
           return (
             <Fragment key={item.key}>
@@ -335,9 +358,9 @@ function Sidebar({ role, allowedPages }) {
                   hasActive ? "has-active" : ""
                 }`}
                 aria-expanded={isOpen}
-                onClick={() =>
-                  setOpenGroups((prev) => ({ ...prev, [item.key]: !isOpen }))
-                }
+                {...strip.groupProps(item.key, () =>
+                  setOpenGroups((prev) => ({ ...prev, [item.key]: !isOpen })),
+                )}
               >
                 {item.icon}
                 <span>{item.name}</span>
@@ -346,8 +369,12 @@ function Sidebar({ role, allowedPages }) {
                   stroke={1.75}
                 />
               </button>
-              {/* Always rendered so it can animate; CSS collapses it when closed */}
-              <div className={`sidebar-submenu ${isOpen ? "open" : ""}`}>
+              {/* Always rendered so it can animate; CSS collapses it when closed.
+                  On a phone it is the group's drop-down panel. */}
+              <div
+                className={`sidebar-submenu ${isOpen ? "open" : ""}`}
+                {...strip.panelProps(item.key)}
+              >
                 <div className="sidebar-submenu-inner">
                   {item.children.map((child) =>
                     renderLink(child, "sidebar-item sidebar-subitem"),
