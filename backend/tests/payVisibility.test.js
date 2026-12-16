@@ -925,21 +925,39 @@ describe("rule 20: Edit Employee", () => {
     expect(await BasicPayChange.countDocuments()).toBe(0);
   });
 
-  it("lets an Admin change the pay of someone on its list", async () => {
-    const { angelica: a, rhea } = await worked();
-    const res = await send("put", EDIT(a.user._id), rhea.token, { basicPay: 23000 });
+  // The switch-over (C7a, SW1): Edit Employee takes no basic pay, from anyone. The rule
+  // and its other cases are in payChangeSwitch.test.js.
+  const CHANGE_HERE = {
+    message:
+      "Basic pay can't be changed here. Use Change basic pay, which sends the change for approval.",
+  };
 
-    expect(res.status).toBe(200);
-    expect(await storedPay(a.user._id)).toBe(23000);
-    expect(await BasicPayChange.countDocuments({ userId: a.user._id })).toBe(2);
+  it("refuses an Admin's new pay for someone on its list (400), and saves nothing", async () => {
+    const { angelica: a, rhea } = await worked();
+    const res = await send("put", EDIT(a.user._id), rhea.token, {
+      firstName: "Changed",
+      basicPay: 23000,
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(CHANGE_HERE);
+    expect((await Employee.findOne({ userId: a.user._id })).firstName).toBe("Angelica");
+    expect(await storedPay(a.user._id)).toBe(22000);
+    expect(await BasicPayChange.countDocuments()).toBe(0);
   });
 
-  it("lets the Super Admin change anyone's pay", async () => {
+  it("refuses the Super Admin's new pay for anyone (400), and saves nothing", async () => {
     const { sa, carlo: c } = await worked();
-    const res = await send("put", EDIT(c.user._id), sa.token, { basicPay: 25000 });
+    const res = await send("put", EDIT(c.user._id), sa.token, {
+      firstName: "Changed",
+      basicPay: 25000,
+    });
 
-    expect(res.status).toBe(200);
-    expect(await storedPay(c.user._id)).toBe(25000);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(CHANGE_HERE);
+    expect((await Employee.findOne({ userId: c.user._id })).firstName).toBe("Carlo");
+    expect(await storedPay(c.user._id)).toBe(24000);
+    expect(await BasicPayChange.countDocuments()).toBe(0);
   });
 
   it("keeps the earlier refusals first: page, own record, bad id, not found", async () => {
@@ -1402,13 +1420,15 @@ describe("self sign-up: starts on a basic pay of 0, marked Pay not set", () => {
       await signup();
       const sol = await solId();
       await send("put", APPROVE(sol), sa.token);
-      const saved = await send(
-        "put",
-        `/api/employee/edit-employee-via-admin/${sol}`,
-        sa.token,
-        { basicPay: 18000 },
+      // The pay as a first pay's final approval saves it (Edit Employee takes no pay
+      // since C7a; the approval itself is payChangeApi.test.js)
+      await Settings.updateOne(
+        { userId: sol },
+        {
+          "general.jobDescription.basicPay": 18000,
+          "general.jobDescription.payNotSet": false,
+        },
       );
-      expect(saved.status).toBe(200);
 
       const job = await jobAtLoginAndMe("sol");
       expect(job.basicPay).toBe(18000);
@@ -1544,7 +1564,9 @@ describe("Pay not set in the replies", () => {
   });
 });
 
-describe("Pay not set is cleared only by a saved basic pay", () => {
+// Since the switch-over (C7a, SW4) Edit Employee never clears the flag: only the final
+// approval of a first pay does (payChangeApi.test.js, payChangeSwitch.test.js)
+describe("Pay not set is never cleared by Edit Employee", () => {
   const EDIT = (userId) => `/api/employee/edit-employee-via-admin/${userId}`;
 
   const flaggedFran = async () => {
@@ -1562,30 +1584,41 @@ describe("Pay not set is cleared only by a saved basic pay", () => {
       (change) => [change.amount, toDateKey(change.effectiveFrom)],
     );
 
-  it("clears it when the Super Admin saves the same amount", async () => {
+  it("keeps it when the Super Admin sends the same amount: the edit saves, the starting 0 stays marked", async () => {
     const { sa, fran } = await flaggedFran();
-    const res = await send("put", EDIT(fran.user._id), sa.token, { basicPay: 0 });
+    const res = await send("put", EDIT(fran.user._id), sa.token, {
+      firstName: "Francine",
+      basicPay: 0,
+    });
 
     expect(res.status).toBe(200);
-    expect(await flagOf(fran)).toBe(false);
+    expect((await Employee.findOne({ userId: fran.user._id })).firstName).toBe("Francine");
+    expect(await flagOf(fran)).toBe(true);
     expect(await storedPay(fran.user._id)).toBe(0);
-    const shown = (await listOf(sa.token)).get("AC-021");
-    expect(shown.basicPay).toBe(0);
-    expect(shown).not.toHaveProperty("payNotSet");
-    // The starting 0 is not recorded as an old pay; the saved 0 is, from today
-    expect(await payHistory(fran)).toEqual([[0, "2026-11-06"]]);
+    expect((await listOf(sa.token)).get("AC-021")).toMatchObject({
+      basicPay: 0,
+      payNotSet: true,
+    });
+    // Nothing is recorded: the starting 0 is not a pay
+    expect(await payHistory(fran)).toEqual([]);
   });
 
-  it("clears it when an Admin with the person on its list saves a new amount", async () => {
+  it("keeps it when an Admin with the person on its list sends a new amount: refused, nothing saved", async () => {
     const { fran, rhea } = await flaggedFran();
     await User.updateOne({ _id: rhea.user._id }, { $push: { payAccess: fran.user._id } });
 
-    const res = await send("put", EDIT(fran.user._id), rhea.token, { basicPay: "16000" });
-    expect(res.status).toBe(200);
-    expect(await flagOf(fran)).toBe(false);
-    expect(await storedPay(fran.user._id)).toBe(16000);
-    // Only the new pay, from today: no P0 from the Jan 5 start date
-    expect(await payHistory(fran)).toEqual([[16000, "2026-11-06"]]);
+    const res = await send("put", EDIT(fran.user._id), rhea.token, {
+      firstName: "Francine",
+      basicPay: "16000",
+    });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      message: "Basic pay can't be set here. Use Set basic pay, which sends it for approval.",
+    });
+    expect((await Employee.findOne({ userId: fran.user._id })).firstName).toBe("fran");
+    expect(await flagOf(fran)).toBe(true);
+    expect(await storedPay(fran.user._id)).toBe(0);
+    expect(await payHistory(fran)).toEqual([]);
   });
 
   it("shows the flagged row in the 13th month only to whoever may see the pay", async () => {

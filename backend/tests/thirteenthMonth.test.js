@@ -7,11 +7,7 @@ const {
   reportTotals,
   checkYear,
 } = require("../utils/thirteenthMonth");
-const {
-  payChangesToRecord,
-  sortHistory,
-  payInForce,
-} = require("../utils/basicPayHistory");
+const { sortHistory, payInForce } = require("../utils/basicPayHistory");
 const { PAY_HISTORY_START } = require("../config/payroll");
 
 const TODAY = "2026-11-04";
@@ -573,22 +569,21 @@ describe("thirteenthMonth: computed or projected", () => {
   });
 });
 
+// The histories below are written out. Since the switch-over (C7a) only a pay change's
+// final approval records a pay; these are the records a pay saved before approvals left.
 describe("thirteenthMonth: basic pay history", () => {
+  it("pay history starts on Nov 4, 2026", () => {
+    expect(PAY_HISTORY_START).toBe("2026-11-04");
+  });
+
   it("a raise in the middle of a cut-off, recorded with no history before it", () => {
-    // P20,000 since 2022, raised to P22,000 on Wed Nov 18, 2026: the first change
-    // records the old pay from the day pay history began (later than the start date)
-    // and the new from today
-    const history = payChangesToRecord({
-      oldPay: 20000,
-      newPay: 22000,
-      hasHistory: false,
-      startDate: "2022-08-01",
-      todayKey: "2026-11-18",
-    });
-    expect(history).toEqual([
+    // P20,000 since 2022, raised to P22,000 on Wed Nov 18, 2026: the old pay recorded
+    // from the day pay history began (later than the start date) and the new from the
+    // day of the raise
+    const history = [
       { amount: 20000, effectiveFrom: PAY_HISTORY_START },
       { amount: 22000, effectiveFrom: "2026-11-18" },
-    ]);
+    ];
 
     const result = thirteenthMonth(
       { basicPay: 22000, startDate: "2022-08-01" },
@@ -655,17 +650,9 @@ describe("thirteenthMonth: basic pay history", () => {
   });
 
   it("a sign-up's first real pay covers the days before it was saved", () => {
-    // Started Tue Nov 3 on the sign-up's 0 ("Pay needs an update"); P18,000 saved Wed
-    // Nov 11. Only the new pay is recorded, so Nov 3 to 10 are at P18,000 too.
-    const history = payChangesToRecord({
-      oldPay: 0,
-      payWasNotSet: true,
-      newPay: 18000,
-      hasHistory: false,
-      startDate: "2026-11-03",
-      todayKey: "2026-11-11",
-    });
-    expect(history).toEqual([{ amount: 18000, effectiveFrom: "2026-11-11" }]);
+    // Started Tue Nov 3 on the sign-up's 0 ("Pay needs an update"); P18,000 recorded
+    // from Wed Nov 11. Only the new pay is recorded, so Nov 3 to 10 are at P18,000 too.
+    const history = [{ amount: 18000, effectiveFrom: "2026-11-11" }];
 
     const result = thirteenthMonth(
       { basicPay: 18000, payNotSet: false, startDate: "2026-11-03" },
@@ -687,15 +674,12 @@ describe("thirteenthMonth: basic pay history", () => {
       flags: [],
     });
 
-    // Recording the 0 (as for an ordinary pay change) would have left Nov 3 to 10 at 0
-    const asChange = payChangesToRecord({
-      oldPay: 0,
-      newPay: 18000,
-      hasHistory: false,
-      startDate: "2026-11-03",
-      todayKey: "2026-11-11",
-    });
-    expect(asChange[0]).toEqual({ amount: 0, effectiveFrom: PAY_HISTORY_START });
+    // Recording the 0 before it (as for an ordinary pay change) would have left Nov 3
+    // to 10 at 0
+    const asChange = [
+      { amount: 0, effectiveFrom: PAY_HISTORY_START },
+      { amount: 18000, effectiveFrom: "2026-11-11" },
+    ];
     const wrong = thirteenthMonth(
       { basicPay: 18000, startDate: "2026-11-03" },
       in2026({ todayKey: "2026-11-11", history: asChange }),
@@ -861,95 +845,6 @@ describe("thirteenthMonth: edge cases", () => {
     expect(result.cutoffs[24].amount).toBe(151.52);
     expect(result.projected).toBe(1401.52);
     expect(result.total).toBe(1401.52);
-  });
-});
-
-describe("payChangesToRecord", () => {
-  const change = (extra) =>
-    payChangesToRecord({
-      oldPay: 20000,
-      newPay: 22000,
-      hasHistory: false,
-      startDate: "2022-08-01",
-      todayKey: "2026-11-18",
-      ...extra,
-    });
-
-  it("pay history starts on Nov 4, 2026", () => {
-    expect(PAY_HISTORY_START).toBe("2026-11-04");
-  });
-
-  it("seeds the old pay from the day pay history began on the first change", () => {
-    expect(change()).toEqual([
-      { amount: 20000, effectiveFrom: "2026-11-04" },
-      { amount: 22000, effectiveFrom: "2026-11-18" },
-    ]);
-    expect(change({ startDate: "2026-11-02" })[0].effectiveFrom).toBe(
-      "2026-11-04",
-    );
-  });
-
-  it("takes another history start day when given one", () => {
-    expect(change({ historyStartKey: "2026-11-10" })[0].effectiveFrom).toBe(
-      "2026-11-10",
-    );
-  });
-
-  it("seeds the old pay from the start date when that is later", () => {
-    expect(change({ startDate: "2026-11-09" })[0]).toEqual({
-      amount: 20000,
-      effectiveFrom: "2026-11-09",
-    });
-    expect(change({ startDate: new Date("2026-11-09T00:00:00Z") })[0]).toEqual({
-      amount: 20000,
-      effectiveFrom: "2026-11-09",
-    });
-  });
-
-  it("seeds from the history start without a start date", () => {
-    expect(change({ startDate: null })[0].effectiveFrom).toBe("2026-11-04");
-  });
-
-  it("doesn't seed when the start date is today or later", () => {
-    expect(change({ startDate: "2026-11-18" })).toEqual([
-      { amount: 22000, effectiveFrom: "2026-11-18" },
-    ]);
-    expect(change({ startDate: "2026-12-01" })).toEqual([
-      { amount: 22000, effectiveFrom: "2026-11-18" },
-    ]);
-  });
-
-  it("records only the new pay when there is history or no old pay", () => {
-    expect(change({ hasHistory: true })).toEqual([
-      { amount: 22000, effectiveFrom: "2026-11-18" },
-    ]);
-    expect(change({ oldPay: null })).toEqual([
-      { amount: 22000, effectiveFrom: "2026-11-18" },
-    ]);
-    expect(change({ oldPay: undefined })).toEqual([
-      { amount: 22000, effectiveFrom: "2026-11-18" },
-    ]);
-  });
-
-  it("records nothing for an unchanged or cleared pay", () => {
-    expect(change({ newPay: 20000 })).toEqual([]);
-    expect(change({ newPay: null })).toEqual([]);
-  });
-
-  it("records only the new pay when the old one was a sign-up's starting pay", () => {
-    const signUp = (extra) =>
-      change({ oldPay: 0, payWasNotSet: true, startDate: "2026-11-09", ...extra });
-    expect(signUp()).toEqual([{ amount: 22000, effectiveFrom: "2026-11-18" }]);
-    // Even the same 0: it is now a saved pay
-    expect(signUp({ newPay: 0 })).toEqual([{ amount: 0, effectiveFrom: "2026-11-18" }]);
-    expect(signUp({ newPay: null })).toEqual([]);
-  });
-
-  it("still seeds the old pay from the start date when the flag is false", () => {
-    expect(change({ startDate: "2026-11-09", payWasNotSet: false })).toEqual([
-      { amount: 20000, effectiveFrom: "2026-11-09" },
-      { amount: 22000, effectiveFrom: "2026-11-18" },
-    ]);
   });
 });
 

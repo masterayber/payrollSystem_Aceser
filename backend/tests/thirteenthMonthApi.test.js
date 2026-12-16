@@ -17,7 +17,7 @@ const User = require("../models/authUsers");
 const Employee = require("../models/employees");
 const Settings = require("../models/settings");
 const BasicPayChange = require("../models/basicPayChange");
-const { manilaToday, toDateKey } = require("../utils/leaveCredits");
+const { manilaToday } = require("../utils/leaveCredits");
 const { PAY_HISTORY_START } = require("../config/payroll");
 
 let mongo;
@@ -452,41 +452,15 @@ describe("GET /api/thirteenth-month/:userId", () => {
   });
 });
 
+// Since the switch-over (C7a) Edit Employee saves no basic pay and records none: the pay
+// history is written by a pay change's final approval only (payChangeApi.test.js,
+// payChangeSwitch.test.js). The records here are put in directly.
 describe("Basic pay history (admin edit route)", () => {
   const EDIT = "/api/employee/edit-employee-via-admin";
   const editPay = (token, userId, body) =>
     request(app).put(`${EDIT}/${userId}`).set(as(token)).send(body);
-  const history = async (userId) =>
-    (await BasicPayChange.find({ userId }).sort({ effectiveFrom: 1 }).lean()).map(
-      (change) => ({
-        amount: change.amount,
-        effectiveFrom: toDateKey(change.effectiveFrom),
-      }),
-    );
-  const eva = () =>
-    person("eva", { job: { basicPay: 20000, startDate: "2022-08-01" } });
-
-  it("records the old pay from the day pay history began and the new pay from today on the first change", async () => {
-    const { user: adminUser, token } = await admin();
-    const { user } = await eva();
-    manilaToday.mockReturnValue("2026-11-18");
-
-    const res = await editPay(token, user._id, { basicPay: 22000 });
-
-    expect(res.status).toBe(200);
-    expect(res.body.message).toBe("Employee updated successfully");
-    expect(await history(user._id)).toEqual([
-      { amount: 20000, effectiveFrom: PAY_HISTORY_START },
-      { amount: 22000, effectiveFrom: "2026-11-18" },
-    ]);
-    const saved = await BasicPayChange.find({ userId: user._id }).lean();
-    for (const change of saved) {
-      expect(String(change.changedBy)).toBe(String(adminUser._id));
-      expect(change.changedAt).toBeInstanceOf(Date);
-    }
-    const settings = await Settings.findOne({ userId: user._id }).lean();
-    expect(settings.general.jobDescription.basicPay).toBe(22000);
-  });
+  const eva = (job = {}) =>
+    person("eva", { job: { basicPay: 20000, startDate: "2022-08-01", ...job } });
 
   it("records nothing for an unchanged amount, a cleared amount or an edit without pay", async () => {
     const { token } = await admin();
@@ -502,27 +476,6 @@ describe("Basic pay history (admin edit route)", () => {
     expect((await editPay(token, user._id, { basicPay: "" })).status).toBe(400);
 
     expect(await BasicPayChange.countDocuments()).toBe(0);
-  });
-
-  it("keeps one record a day, the later change winning, and seeds only once", async () => {
-    const { token } = await admin();
-    const { user } = await eva();
-    manilaToday.mockReturnValue("2026-11-18");
-
-    await editPay(token, user._id, { basicPay: 21000 });
-    await editPay(token, user._id, { basicPay: 22000 });
-    expect(await history(user._id)).toEqual([
-      { amount: 20000, effectiveFrom: PAY_HISTORY_START },
-      { amount: 22000, effectiveFrom: "2026-11-18" },
-    ]);
-
-    manilaToday.mockReturnValue("2026-12-01");
-    await editPay(token, user._id, { basicPay: 23000 });
-    expect(await history(user._id)).toEqual([
-      { amount: 20000, effectiveFrom: PAY_HISTORY_START },
-      { amount: 22000, effectiveFrom: "2026-11-18" },
-      { amount: 23000, effectiveFrom: "2026-12-01" },
-    ]);
   });
 
   it("refuses an employee token and records nothing", async () => {
@@ -545,26 +498,24 @@ describe("Basic pay history (admin edit route)", () => {
     expect(await BasicPayChange.countDocuments()).toBe(0);
   });
 
-  it("still records the old pay from the start date for someone whose pay was set", async () => {
+  it("the 13th month row uses the pay in force each day", async () => {
     const { token } = await admin();
-    const { user } = await person("gio", {
-      job: { basicPay: 20000, payNotSet: false, startDate: "2026-11-09" },
-    });
-    manilaToday.mockReturnValue("2026-11-18");
-
-    expect((await editPay(token, user._id, { basicPay: 22000 })).status).toBe(200);
-
-    expect(await history(user._id)).toEqual([
-      { amount: 20000, effectiveFrom: "2026-11-09" },
-      { amount: 22000, effectiveFrom: "2026-11-18" },
+    // P20,000 since 2022, P22,000 from Wed Nov 18, 2026: the saved pay and its two
+    // records, as a raise saved before approvals left them
+    const { user } = await eva({ basicPay: 22000 });
+    await BasicPayChange.insertMany([
+      {
+        userId: user._id,
+        amount: 20000,
+        effectiveFrom: new Date(`${PAY_HISTORY_START}T00:00:00Z`),
+      },
+      {
+        userId: user._id,
+        amount: 22000,
+        effectiveFrom: new Date("2026-11-18T00:00:00Z"),
+      },
     ]);
-  });
-
-  it("the 13th month row then uses the pay in force each day", async () => {
-    const { token } = await admin();
-    const { user } = await eva();
     manilaToday.mockReturnValue("2026-11-18");
-    await editPay(token, user._id, { basicPay: 22000 });
 
     const res = await request(app)
       .get(`${BASE}/${user._id}?year=2026`)
@@ -592,19 +543,12 @@ describe("A self sign-up on its starting 0 (Pay needs an update)", () => {
   const EDIT = "/api/employee/edit-employee-via-admin";
   const editPay = (token, userId, body) =>
     request(app).put(`${EDIT}/${userId}`).set(as(token)).send(body);
-  const history = async (userId) =>
-    (await BasicPayChange.find({ userId }).sort({ effectiveFrom: 1 }).lean()).map(
-      (change) => ({
-        amount: change.amount,
-        effectiveFrom: toDateKey(change.effectiveFrom),
-      }),
-    );
   // Sol signed up and started on Tue Nov 3, 2026, still on the starting 0
-  const sol = () =>
+  const sol = (job = {}) =>
     person("sol", {
       firstName: "Sol",
       lastName: "Reyes",
-      job: { basicPay: 0, payNotSet: true, startDate: "2026-11-03" },
+      job: { basicPay: 0, payNotSet: true, startDate: "2026-11-03", ...job },
     });
   const amountsOf = (row) => row.cutoffs.map((cutoff) => cutoff.amount);
 
@@ -646,21 +590,18 @@ describe("A self sign-up on its starting 0 (Pay needs an update)", () => {
     expect(one.body.row).toEqual(solRow);
   });
 
-  it("records only its first real pay, which then covers the whole employment", async () => {
+  it("its first real pay, the only record, covers the whole employment", async () => {
     const { token } = await admin();
     await longServing("ana", { firstName: "Ana", lastName: "Cruz" });
-    const { user } = await sol();
+    // P18,000 recorded from Wed Nov 18 with no record of the starting 0 before it, and
+    // the badge off (the record is put in directly; Edit Employee saves no pay)
+    const { user } = await sol({ basicPay: 18000, payNotSet: false });
+    await BasicPayChange.create({
+      userId: user._id,
+      amount: 18000,
+      effectiveFrom: new Date("2026-11-18T00:00:00Z"),
+    });
     manilaToday.mockReturnValue("2026-11-18");
-
-    const saved = await editPay(token, user._id, { basicPay: 18000 });
-    expect(saved.status).toBe(200);
-
-    expect(await history(user._id)).toEqual([
-      { amount: 18000, effectiveFrom: "2026-11-18" },
-    ]);
-    const job = (await Settings.findOne({ userId: user._id }).lean()).general
-      .jobDescription;
-    expect(job).toMatchObject({ basicPay: 18000, payNotSet: false });
 
     const res = await request(app).get(`${BASE}?year=2026`).set(as(token));
     expect(res.status).toBe(200);
@@ -683,14 +624,6 @@ describe("A self sign-up on its starting 0 (Pay needs an update)", () => {
       .get(`${BASE}/${user._id}?year=2026`)
       .set(as(token));
     expect(one.body.row).toEqual(solRow);
-
-    // A later raise is an ordinary change: the history already has the real pay
-    manilaToday.mockReturnValue("2026-12-01");
-    expect((await editPay(token, user._id, { basicPay: 20000 })).status).toBe(200);
-    expect(await history(user._id)).toEqual([
-      { amount: 18000, effectiveFrom: "2026-11-18" },
-      { amount: 20000, effectiveFrom: "2026-12-01" },
-    ]);
   });
 
   it("records nothing for an edit without a pay, and stays flagged", async () => {

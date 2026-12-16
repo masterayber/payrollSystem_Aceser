@@ -45,12 +45,11 @@ export const formatDateKey = (key, month = "long") =>
 
 export const asOfNote = (asOf) => `As of ${formatDateKey(asOf)}.`;
 
-// `payHistoryStart` is the server's date key for the day pay changes started being
-// recorded; before it, the basic pay on record is used
-export const basisNote = (payHistoryStart) => {
-  const since = payHistoryStart ? ` (${formatDateKey(payHistoryStart)})` : "";
-  return `Uses the basic pay in force on each working day, and the basic pay on record for days before pay changes started being recorded${since}. Absences are not deducted yet; deductions come with payroll.`;
-};
+// Which basic pay the figures use, one text for the Reports card and the Excel sheet
+// (pay change approval, PR C7a). It holds no date: the two callers still pass the
+// report's `payHistoryStart`, which is ignored, so the function takes no argument.
+export const basisNote = () =>
+  "Uses the approved basic pay in force on each working day; for days before the first recorded change, the earliest recorded pay. Absences are not deducted yet; deductions come with payroll.";
 
 export const YEAR_END_NOTE =
   "1–10 and 26–31: the two parts of the year-end cut-off, worth one cut-off together.";

@@ -11,7 +11,6 @@ const {
 const User = require("../models/authUsers");
 const Employee = require("../models/employees");
 const Settings = require("../models/settings");
-const BasicPayChange = require("../models/basicPayChange");
 const PayChangeRequest = require("../models/payChangeRequest");
 
 const {
@@ -19,8 +18,6 @@ const {
   checkNewEmployeeJob,
   checkResignation,
 } = require("../utils/jobDetails");
-const { payChangesToRecord } = require("../utils/basicPayHistory");
-const { manilaToday } = require("../utils/leaveCredits");
 const { emitToUsers } = require("../utils/realtime");
 const {
   nextEmployeeId,
@@ -48,6 +45,7 @@ const {
   MESSAGES: PAY_MESSAGES,
   lockRefusal,
   removesPayOnRecord,
+  editPayRefusal,
 } = require("../utils/payChange");
 const {
   loadLockFacts,
@@ -76,8 +74,15 @@ const router = express.Router();
 // pay list; for anyone else the list and profile give `basicPay: null` and
 // `payHidden: true`, and an edit carrying `basicPay` is refused. Add Employee needs a
 // basic pay from anyone, and puts the new employee on the adding Admin's pay list. The
-// Super Admin sees and sets all pay. Where the pay is shown, `payNotSet: true` marks
-// a pay not yet set (a self sign-up's starting 0, or none).
+// Super Admin sees all pay. Where the pay is shown, `payNotSet: true` marks a pay not
+// yet set (a self sign-up's starting 0, or none).
+//
+// Edit takes no basic pay (the switch-over, C7a; utils/payChange.js editPayRefusal): it
+// never saves one, never clears "Pay needs an update" and never writes a pay history
+// record. A pay that differs from the saved one is refused (400, nothing saved) and
+// points to Change basic pay or Set basic pay, which send it for approval
+// (routes/payChanges.js); the same amount, or a blank one for someone with no pay yet,
+// is ignored and the rest of the edit saves.
 //
 // Approvers (utils/departmentHeads.js): there is one Vice President and one President
 // among the Active employees, so Add, Edit and Reinstate refuse a second (409). A
@@ -692,6 +697,15 @@ router.put(
       if (removesPayOnRecord(job.fields.basicPay, savedJob)) {
         return res.status(400).json({ message: PAY_MESSAGES.payOnRecord });
       }
+      // SW1: Edit takes no basic pay. One that differs from the saved pay is refused
+      // before anything is saved; the same amount, or a blank one, goes on and is
+      // ignored below.
+      const payRefusal = editPayRefusal(body.basicPay, savedJob);
+      if (payRefusal) {
+        return res
+          .status(payRefusal.status)
+          .json({ message: payRefusal.error });
+      }
 
       // A non-empty password is a reset and follows the password rule, whoever is
       // editing; refused before anything is saved. Blank means "no change".
@@ -815,14 +829,12 @@ router.put(
         }
       }
 
+      // The checked fields, without the basic pay (SW2 to SW4): Edit never writes the
+      // pay or "Pay needs an update", so a sign-up's starting 0 stays 0 and stays
+      // marked. Only a pay change's final approval sets them.
       for (const [field, value] of Object.entries(job.fields)) {
+        if (field === "basicPay") continue;
         jobUpdate[`general.jobDescription.${field}`] = value;
-      }
-
-      // A sent, valid basic pay saved by someone who can see it (even the same amount)
-      // clears "Pay needs an update". Nothing else clears it.
-      if (seesPay && sendsBasicPay(req.body)) {
-        jobUpdate["general.jobDescription.payNotSet"] = false;
       }
 
       if (timeIn !== undefined) {
@@ -833,31 +845,6 @@ router.put(
       }
       if (Object.keys(jobUpdate).length > 0) {
         await Settings.findOneAndUpdate({ userId }, { $set: jobUpdate });
-      }
-
-      // A changed basic pay goes into the pay history (13th month uses the pay in force
-      // each day). The first change also records the old pay, so earlier days keep it;
-      // a sign-up's starting 0 ("Pay needs an update" before this save) is not recorded,
-      // so its first real pay covers the whole employment.
-      if (job.fields.basicPay !== undefined) {
-        const todayKey = manilaToday();
-        const changes = payChangesToRecord({
-          oldPay: savedJob.basicPay,
-          payWasNotSet: savedJob.payNotSet === true,
-          newPay: job.fields.basicPay,
-          hasHistory: Boolean(await BasicPayChange.exists({ userId })),
-          startDate: startDate !== undefined ? startDate : savedJob.startDate,
-          todayKey,
-        });
-        for (const { amount, effectiveFrom } of changes) {
-          await BasicPayChange.findOneAndUpdate(
-            { userId, effectiveFrom: new Date(`${effectiveFrom}T00:00:00Z`) },
-            {
-              $set: { amount, changedBy: req.user.userId, changedAt: new Date() },
-            },
-            { upsert: true, runValidators: true, setDefaultsOnInsert: true },
-          );
-        }
       }
 
       // A head who moved to another department (or to none) no longer heads the old one

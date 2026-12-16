@@ -868,7 +868,31 @@ describe("Admin employee profile routes", () => {
     expect(await loginAs("employee1", "NewPass123!")).toBeDefined();
   });
 
-  it("saves basic pay and the date of regularization", async () => {
+  it("saves the date of regularization", async () => {
+    const { employeeUser, token } = await setup();
+    await Settings.create({ userId: employeeUser._id });
+
+    const res = await request(app)
+      .put(`/api/employee/edit-employee-via-admin/${employeeUser._id}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        employmentType: "Regular",
+        regularizationDate: "2026-10-26",
+      });
+
+    expect(res.status).toBe(200);
+    const profile = await request(app)
+      .get(`/api/employee/employees/${employeeUser._id}`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(profile.body.jobDescription.employmentType).toBe("Regular");
+    expect(profile.body.jobDescription.regularizationDate).toMatch(
+      /^2026-10-26/,
+    );
+  });
+
+  // The switch-over (C7a): Edit Employee takes no basic pay; a pay change request is
+  // the way in (payChangeSwitch.test.js)
+  it("refuses a basic pay sent with the date of regularization, and saves nothing", async () => {
     const { employeeUser, token } = await setup();
     await Settings.create({ userId: employeeUser._id });
 
@@ -881,14 +905,17 @@ describe("Admin employee profile routes", () => {
         basicPay: "25000",
       });
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe(
+      "Basic pay can't be set here. Use Set basic pay, which sends it for approval.",
+    );
     const profile = await request(app)
       .get(`/api/employee/employees/${employeeUser._id}`)
       .set("Authorization", `Bearer ${token}`);
-    expect(profile.body.jobDescription.basicPay).toBe(25000);
-    expect(profile.body.jobDescription.regularizationDate).toMatch(
-      /^2026-10-26/,
-    );
+    expect(profile.body.jobDescription.basicPay).toBeNull();
+    expect(profile.body.jobDescription.employmentType).not.toBe("Regular");
+    // The profile shows a missing date as ""
+    expect(profile.body.jobDescription.regularizationDate).toBe("");
   });
 
   it("rejects a regular employee without a date of regularization and saves nothing", async () => {
