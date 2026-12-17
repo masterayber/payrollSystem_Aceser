@@ -2,16 +2,16 @@
    and 5). Sidebar.jsx and Header.jsx carry ui-v2 on their outer element, so these rules
    style the class names they already use; the old rules in index.css stay underneath
    for whatever is not set here (the sidebar's 250 px and 220 px widths, the fixed
-   positions, the submenu animation, the phone strip's layout).
+   positions, the submenu animation). On a phone the sidebar is the panel that ☰
+   opens (the last part of this file).
 
    The pages inside the shell keep their own look until their group adds ui-v2. */
 
-/* ---------- Heights of the fixed bars ----------
-   index.css's .main-content uses them for its top margin and its minimum height, so
-   a short page fills the screen exactly and doesn't scroll. */
+/* ---------- Height of the fixed top bar ----------
+   index.css's .main-content uses it for its top margin and its minimum height, so a
+   short page fills the screen exactly and doesn't scroll. */
 :root {
   --ui-topbar-height: 64px;
-  --ui-strip-height: 0px; /* the phone's menu strip under the top bar (below) */
 
   /* The sidebar's colours on navy */
   --ui-sidebar-bg: var(--ui-navy-900);
@@ -25,7 +25,6 @@
 @media (max-width: 768px) {
   :root {
     --ui-topbar-height: 56px;
-    --ui-strip-height: 64px;
   }
 }
 
@@ -285,50 +284,49 @@
   margin-top: var(--ui-space-1);
 }
 
-/* ---------- Wider than a phone: the logo block stays, only the list scrolls ----------
+/* ---------- The logo block stays, only the list scrolls ----------
    With HR and Logistics both open the menu is taller than the screen. The sidebar
-   itself no longer scrolls (that took the logo block with it); the item list does,
-   with a thin light scroll bar on the navy, and room under Settings. */
+   itself doesn't scroll (that took the logo block with it); the item list does, with
+   a thin light scroll bar on the navy, and room under Settings. The same on a desktop
+   and in the phone's panel. */
 
-@media (min-width: 769px) {
-  .ui-v2.sidebar {
-    overflow: hidden;
-  }
+.ui-v2.sidebar {
+  overflow: hidden;
+}
 
-  .ui-v2 .company-container {
-    flex: 0 0 auto;
-  }
+.ui-v2 .company-container {
+  flex: 0 0 auto;
+}
 
-  .ui-v2 .sidebar-menu {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-    padding-bottom: var(--ui-space-6);
-    scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
-  }
+.ui-v2 .sidebar-menu {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-bottom: var(--ui-space-6);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
 
-  /* The items keep their height; the list scrolls instead of squeezing them */
-  .ui-v2 .sidebar-menu > * {
-    flex-shrink: 0;
-  }
+/* The items keep their height; the list scrolls instead of squeezing them */
+.ui-v2 .sidebar-menu > * {
+  flex-shrink: 0;
+}
 
-  /* Browsers without scrollbar-color (older Chrome and Safari) */
-  .ui-v2 .sidebar-menu::-webkit-scrollbar {
-    width: 8px;
-  }
+/* Browsers without scrollbar-color (older Chrome and Safari) */
+.ui-v2 .sidebar-menu::-webkit-scrollbar {
+  width: 8px;
+}
 
-  .ui-v2 .sidebar-menu::-webkit-scrollbar-track {
-    background: transparent;
-  }
+.ui-v2 .sidebar-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
 
-  .ui-v2 .sidebar-menu::-webkit-scrollbar-thumb {
-    border: 2px solid transparent;
-    border-radius: var(--ui-radius-pill);
-    background: rgba(255, 255, 255, 0.28);
-    background-clip: padding-box;
-  }
+.ui-v2 .sidebar-menu::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--ui-radius-pill);
+  background: rgba(255, 255, 255, 0.28);
+  background-clip: padding-box;
 }
 
 /* ---------- 1024 px and narrower: the sidebar is 220 px (index.css) ---------- */
@@ -339,196 +337,169 @@
   }
 }
 
-/* ---------- Phone: the menu becomes a strip of icons under the top bar ---------- */
+/* ---------- Phone: ☰ opens the sidebar as a panel over the dimmed page ----------
+   At 768 px and narrower the top bar runs the full width with ☰ at its left, then the
+   page title, then the first name and photo. ☰ slides the sidebar in from the left
+   over the dimmed page: the same menu as on a desktop (the logo, groups that fold in
+   place, the page showing marked the same way, the Pay Changes count), with ✕ at the
+   top. Sidebar.jsx draws ☰, the dimmed page and ✕; usePhoneMenu.js opens and closes
+   them. Layers: the top bar 100 (index.css), ☰ 105, the dimmed page 115, the panel
+   120, the windows 999. */
+
+/* ☰, the dimmed page and ✕ exist only on a phone */
+.ui-v2.phone-menu-button,
+.ui-v2.phone-menu-backdrop,
+.ui-v2 .phone-menu-close {
+  display: none;
+}
 
 @media (max-width: 768px) {
-  /* The strip still scrolls sideways (touch, trackpad, Shift + wheel, and Tab moves
-     it to the focused item), but without a scroll bar: on Windows the bar took 16 px
-     of the 64 px and hid the active item's bar and the bottom of the labels. Sidebar.jsx
-     brings the page's item (or its group's) into view. */
-  .ui-v2.sidebar {
-    top: var(--ui-topbar-height);
-    height: var(--ui-strip-height);
-    border-bottom-color: var(--ui-sidebar-line);
-    scrollbar-width: none;
-  }
-
-  .ui-v2.sidebar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .ui-v2 .sidebar-menu {
-    gap: var(--ui-space-1);
-    padding: 6px var(--ui-space-2);
-  }
-
-  .ui-v2 .sidebar-item {
-    gap: 2px;
-    min-width: 72px;
-    min-height: 52px;
-    padding: var(--ui-space-1) var(--ui-space-2);
-    font-size: 11px;
-    text-align: center;
-  }
-
-  .ui-v2 .sidebar-subitem {
-    padding-left: var(--ui-space-2);
-  }
-
-  .ui-v2 .sidebar-item svg,
-  .ui-v2 .sidebar-subitem svg {
-    width: 20px;
-    height: 20px;
-  }
-
-  .ui-v2 .sidebar-submenu-inner .sidebar-subitem {
-    margin-top: 0;
-  }
-
-  /* In the strip the bar goes under the item */
-  .ui-v2 .sidebar-item.active::before {
-    top: auto;
-    right: var(--ui-space-2);
-    bottom: 0;
-    left: var(--ui-space-2);
-    width: auto;
-    height: 3px;
-    border-radius: 3px 3px 0 0;
-  }
-
-  /* A group shows only its own item in the strip. With the page showing in it, it
-     looks like the page's item (light, navy words, the bar under it); with its panel
-     open, it is lit like a hovered item. */
-  .ui-v2 .sidebar-group[aria-expanded="true"] {
-    background-color: var(--ui-sidebar-hover);
-    color: #ffffff;
-  }
-
-  .ui-v2 .sidebar-group.has-active,
-  .ui-v2 .sidebar-group.has-active:hover {
-    background-color: var(--ui-primary-soft);
-    color: var(--ui-primary);
-  }
-
-  .ui-v2 .sidebar-group.has-active::before {
-    content: "";
-    position: absolute;
-    right: var(--ui-space-2);
-    bottom: 0;
-    left: var(--ui-space-2);
-    height: 3px;
-    border-radius: 3px 3px 0 0;
-    background: var(--ui-primary);
-  }
-
-  .ui-v2.sidebar .sidebar-group.has-active:focus-visible {
-    outline-color: var(--ui-focus);
-  }
-
-  /* The group's drop-down panel (useStripMenu.js places it under the group's item,
-     inside the screen). It is fixed, so the strip's sideways scroll doesn't clip it,
-     and it stays inside the sidebar's layer: over the page, under the top bar's
-     profile menu and the windows. */
-  .ui-v2 .sidebar-submenu {
-    display: none;
-    margin: 0;
-  }
-
-  .ui-v2 .sidebar-submenu.open {
-    display: block;
+  /* ☰: a 44 px button in the bar's left corner (fixed, like the bar) */
+  .ui-v2.phone-menu-button {
     position: fixed;
-    top: calc(var(--ui-topbar-height) + var(--ui-strip-height) + var(--ui-space-1));
+    top: calc((var(--ui-topbar-height) - 44px) / 2);
     left: var(--ui-space-2);
-    min-width: 220px;
-    max-width: calc(100vw - 2 * var(--ui-space-2));
-    max-height: calc(
-      100vh - var(--ui-topbar-height) - var(--ui-strip-height) - var(--ui-space-4)
-    );
-    overflow-y: auto;
-    padding: var(--ui-space-1);
-    border: 1px solid var(--ui-border);
-    border-radius: var(--ui-radius-card);
-    background: var(--ui-surface);
-    box-shadow: var(--ui-shadow-md);
+    z-index: 105;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-control);
+    background: transparent;
     color: var(--ui-text);
+    cursor: pointer;
   }
 
-  .ui-v2 .sidebar-submenu-inner {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    overflow: visible;
-  }
-
-  /* Its pages as rows: icon, then the words */
-  .ui-v2 .sidebar-submenu .sidebar-subitem {
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: var(--ui-space-3);
-    width: 100%;
-    min-width: 0;
-    min-height: var(--ui-height-control);
-    padding: var(--ui-space-2) var(--ui-space-3);
-    color: var(--ui-text);
-    font-size: var(--ui-text-md);
-    text-align: left;
-    white-space: nowrap;
-  }
-
-  .ui-v2 .sidebar-submenu .sidebar-subitem svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  .ui-v2 .sidebar-submenu .sidebar-subitem:not(.active):hover {
+  .ui-v2.phone-menu-button:hover {
     background-color: var(--ui-neutral-bg);
-    color: var(--ui-text);
   }
 
-  /* The page showing: marked as in the wide sidebar, with the bar on its left */
-  .ui-v2 .sidebar-submenu .sidebar-item.active {
-    background-color: var(--ui-primary-soft);
-    color: var(--ui-primary);
+  .ui-v2.phone-menu-button:focus-visible {
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus);
+    outline-offset: calc(-1 * var(--ui-focus-ring-width));
   }
 
-  .ui-v2 .sidebar-submenu .sidebar-item.active::before {
-    top: var(--ui-space-2);
-    right: auto;
-    bottom: var(--ui-space-2);
-    left: 0;
-    width: 3px;
-    height: auto;
-    border-radius: 0 3px 3px 0;
+  .ui-v2.phone-menu-button svg {
+    width: 24px;
+    height: 24px;
   }
 
-  .ui-v2 .sidebar-submenu .sidebar-count {
-    margin-left: auto;
-  }
-
-  /* On the white panel the agreed blue ring shows */
-  .ui-v2.sidebar .sidebar-submenu .sidebar-item:focus-visible {
-    outline-color: var(--ui-focus);
-  }
-
-  /* Above the strip (index.css: sidebar 110, top bar 100), so the open profile menu
-     isn't drawn under the strip */
+  /* The top bar: the full width (index.css), with room for ☰ at its left. It stays
+     under the dimmed page, and the profile menu drops down under it. */
   .ui-v2.header {
-    z-index: 120;
-    padding: 0 var(--ui-space-4);
+    padding: 0 var(--ui-space-4) 0 calc(var(--ui-space-2) + 44px + var(--ui-space-2));
   }
 
   .ui-v2 .header-title h3 {
     font-size: 17px;
+  }
+
+  /* The dimmed page: over the page and the top bar, under the panel; a tap on it
+     closes the panel */
+  .ui-v2.phone-menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 115;
+    display: block;
+    background: var(--ui-backdrop);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.25s ease,
+      visibility 0s linear 0.25s;
+  }
+
+  .ui-v2.phone-menu-backdrop.open {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 0.25s ease,
+      visibility 0s;
+  }
+
+  /* The panel: the sidebar, the screen's full height, sliding in from the left. A
+     strip of the dimmed page stays at its right to tap. Closed, it is hidden
+     (visibility), so Tab and screen readers skip it. */
+  .ui-v2.sidebar {
+    z-index: 120;
+    width: min(288px, calc(100vw - 56px));
+    height: auto;
+    border-right: 0;
+    box-shadow: var(--ui-shadow-lg);
+    overscroll-behavior: contain;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.25s ease,
+      visibility 0s linear 0.25s;
+  }
+
+  .ui-v2.sidebar.open {
+    transform: none;
+    visibility: visible;
+    transition:
+      transform 0.25s ease,
+      visibility 0s;
+  }
+
+  /* ✕: 44 px, at the right of the logo block */
+  .ui-v2 .phone-menu-close {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    margin-left: auto;
+    margin-right: calc(-1 * var(--ui-space-2));
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-control);
+    background: transparent;
+    color: var(--ui-sidebar-text);
+    cursor: pointer;
+  }
+
+  .ui-v2 .phone-menu-close:hover {
+    background-color: var(--ui-sidebar-hover);
+    color: #ffffff;
+  }
+
+  .ui-v2.sidebar .phone-menu-close:focus-visible {
+    outline: var(--ui-focus-ring-width) solid var(--ui-sidebar-focus);
+    outline-offset: calc(-1 * var(--ui-focus-ring-width));
+  }
+
+  .ui-v2 .phone-menu-close svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Every item a 44 px target for a finger */
+  .ui-v2 .sidebar-item,
+  .ui-v2 .sidebar-subitem {
+    min-height: 44px;
   }
 }
 
 @media (max-width: 480px) {
   .ui-v2.header {
     gap: var(--ui-space-2);
-    padding: 0 14px;
+    padding-right: 14px;
   }
 
   .ui-v2 .user-header {
     gap: var(--ui-space-2);
+  }
+}
+
+/* No slide or fade for anyone whose computer is set to reduce motion */
+@media (prefers-reduced-motion: reduce) {
+  .ui-v2.sidebar,
+  .ui-v2.sidebar.open,
+  .ui-v2.phone-menu-backdrop,
+  .ui-v2.phone-menu-backdrop.open {
+    transition: none;
   }
 }
