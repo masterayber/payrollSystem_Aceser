@@ -1088,6 +1088,26 @@ describe("C6: the card's dates and the main account's To approve list (B3, B4)",
     res = await call("get", "/api/pay-changes/approvals?view=pending", rhea);
     expect([res.status, res.body.requests]).toEqual([200, []]);
   });
+
+  it("Super Admin brief rule 4: view=all gives the main account both, deciding only its own; anyone else 400", async () => {
+    const gregorios = await sent(db.gregorio, { amount: 160000, effectiveFrom: "2026-11-02", reason: "Board" });
+    const angelicas = await sent(db.angelica, EXAMPLE_A, rhea);
+
+    const res = await call("get", "/api/pay-changes/approvals?view=all", boss);
+    expect(res.status).toBe(200);
+    const canDecide = Object.fromEntries(
+      res.body.requests.map((one) => [one._id, one.canDecide]),
+    );
+    expect(canDecide).toEqual({ [gregorios._id]: true, [angelicas._id]: false });
+
+    for (const who of [db.maricel, rhea]) {
+      const refused = await call("get", "/api/pay-changes/approvals?view=all", who);
+      expect([refused.status, refused.body.message]).toEqual([
+        400,
+        "Pick a view: pending or decided.",
+      ]);
+    }
+  });
 });
 
 // C5 B1 (choice c): the card's `sendCheck`, the approvals line of the "Change basic pay"

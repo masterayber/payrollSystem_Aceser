@@ -801,6 +801,35 @@ describe("GET /api/filing/approvals", () => {
     expect((await approvalsOf(db.maricel)).leave).toEqual([]);
     expect((await approvalsOf(db.oscar)).leave).toEqual([]);
     expect(await approvalsOf(rhea)).toEqual({ leave: [], overtime: [] });
+    // The main account sees every Pending filing, as Ramon does plus canDecide (its
+    // Filing page decision, FC8; Super Admin brief, rule 2)
+    expect((await approvalsOf(boss)).leave).toEqual(ramon.leave);
+  });
+
+  it("the main account: every Pending filing and those it decided, decidable while Pending (Super Admin brief, rule 2)", async () => {
+    const leave = await fileLeave(db.rowena);
+    const overtime = await fileOvertime(db.oscar);
+    const byRamon = await fileOvertime(db.rowena);
+    expect((await decide(db.ramon, "overtime", byRamon)).status).toBe(200);
+    expect((await decide(db.ramon, "leave", leave)).status).toBe(200);
+
+    let mine = await approvalsOf(boss);
+    // Rowena's overtime is Pending at step 2 after Ramon; Oscar's at step 1
+    expect(
+      mine.overtime
+        .map((entry) => [entry.employeeName, entry.step, entry.canDecide])
+        .sort(),
+    ).toEqual([
+      ["Oscar Lim", 1, true],
+      ["Rowena Aquino", 2, true],
+    ]);
+    expect(mine.leave[0]).toMatchObject({ _id: leave._id, step: 2, canDecide: true });
+
+    expect((await decide(boss, "overtime", overtime, "Disapproved")).status).toBe(200);
+    mine = await approvalsOf(boss);
+    const decided = mine.overtime.find((entry) => entry._id === overtime._id);
+    expect([decided.status, decided.canDecide]).toEqual(["Disapproved", false]);
+    expect(trail(decided)[0]).toBe("Head Disapproved Main account");
   });
 
   it("a reliever sees it with the holder and the leave's last day; the decider keeps it after", async () => {

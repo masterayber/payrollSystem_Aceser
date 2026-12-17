@@ -2,7 +2,8 @@
 // roles plan, PR F1; routes/filing.js, routes/auth.js, utils/filingApproval.js):
 // RL1 GET /api/filing/reliever-options; RL2 the reliever checks on apply-leave and
 // edit-leave; RL3 no notice; decision 10 the `approves` flag on sign-in and /me, with
-// relievers who may act (revision 7). The chain itself: filingApprovers.test.js.
+// relievers who may act (revision 7), and always for the main account (Super Admin brief,
+// rule 1). The chain itself: filingApprovers.test.js.
 jest.mock("../utils/nodemailer", () => jest.fn().mockResolvedValue());
 
 const request = require("supertest");
@@ -395,6 +396,11 @@ describe("decision 10: `approves` on /me and sign-in", () => {
   it("an Admin account: false", async () => {
     const rhea = await account({ username: "hr.rhea", role: "Admin" });
     expect(await approves(rhea)).toBe(false);
+  });
+
+  it("the main account: true, though it holds no step (Super Admin brief, rule 1; more in superAdminApprovals.test.js)", async () => {
+    const boss = await account({ username: "admin", role: "Super Admin" });
+    expect(await approves(boss)).toBe(true);
   });
 
   it("the sign-in reply carries it too", async () => {

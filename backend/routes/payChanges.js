@@ -21,7 +21,7 @@
 // The approvers' side: anyone signed in, on what reached their step only (N6; 404
 // otherwise). Admin accounts never decide a step; the main account decides the
 // President's change (its own step).
-// - GET   /approvals?view=pending|decided&year=
+// - GET   /approvals?view=pending|decided&year=  (and view=all, the main account only)
 // - PATCH /:id/approve            { note?, round, step }
 // - PATCH /:id/reject             { reason, round, step }
 // - PATCH /:id/return             { amount?, effectiveFrom?, note, round, step }
@@ -128,6 +128,8 @@ const REQUESTER_VIEWS = {
   ],
 };
 const APPROVER_VIEWS = ["pending", "decided"];
+// The main account's Approvals page: everything waiting (Super Admin brief, rule 4)
+const MAIN_ACCOUNT_VIEW = "all";
 
 // ---- Replies ----
 
@@ -347,10 +349,16 @@ router.get("/", requirePayChanges, async (req, res) => {
 // The approvers' list: "pending" (waiting on the caller now) or "decided" (a step the
 // caller decided or returned, in `year`). N6: nothing else. Admin accounts approve
 // nothing, so theirs is empty; the main account's holds the President's changes.
+// "all" is the main account's only (Super Admin brief, rule 4): every Pending request,
+// whoever it waits on, with `canDecide` only on its own step (actRefusal, as the decide
+// routes check). Anyone else gets the same 400 as any unknown view.
 router.get("/approvals", requireAuthenticated, async (req, res) => {
   const caller = req.currentUser;
   const view = req.query.view ?? "pending";
-  if (!APPROVER_VIEWS.includes(view)) {
+  const allowed =
+    APPROVER_VIEWS.includes(view) ||
+    (view === MAIN_ACCOUNT_VIEW && isSuperAdmin(caller.role));
+  if (!allowed) {
     return res.status(400).json({ message: REPLIES.approverViews });
   }
   const currentYear = Number(manilaToday().slice(0, 4));
@@ -367,9 +375,9 @@ router.get("/approvals", requireAuthenticated, async (req, res) => {
 
   try {
     const requests = await PayChangeRequest.find(
-      view === "pending"
-        ? { status: REQUEST_STATUS.PENDING, userId: { $ne: caller._id } }
-        : { "rounds.chain.decidedBy": caller._id, userId: { $ne: caller._id } },
+      view === "decided"
+        ? { "rounds.chain.decidedBy": caller._id, userId: { $ne: caller._id } }
+        : { status: REQUEST_STATUS.PENDING, userId: { $ne: caller._id } },
     )
       .sort({ requestedAt: -1 })
       .lean();
