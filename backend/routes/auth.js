@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 
 const {
   requireAdminPage,
+  requireSuperAdmin,
   refuseOwnLinkedEmployee,
   requireAuthenticatedBeforePasswordChange,
 } = require("../middleware/accessMiddleware");
@@ -30,6 +31,10 @@ const { ownSettings } = require("../utils/payVisibility");
 const { logActivity } = require("../middleware/activityLog");
 const { loadApproves } = require("../utils/filingApproval");
 const { loadPayBadges } = require("../utils/payChangeRecords");
+const {
+  MESSAGES: VIEW_AS_MESSAGES,
+  checkViewAs,
+} = require("../utils/viewAs");
 
 // Decision 10: whether the Approvals page shows. A failed read hides it rather than
 // failing the sign-in.
@@ -482,6 +487,44 @@ router.post(
   },
 );
 
+// The `user` of the /me reply for the stored account `user` (a lean record): the account
+// without its private fields, its pages, and its own employee, settings, attendance,
+// leaves, overtime, `approves` and pay badges. Reads only.
+const meReply = async (user) => {
+  const [
+    employee,
+    settings,
+    attendance,
+    leaveRequests,
+    overtimeRequests,
+    approves,
+    payBadges,
+  ] = await Promise.all([
+    Employee.findOne({ userId: user._id }).lean(),
+    Settings.findOne({ userId: user._id }).lean(),
+    Attendance.find({ userId: user._id }).lean(),
+    LeaveApplication.find({ userId: user._id }).lean(),
+    OvertimeApplication.find({ userId: user._id }).lean(),
+    approvesOf(user),
+    payBadgesOf(user),
+  ]);
+
+  stripPrivateFields(user);
+
+  return {
+    ...user,
+    ...passwordFlags(user),
+    allowedPages: getAllowedPages(user),
+    employee: employee || null,
+    settings: settings ? ownSettings(settings) : null,
+    attendance: (attendance || []).map(toClientAttendance),
+    leaveRequests: leaveRequests || [],
+    overtimeRequests: overtimeRequests || [],
+    approves,
+    ...payBadges,
+  };
+};
+
 // Route for refresh the signed-in user (works while a password change is pending, so
 // the screen can learn it has to show the change-password page)
 router.get("/me", requireAuthenticatedBeforePasswordChange, async (req, res) => {
@@ -491,42 +534,37 @@ router.get("/me", requireAuthenticatedBeforePasswordChange, async (req, res) => 
       return res.status(404).json({ message: "User not found" });
     }
 
-    const [
-      employee,
-      settings,
-      attendance,
-      leaveRequests,
-      overtimeRequests,
-      approves,
-      payBadges,
-    ] = await Promise.all([
-      Employee.findOne({ userId: user._id }).lean(),
-      Settings.findOne({ userId: user._id }).lean(),
-      Attendance.find({ userId: user._id }).lean(),
-      LeaveApplication.find({ userId: user._id }).lean(),
-      OvertimeApplication.find({ userId: user._id }).lean(),
-      approvesOf(user),
-      payBadgesOf(user),
-    ]);
-
-    stripPrivateFields(user);
-
-    res.status(200).json({
-      user: {
-        ...user,
-        ...passwordFlags(user),
-        allowedPages: getAllowedPages(user),
-        employee: employee || null,
-        settings: settings ? ownSettings(settings) : null,
-        attendance: (attendance || []).map(toClientAttendance),
-        leaveRequests: leaveRequests || [],
-        overtimeRequests: overtimeRequests || [],
-        approves,
-        ...payBadges,
-      },
-    });
+    res.status(200).json({ user: await meReply(user) });
   } catch (err) {
     console.error("Signed-in user refresh error:", err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+// See as employee (Super Admin brief, rule 6): the main account reads an Employee-role
+// account's /me reply, read only. No token is issued and nothing is saved (no sign-in
+// time, no activity log). `mustChangePassword` is left out with the other password
+// fields, so the person's due change never sends the main account to change a password.
+// Anyone else: 403 "You do not have access to this page"; a bad id 400 "Invalid user
+// ID"; a missing account, or an Admin or Super Admin one, 404 "Employee not found".
+router.get("/view-as/:userId", requireSuperAdmin, async (req, res) => {
+  try {
+    const refusal = await checkViewAs(req.currentUser, req.params.userId);
+    if (refusal) {
+      const { status, ...reply } = refusal;
+      return res.status(status).json(reply);
+    }
+
+    const user = await User.findById(req.params.userId).lean();
+    if (!user) {
+      return res.status(404).json({ message: VIEW_AS_MESSAGES.notFound });
+    }
+
+    const seen = await meReply(user);
+    delete seen.mustChangePassword;
+    res.status(200).json({ user: seen });
+  } catch (err) {
+    console.error("See as employee error:", err);
     res.status(500).json({ message: "Server error" });
   }
 });

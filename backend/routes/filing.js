@@ -59,6 +59,12 @@ const {
   relieverRefusal,
 } = require("../utils/filingApproval");
 
+const {
+  checkViewAs,
+  namesSomeone,
+  adminFilingRefusal,
+} = require("../utils/viewAs");
+
 const router = express.Router();
 
 // After a Pending-only update or delete matched nothing: 404 if the request isn't the
@@ -163,6 +169,44 @@ const ownRecordRefusal = (res) =>
     .status(403)
     .json({ error: OWN_RECORD_MESSAGE, code: "OWN_EMPLOYEE_RECORD" });
 
+// A refusal from utils/viewAs.js ({ status, message, code? }) in this file's { error }
+// shape, which the Filing screen shows
+const replyRefusal = (res, { status, message, code }) =>
+  res.status(status).json({ error: message, ...(code ? { code } : {}) });
+
+// Rule 8 (Super Admin brief): an admin account has no employee record, so it never
+// files, edits or deletes a leave or overtime: 403 "Admin accounts have no employee
+// record." before the request is read or anything saved. Goes after requirePage, which
+// lets every admin account through.
+const refuseAdminAccounts = (req, res, next) => {
+  const refusal = adminFilingRefusal(req.currentUser);
+  if (refusal) return replyRefusal(res, refusal);
+  next();
+};
+
+// The guard on an employee's own filing saves: apply, edit and delete a leave or
+// overtime (the Filing tick, then rule 8)
+const ownFilingSave = [...requirePage("filing"), refuseAdminAccounts];
+
+// Rule 7 (See as employee): whose Filing list a read answers with, in `req.listUserId`.
+// The caller's own without `?userId=`, as before. With it, only the main account is
+// answered: anyone else gets 403 "You do not have access to this page"; a bad id 400,
+// a missing or hidden account 404 (checkViewAs). Reads only.
+const listOwner = async (req, res, next) => {
+  if (!namesSomeone(req.query)) {
+    req.listUserId = req.user.userId;
+    return next();
+  }
+  try {
+    const refusal = await checkViewAs(req.currentUser, req.query.userId);
+    if (refusal) return replyRefusal(res, refusal);
+    req.listUserId = req.query.userId;
+    next();
+  } catch (err) {
+    replyServerError(res, "Error checking whose list to read:", err);
+  }
+};
+
 // Reads each filer once per request, as the chain reads them (loadFiler)
 const filerReader = (context) => {
   const filers = new Map();
@@ -262,14 +306,20 @@ router.get("/", requireFilingPage, async (req, res) => {
 });
 
 // Route for getting all the leave requests of the user, each with where its chain
-// stands (ownFilings)
-router.get("/user-leave-requests", requirePage("filing"), async (req, res) => {
-  try {
-    res.json(await ownFilings("leave", req.user.userId));
-  } catch (error) {
-    replyServerError(res, "Error fetching the leave requests:", error);
-  }
-});
+// stands (ownFilings). The main account may name an employee with `?userId=`
+// (listOwner).
+router.get(
+  "/user-leave-requests",
+  requirePage("filing"),
+  listOwner,
+  async (req, res) => {
+    try {
+      res.json(await ownFilings("leave", req.listUserId));
+    } catch (error) {
+      replyServerError(res, "Error fetching the leave requests:", error);
+    }
+  },
+);
 
 // The caller's own VL and SL balance
 router.get("/leave-credits", requirePage("filing"), async (req, res) => {
@@ -305,7 +355,7 @@ router.get("/leave-credits/:userId", requireFilingPage, async (req, res) => {
 // dates need a Monday-to-Friday day, and VL and SL must fit the employee's credits.
 // The chain is built and saved with it (FC3), and the reliever, when one is picked, must
 // be one of the reliever options and free on those days (RL2).
-router.post("/apply-leave", requirePage("filing"), async (req, res) => {
+router.post("/apply-leave", ownFilingSave, async (req, res) => {
   const { leaveType, leaveDetails, startDate, endDate, relieverId } = req.body;
 
   const dates = checkLeaveDates({ startDate, endDate });
@@ -358,7 +408,7 @@ router.post("/apply-leave", requirePage("filing"), async (req, res) => {
 // Route for editing leave request. A change of type or dates is checked again, and so is
 // the reliever (RL2) when it or the dates change; null or "" clears it. Refused once a
 // step approved it (FC10).
-router.patch("/edit-leave/:id", requirePage("filing"), async (req, res) => {
+router.patch("/edit-leave/:id", ownFilingSave, async (req, res) => {
   const { leaveType, leaveDetails, startDate, endDate, relieverId } = req.body;
 
   try {
@@ -476,7 +526,7 @@ router.patch("/edit-leave/:id", requirePage("filing"), async (req, res) => {
 });
 
 // Route for deleting leave request of the user
-router.delete("/leave/:id", requirePage("filing"), async (req, res) => {
+router.delete("/leave/:id", ownFilingSave, async (req, res) => {
   try {
     const leave = await LeaveApplication.findOneAndDelete({
       _id: req.params.id,
@@ -874,13 +924,14 @@ router.get(
 );
 
 // Route for getting overtime requests of the user, each with where its chain stands
-// (ownFilings)
+// (ownFilings). The main account may name an employee with `?userId=` (listOwner).
 router.get(
   "/user-overtime-requests",
   requirePage("filing"),
+  listOwner,
   async (req, res) => {
     try {
-      res.json(await ownFilings("overtime", req.user.userId));
+      res.json(await ownFilings("overtime", req.listUserId));
     } catch (error) {
       replyServerError(res, "Error fetching the overtime requests:", error);
     }
@@ -888,7 +939,7 @@ router.get(
 );
 
 // Route for applying overtime of the user
-router.post("/apply-overtime", requirePage("filing"), async (req, res) => {
+router.post("/apply-overtime", ownFilingSave, async (req, res) => {
   const { attendanceId, selectedOvertime, start, end, overtimeDetails } =
     req.body;
 
@@ -927,7 +978,7 @@ router.post("/apply-overtime", requirePage("filing"), async (req, res) => {
 });
 
 // Route for editing overtime of the user
-router.patch("/edit-overtime/:id", requirePage("filing"), async (req, res) => {
+router.patch("/edit-overtime/:id", ownFilingSave, async (req, res) => {
   const { attendanceId, selectedOvertime, start, end, overtimeDetails } =
     req.body;
 
@@ -1010,7 +1061,7 @@ router.patch("/edit-overtime/:id", requirePage("filing"), async (req, res) => {
 });
 
 // Route for deleting pending overtime by user
-router.delete("/overtime/:id", requirePage("filing"), async (req, res) => {
+router.delete("/overtime/:id", ownFilingSave, async (req, res) => {
   try {
     const overtime = await OvertimeApplication.findOneAndDelete({
       _id: req.params.id,
