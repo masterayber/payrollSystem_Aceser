@@ -10,7 +10,7 @@ const {
   requireAdminPage,
   requireAuthenticated,
 } = require("../middleware/accessMiddleware");
-const { isAdminRole } = require("../config/roles");
+const { isAdminRole, isPlainAdmin } = require("../config/roles");
 const {
   OWN_RECORD_MESSAGE,
   isOwnLinkedEmployee,
@@ -1131,10 +1131,12 @@ const APPROVALS_FIELDS = {
 // `actingFor` and that leave's last day), and those with a step they decided.
 // { leave: [...], overtime: [...] }, newest first; each with its steps, `waiting` (as on
 // the Filing lists) and `canDecide` (the caller acts for the waiting step now). Admin
-// accounts decide on the Filing page, so theirs is empty.
+// accounts decide on the Filing page, so theirs is empty. The main account's holds every
+// Pending filing and those it decided, `canDecide` while Pending (Super Admin brief,
+// rule 2); its decision goes through the same decide route as on the Filing page (FC8).
 router.get("/approvals", requireAuthenticated, async (req, res) => {
   const caller = req.currentUser;
-  if (isAdminRole(caller.role)) return res.json({ leave: [], overtime: [] });
+  if (isPlainAdmin(caller.role)) return res.json({ leave: [], overtime: [] });
 
   try {
     const context = await loadDecisionContext();

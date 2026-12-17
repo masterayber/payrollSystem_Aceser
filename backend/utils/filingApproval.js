@@ -5,7 +5,7 @@
 //   (F2 removed the switch F1 kept it behind).
 // - the Filing page and main account decisions (FC8), which end the chain at once
 // - the reliever picker and its checks (RL1, RL2), and what the leave form shows
-// - who sees the Approvals page (`approves`, decision 10)
+// - who sees the Approvals page (`approves`, decision 10; always the main account)
 // - what the screens read of a filing: its step trail with names, the step it waits
 //   on and who can decide it (the Approvals page, the Filing lists, the filer's own)
 // - the reads under "Database": the filer as they are now, the reliever's leaves, and
@@ -336,13 +336,21 @@ const filingRead = (kind, stored, filer, context) => {
 // see: its waiting step is theirs to act on (as holder, or as the reliever of a holder on
 // leave), or they decided one of its steps. filingRead plus `canDecide`: the caller acts
 // for the waiting step now (FC5).
+// The main account (Super Admin brief, decision 1b, rule 2) sees every Pending filing
+// and those with a step it decided, and may decide any Pending one: its decision is the
+// Filing page's (FC8), which ends the chain. No new power: the decide route is the same.
 const approvalsEntry = (kind, stored, filer, caller, context) => {
   const filing = withChain(stored, filer, context);
-  const waiting = waitingFilingStep(filing, filer, context);
-  const actsNow = sameId(waiting?.actor?.userId, caller._id);
   const decidedOne = (filing.steps || []).some((entry) =>
     sameId(entry.decidedBy, caller._id),
   );
+  if (isSuperAdmin(caller.role)) {
+    const pending = stored.status === FILING_STATUS.PENDING;
+    if (!pending && !decidedOne) return null;
+    return { ...filingRead(kind, stored, filer, context), canDecide: pending };
+  }
+  const waiting = waitingFilingStep(filing, filer, context);
+  const actsNow = sameId(waiting?.actor?.userId, caller._id);
   if (!actsNow && !decidedOne) return null;
   return { ...filingRead(kind, stored, filer, context), canDecide: actsNow };
 };
@@ -415,9 +423,11 @@ const relieverRefusal = async (filer, relieverId, people, dates, excludeId) => {
   return relieverLeaveRefusal(pick.reliever, theirLeaves, dates);
 };
 
-// Decision 10 for the sign-in and /me replies: false for Admin accounts and anyone who
-// is not an Active employee
+// Decision 10 for the sign-in and /me replies: always true for the main account (Super
+// Admin brief, rule 1: its Approvals lists everything waiting); false for Admin accounts
+// and anyone who is not an Active employee
 const loadApproves = async (user) => {
+  if (isSuperAdmin(user?.role)) return true;
   if (!user || user.role !== "Employee") return false;
   const context = await loadApprovalContext();
   const holderLeaves = await LeaveApplication.find({
