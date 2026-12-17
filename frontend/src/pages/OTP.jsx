@@ -97,7 +97,7 @@ const OTP = () => {
   };
 
   return (
-    <div className="auth-page otp-container">
+    <div className="auth-page otp-container ui-v2 auth-v2">
       <form className="otp-form" onSubmit={handleOtp}>
         <h2 className="otp-title">OTP</h2>
         {/* This page also opens for an email that is not registered (the server

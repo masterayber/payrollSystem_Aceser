@@ -54,7 +54,7 @@ const CreatedAccount = () => {
   const title = gender?.toLowerCase() === "female" ? "Ms." : "Mr.";
 
   return (
-    <div className="auth-page created-container">
+    <div className="auth-page created-container ui-v2 auth-v2">
       <form className="created-form" onSubmit={(e) => e.preventDefault()}>
         <h2>Account Created Successfully!</h2>
 

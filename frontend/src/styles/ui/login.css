@@ -1,17 +1,15 @@
 /* Sign-in page in the remodel look (approved mock-up "SignIn", Dec 11).
    Loaded by styles/Login.css after Auth.css. Every rule is scoped to
-   .ui-v2.login-v2, which only the sign-in page's outer element has, so the other
-   pages sharing Auth.css (Sign up, Forgot, OTP, Reset, Additional info, Created
-   account, Change password) look exactly as before. The Auth.css rules are not
-   edited; the ones that reach the sign-in page are overridden here. */
+   .ui-v2.login-v2, which only the sign-in page's outer element has. The other
+   sign-in pages (Sign up, Forgot, OTP, Reset, Additional info, Created account,
+   Change password) have their own remodel look since U2 (.ui-v2.auth-v2 in
+   Auth.css). The old Auth.css rules that still reach the sign-in page (now named
+   .login-container there) are overridden here. */
 
 /* ---------- The page: two halves at full viewport size ---------- */
 
-/* Cover the cyan body gradient behind the page, including the scroll bar's
-   reserved space (html keeps scrollbar-gutter: stable) */
-body:has(.ui-v2.login-v2) {
-  background: var(--ui-page);
-}
+/* The page behind it is the plain page colour (body, index.css, since U2), which
+   also fills the scroll bar's reserved space (html keeps scrollbar-gutter: stable) */
 
 .ui-v2.login-v2 {
   display: grid;
@@ -708,15 +706,6 @@ body:has(.ui-v2.login-v2) {
 /* ---------- Narrow screens: hero on top and shorter, then the form ---------- */
 
 @media (max-width: 767px) {
-  /* The scroll bar's reserved space beside the navy hero stays navy */
-  body:has(.ui-v2.login-v2) {
-    background: linear-gradient(
-      180deg,
-      var(--ui-navy-900) 0 240px,
-      var(--ui-page) 240px
-    );
-  }
-
   .ui-v2.login-v2 {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 240px auto;

@@ -79,15 +79,12 @@ html {
   align-items: center;
 }
 
+/* The plain page colour (UI remodel U2; it was a blue-to-cyan gradient). It has to be
+   a colour, not an image: the space html keeps for the scroll bar (above) shows the
+   page's background colour only, never a background image, so with the gradient (and
+   no colour) that space stayed white on a page too short to scroll, such as Approvals. */
 body {
-  background: linear-gradient(
-    180deg,
-    rgb(12, 156, 238) 0%,
-    rgb(61, 189, 194) 100%
-  );
-  background-attachment: fixed;
-  background-size: cover;
-  background-position: center;
+  background-color: var(--ui-page);
   display: grid;
   place-items: center;
   min-height: 100vh;
@@ -836,8 +833,8 @@ input:checked + .slider:before {
 }
 
 /* Full-page wait while the signed-in account loads (the page guard and the Set your
-   password screen): a white spinning ring in the middle of the blue page, with
-   "Loading..." under it */
+   password screen): a navy spinning ring in the middle of the plain page, with
+   "Loading..." under it in grey (UI remodel U2; it was white on the blue page) */
 .page-loading {
   display: flex;
   flex: 1;
@@ -853,18 +850,17 @@ input:checked + .slider:before {
   display: block;
   width: 48px;
   height: 48px;
-  border: 4px solid rgba(255, 255, 255, 0.3);
-  border-top-color: var(--neutral-color-0);
+  border: 4px solid var(--ui-border);
+  border-top-color: var(--ui-primary);
   border-radius: 50%;
   animation: page-loading-spin 0.9s linear infinite;
 }
 
 .page-loading-text {
-  color: var(--neutral-color-0);
+  color: var(--ui-text-muted);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  text-shadow: 0 1px 2px rgba(10, 10, 10, 0.2);
 }
 
 @keyframes page-loading-spin {

@@ -1,7 +1,7 @@
 import PropTypes from "prop-types";
 
 // Full-page wait while the signed-in account loads (PrivateRoute and the Set your
-// password screen): a white spinning ring with "Loading..." under it, on the blue
+// password screen): a navy spinning ring with "Loading..." under it, on the plain
 // page. The style is .page-loading in index.css.
 // With a `message` (the account could not be loaded, e.g. the database is down) the
 // ring is left out and the message is shown and read out in its place.
