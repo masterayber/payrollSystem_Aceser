@@ -966,15 +966,20 @@ describe("Filing", () => {
     expect(await ActivityLog.countDocuments()).toBe(2);
   });
 
-  it("rule 3: filing one's own leave writes nothing, for an Employee and on the same self-service route for an admin account", async () => {
-    for (const who of [carlo, rhea]) {
+  // An admin account can't file at all since the Super Admin brief's rule 8 (SA3,
+  // tests/viewAsApi.test.js); its refused try writes nothing either
+  it("rule 3: filing one's own leave writes nothing, for an Employee and for an admin account's refused try", async () => {
+    for (const [who, status] of [
+      [carlo, 201],
+      [rhea, 403],
+    ]) {
       const res = await call("post", "/api/filing/apply-leave", who, {
         leaveType: "Study Leave",
         leaveDetails: "Family matter",
         startDate: "2026-12-01",
         endDate: "2026-12-01",
       });
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(status);
     }
     await expectNoEntry();
   });
