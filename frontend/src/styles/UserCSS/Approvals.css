@@ -338,6 +338,14 @@
   font-weight: 600;
 }
 
+/* The main account's "This ends the chain: the later steps are skipped." (Super Admin
+   brief, decided v): the same size, in the text colour, so it reads as a note */
+.approvals-decide .approvals-ends-chain {
+  color: var(--neutral-color-90);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 /* Cancel is outlined, so it does not look like the solid confirm button */
 .approvals-decide .modal-button.approvals-cancel:not(:disabled) {
   border: 1px solid var(--default-button-color);

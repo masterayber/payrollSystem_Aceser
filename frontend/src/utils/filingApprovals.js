@@ -14,8 +14,11 @@
 // - "Reliever: ...", the reliever picker's choices, what the form sends, its hint line
 // - the decide window's lines and the message after a decision
 // Days are read in Manila time: a step decided late in the UTC day is the next day here.
+// The main account's Approvals (Super Admin brief, decision 1(b), PR SA2) is at the end:
+// who sees the page, its trail and its decide window's extra line.
 import { manilaToday, toManilaDate } from "./cutoff";
 import { formatDate } from "./dateFormatter";
+import { isSuperAdmin } from "./roles";
 
 // ---- Words ----
 
@@ -491,9 +494,17 @@ export const splitApprovals = (list) => {
 };
 
 // The decide window's lines for "Approved" or "Disapproved": { title, question, what,
-// actingFor, confirm, cancel }. `actingFor` is "for Maricel Santos (on leave until Dec
-// 9)" when the caller decides in a holder's place, else "".
-export const decideWindow = (kind, filing, decision, today) => {
+// actingFor, endsChain, confirm, cancel }. `actingFor` is "for Maricel Santos (on leave
+// until Dec 9)" when the caller decides in a holder's place, else "". `endsChain` is the
+// main account's extra line (endsChainText), else "". The main account never decides in
+// a holder's place, so its `actingFor` is always "".
+export const decideWindow = (
+  kind,
+  filing,
+  decision,
+  today,
+  { mainAccount = false } = {},
+) => {
   const words = kindWords(kind);
   const verb =
     decision === STATUS.APPROVED
@@ -503,7 +514,8 @@ export const decideWindow = (kind, filing, decision, today) => {
     title: `${verb} ${words.title}`,
     question: `${verb} this ${words.request} filed by ${filedBy(filing)}?`,
     what: filingWhat(kind, filing),
-    actingFor: actingForText(waitingOf(filing), today),
+    actingFor: mainAccount ? "" : actingForText(waitingOf(filing), today),
+    endsChain: mainAccount ? endsChainText(filing) : "",
     confirm: verb,
     cancel: APPROVALS_TEXT.cancel,
   };
@@ -521,4 +533,44 @@ export const decidedMessage = (decision, reply) => {
   return place > 0 && total > 0
     ? `Approved. Now at step ${place} of ${total}.`
     : "Approved.";
+};
+
+// ---- The main account's Approvals (Super Admin brief, decision 1(b), PR SA2) ----
+
+// Its own words: the window's extra line (decided v), and "To decide" with nothing
+// waiting anywhere (its list is the whole company's, not "for you")
+export const MAIN_ACCOUNT_TEXT = {
+  endsChain: "This ends the chain: the later steps are skipped.",
+  emptyWaiting: "Nothing is waiting.",
+};
+
+// Who sees the Approvals page (menu, route and page alike): an employee who holds or may
+// hold a step (`approves`, decision 10), and the main account always (decided ii). Never
+// an Admin account, whatever its reply carries (decided i).
+export const showsApprovals = (userData) =>
+  isSuperAdmin(userData?.role) ||
+  (userData?.role === "Employee" && userData?.approves === true);
+
+// The page draws the main account's view by the role (decided iii)
+export const isMainAccountView = (userData) => isSuperAdmin(userData?.role);
+
+// The trail on an Approvals card. An employee's: "Waiting: you" on the filings they
+// decide now. The main account's is the Filing page's (its decision is that one, FC8):
+// "✓ Ramon Domingo › Waiting: Maricel Santos › Vice President"; "Maricel Santos can't act
+// now: decide here"; the President's own filing "No approval steps: decide here".
+export const approvalsTrail = (filing, { mainAccount = false, today } = {}) =>
+  mainAccount
+    ? trailSteps(filing, { filingPage: true, today })
+    : trailSteps(filing, { you: filing?.canDecide === true, today });
+
+// The main account's extra window line: "This ends the chain: the later steps are
+// skipped." while a step after the waiting one is still to come; "" at the last step and
+// for a filing with no chain (nothing is left to skip)
+export const endsChainText = (filing) => {
+  const steps = stepsOf(filing);
+  const place = Number(waitingOf(filing)?.step ?? filing?.step) || 0;
+  const later = steps
+    .slice(Math.max(place, 0))
+    .some((entry) => entry?.status !== STATUS.SKIPPED);
+  return place > 0 && later ? MAIN_ACCOUNT_TEXT.endsChain : "";
 };

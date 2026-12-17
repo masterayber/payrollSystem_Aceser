@@ -21,12 +21,15 @@ import { dayText, stageLabel } from "./filingApprovals";
 import { formatPeso } from "./money";
 import { hasTick, isOwnLinkedEmployee } from "./pageAccess";
 import { isPayHidden } from "./payVisibility";
+import { isSuperAdmin } from "./roles";
 
 // ---- Words ----
 
 export const PAY_TEXT = {
   tab: "Pay changes",
   emptyPending: "No pay change is waiting for you.",
+  // The main account's "To decide" lists every Pending request (Super Admin brief, SA2)
+  emptyAll: "No pay change is waiting.",
   emptyDecided: "No pay change decided this year.",
   loading: "Loading pay changes...",
   loadFailed: "Could not load the pay changes.",
@@ -89,7 +92,20 @@ const dayWithYear = (value) => dayText(value, "");
 
 // The Pay changes tab shows only for whoever holds a pay step today (decision 1(b)): the
 // sign-in and /me replies' `decidesPay`. Missing (the server's badge read failed) is no.
-export const showsPayTab = (userData) => userData?.decidesPay === true;
+// The main account always has it (Super Admin brief, decided iv), though its
+// `decidesPay` stays false.
+export const showsPayTab = (userData) =>
+  userData?.decidesPay === true || isSuperAdmin(userData?.role);
+
+// Where the tab's two lists come from: "To decide" is view=pending (waiting on the
+// caller), for the main account view=all (every Pending request, SA1 rule 4); "Decided"
+// is view=decided for everyone
+export const payApprovalsUrls = (userData) => ({
+  toDecide: `/api/pay-changes/approvals?view=${
+    isSuperAdmin(userData?.role) ? "all" : "pending"
+  }`,
+  decided: "/api/pay-changes/approvals?view=decided",
+});
 
 // The tab's count: the pending requests the caller can decide now
 export const payTabCount = (pending) =>
@@ -237,13 +253,52 @@ export const payCardLines = (request, today) =>
 // else, on a request waiting on the caller (`waitsOnYou`: their "To decide" list), the
 // server's reason ("You can't decide a pay change sent from your Admin account."); else
 // nothing (the Decided list: the trail says where it stands). { buttons, reason }
-export const payCardActions = (request, { waitsOnYou = false } = {}) => ({
-  buttons: request?.canDecide === true,
-  reason:
-    waitsOnYou && request?.canDecide !== true && request?.status === "Pending"
-      ? text(request?.cannotDecide)
-      : "",
-});
+// The main account's "To decide" (`mainAccount`, Super Admin brief): the buttons only on
+// its own step; any other Pending request reads who it waits on, "Waiting on Maricel
+// Santos" (waitingOnLine), and its own step refused for a reason, the server's reason.
+export const payCardActions = (
+  request,
+  { waitsOnYou = false, mainAccount = false } = {},
+) => {
+  const buttons = request?.canDecide === true;
+  const open = !buttons && request?.status === "Pending";
+  if (mainAccount && waitsOnYou) {
+    const others = request?.waiting?.stage !== MAIN_ACCOUNT_STAGE;
+    return {
+      buttons,
+      reason: !open
+        ? ""
+        : others
+          ? waitingOnLine(request)
+          : text(request?.cannotDecide),
+    };
+  }
+  return {
+    buttons,
+    reason: waitsOnYou && open ? text(request?.cannotDecide) : "",
+  };
+};
+
+// "Waiting on Maricel Santos": the first holder of the step a request waits on; with no
+// holder on record, the step in a sentence, "Waiting on the HR head"; "" when it waits on
+// nobody
+export const waitingOnLine = (request) => {
+  const waiting = request?.waiting;
+  if (!waiting) return "";
+  const holders = Array.isArray(waiting.holders) ? waiting.holders : [];
+  const who =
+    text(holders[0]?.name) ||
+    STAGE_IN_SENTENCE[waiting.stage] ||
+    stepName(waiting.stage);
+  return who ? `Waiting on ${who}` : "";
+};
+
+// Whether a card's trail reads "Waiting: you": an approver's "To decide" list holds only
+// what waits on them; the main account's holds everything, so only its own step does
+export const payWaitsOnYou = (
+  request,
+  { toDecide = false, mainAccount = false } = {},
+) => toDecide && (!mainAccount || request?.canDecide === true);
 
 // ---- The step trail ----
 

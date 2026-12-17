@@ -13,13 +13,16 @@ import { homePath } from "../../utils/roles";
 import {
   APPROVALS_TEXT,
   APPROVAL_TABS,
+  MAIN_ACCOUNT_TEXT,
+  approvalsTrail,
   decideWindow,
   decidedMessage,
   filedBy,
   filingWhat,
+  isMainAccountView,
   relieverLine,
+  showsApprovals,
   splitApprovals,
-  trailSteps,
 } from "../../utils/filingApprovals";
 import {
   PAY_ACTIONS,
@@ -27,11 +30,13 @@ import {
   PAY_TEXT,
   employeeLine,
   jobLine,
+  payApprovalsUrls,
   payCardActions,
   payCardLines,
   payLists,
   payTabCount,
   payTrail,
+  payWaitsOnYou,
   showsPayTab,
   statusText,
   warningLines,
@@ -66,6 +71,9 @@ const DecideWindow = ({ lines, danger, saving, onClose, onConfirm }) => {
           {lines.actingFor && (
             <p className="approvals-acting-for">{lines.actingFor}</p>
           )}
+          {lines.endsChain && (
+            <p className="approvals-ends-chain">{lines.endsChain}</p>
+          )}
         </div>
 
         <div className="modal-buttons">
@@ -98,6 +106,7 @@ DecideWindow.propTypes = {
     question: PropTypes.string.isRequired,
     what: PropTypes.string.isRequired,
     actingFor: PropTypes.string,
+    endsChain: PropTypes.string,
     confirm: PropTypes.string.isRequired,
     cancel: PropTypes.string.isRequired,
   }).isRequired,
@@ -110,8 +119,9 @@ DecideWindow.propTypes = {
 // One filing: who filed it and what, its reliever (a leave that has one), its step trail
 // ("Waiting: you (for Maricel Santos)" says whose place the caller decides in), and
 // Approve and Disapprove while the caller decides its waiting step. No Edit: approvers
-// never edit a filing.
-const FilingCard = ({ kind, filing, onDecide }) => {
+// never edit a filing. The main account's card (`mainAccount`) shows the Filing page's
+// trail ("Waiting: Maricel Santos"), with the buttons on every Pending filing.
+const FilingCard = ({ kind, filing, mainAccount, onDecide }) => {
   const canDecide = filing.canDecide === true;
   const details =
     kind === "overtime" ? filing.overtimeDetails : filing.leaveDetails;
@@ -132,7 +142,7 @@ const FilingCard = ({ kind, filing, onDecide }) => {
       <p className="approvals-card-line">
         {`${APPROVALS_TEXT.filed} ${formatDate(filing.appliedAt)}`}
       </p>
-      <StepTrail steps={trailSteps(filing, { you: canDecide })} />
+      <StepTrail steps={approvalsTrail(filing, { mainAccount })} />
 
       {canDecide && (
         <div className="approvals-card-actions">
@@ -161,6 +171,7 @@ const FilingCard = ({ kind, filing, onDecide }) => {
 FilingCard.propTypes = {
   kind: PropTypes.string.isRequired,
   filing: PropTypes.object.isRequired,
+  mainAccount: PropTypes.bool,
   onDecide: PropTypes.func.isRequired,
 };
 
@@ -168,12 +179,15 @@ FilingCard.propTypes = {
 // reason, the 13th month effect, when it was sent (never by whom), any warning in the
 // yellow box, the step trail, and Reject, Change and return and Approve while the caller
 // decides it. A request waiting on the caller that they can't decide shows the server's
-// reason where the buttons would be.
-const PayChangeCard = ({ request, waitsOnYou, onDecide }) => {
+// reason where the buttons would be. On the main account's "To decide" (`mainAccount`),
+// which lists every Pending request, a request waiting on someone else reads "Waiting on
+// Maricel Santos" there instead.
+const PayChangeCard = ({ request, waitsOnYou, mainAccount, onDecide }) => {
   const name = request.employee?.name || PAY_TEXT.unknownEmployee;
   const job = jobLine(request);
   const warnings = warningLines(request);
-  const actions = payCardActions(request, { waitsOnYou });
+  const actions = payCardActions(request, { waitsOnYou, mainAccount });
+  const you = payWaitsOnYou(request, { toDecide: waitsOnYou, mainAccount });
 
   return (
     <article className="approvals-card pay-card">
@@ -201,7 +215,7 @@ const PayChangeCard = ({ request, waitsOnYou, onDecide }) => {
           ))}
         </div>
       )}
-      <StepTrail steps={payTrail(request, { you: waitsOnYou })} />
+      <StepTrail steps={payTrail(request, { you })} />
 
       {actions.buttons && (
         <div className="approvals-card-actions">
@@ -241,6 +255,7 @@ const PayChangeCard = ({ request, waitsOnYou, onDecide }) => {
 PayChangeCard.propTypes = {
   request: PropTypes.object.isRequired,
   waitsOnYou: PropTypes.bool,
+  mainAccount: PropTypes.bool,
   onDecide: PropTypes.func.isRequired,
 };
 
@@ -250,9 +265,14 @@ PayChangeCard.propTypes = {
 // A third tab, Pay changes, shows only for whoever holds a pay step today (`decidesPay`,
 // PR C4 decision 1(b)): the pay changes waiting on them, and the ones they decided this
 // year.
+// The main account (Super Admin brief, decision 1(b), PR SA2) has all three tabs, each
+// "To decide" listing every request waiting in the company, with only the decisions it
+// already has: Approve or Disapprove on any Pending filing (the Filing page's decision,
+// which ends the chain), and the buttons on its own pay step only.
 const Approvals = () => {
   const { userData } = useContext(UserContext);
-  const approves = userData?.approves === true;
+  const approves = showsApprovals(userData);
+  const mainAccount = isMainAccountView(userData);
   const decidesPay = showsPayTab(userData);
 
   const [lists, setLists] = useState({ leave: [], overtime: [] });
@@ -272,11 +292,12 @@ const Approvals = () => {
   const [payAsking, setPayAsking] = useState(null);
 
   // Both pay lists at once. A failed reload keeps them as they were, under the red box.
+  const payUrls = payApprovalsUrls(userData);
   const loadPayChanges = useCallback(async () => {
     try {
       const [pending, decided] = await Promise.all([
-        API.get("/api/pay-changes/approvals?view=pending"),
-        API.get("/api/pay-changes/approvals?view=decided"),
+        API.get(payUrls.toDecide),
+        API.get(payUrls.decided),
       ]);
       setPayData({
         pending: pending.data?.requests || [],
@@ -289,7 +310,7 @@ const Approvals = () => {
     } finally {
       setPayLoading(false);
     }
-  }, []);
+  }, [payUrls.toDecide, payUrls.decided]);
 
   useEffect(() => {
     if (approves && decidesPay) loadPayChanges();
@@ -369,8 +390,8 @@ const Approvals = () => {
     if (refused) loadPayChanges();
   };
 
-  // Someone who holds no step and typed the address goes home, as on a page they have
-  // no access to
+  // Someone who holds no step (or an Admin account) and typed the address goes home, as
+  // on a page they have no access to
   if (!approves) {
     return <Navigate to={homePath(userData?.role)} replace />;
   }
@@ -397,6 +418,7 @@ const Approvals = () => {
           key={filing._id}
           kind={tab.key}
           filing={filing}
+          mainAccount={mainAccount}
           onDecide={handleDecide}
         />
       ))
@@ -413,6 +435,7 @@ const Approvals = () => {
           key={request._id}
           request={request}
           waitsOnYou={waitsOnYou}
+          mainAccount={mainAccount}
           onDecide={handlePayDecide}
         />
       ))
@@ -471,8 +494,17 @@ const Approvals = () => {
                 {APPROVALS_TEXT.waitingHeading}
               </h4>
               {onPayTab
-                ? renderPayList(pay.toDecide, PAY_TEXT.emptyPending, true)
-                : renderList(waiting, APPROVALS_TEXT.emptyWaiting)}
+                ? renderPayList(
+                    pay.toDecide,
+                    mainAccount ? PAY_TEXT.emptyAll : PAY_TEXT.emptyPending,
+                    true,
+                  )
+                : renderList(
+                    waiting,
+                    mainAccount
+                      ? MAIN_ACCOUNT_TEXT.emptyWaiting
+                      : APPROVALS_TEXT.emptyWaiting,
+                  )}
             </section>
 
             <section className="approvals-section">
@@ -499,7 +531,13 @@ const Approvals = () => {
 
       {asking && (
         <DecideWindow
-          lines={decideWindow(asking.kind, asking.filing, asking.decision)}
+          lines={decideWindow(
+            asking.kind,
+            asking.filing,
+            asking.decision,
+            undefined,
+            { mainAccount },
+          )}
           danger={asking.decision === "Disapproved"}
           saving={isSaving}
           onClose={() => setAsking(null)}

@@ -13,27 +13,32 @@ import {
   APPROVALS_TEXT,
   APPROVAL_TABS,
   FILING_TEXT,
+  MAIN_ACCOUNT_TEXT,
   RELIEVER_HINTS,
   RELIEVER_TEXT,
   STAGE_LABELS,
   actingForText,
+  approvalsTrail,
   approvedAtStep,
   canEditFiling,
   dayText,
   decideWindow,
   decidedMessage,
   editLockText,
+  endsChainText,
   filedBy,
   filerLines,
   filerStepLine,
   filingPageView,
   filingWhat,
+  isMainAccountView,
   manilaDayKey,
   relieverActs,
   relieverBody,
   relieverChoices,
   relieverHint,
   relieverLine,
+  showsApprovals,
   splitApprovals,
   stageLabel,
   trailSteps,
@@ -1120,6 +1125,7 @@ describe("the Approvals page", () => {
       question: "Approve this leave request filed by Rowena Aquino?",
       what: "Vacation Leave, Dec 14–16, 2026",
       actingFor: "",
+      endsChain: "",
       confirm: "Approve",
       cancel: "Cancel",
     });
@@ -1135,6 +1141,7 @@ describe("the Approvals page", () => {
       question: "Disapprove this overtime request filed by Rowena Aquino?",
       what: "Overtime on Dec 1, 2026, 18:00 to 20:00",
       actingFor: "",
+      endsChain: "",
       confirm: "Disapprove",
       cancel: "Cancel",
     });
@@ -1189,5 +1196,166 @@ describe("the Approvals page", () => {
     expect(decidedMessage("Disapproved", reply(refused))).toBe("Disapproved.");
     // A reply without step figures
     expect(decidedMessage("Approved", {})).toBe("Approved.");
+  });
+});
+
+// ---- The main account's Approvals (Super Admin brief, decision 1(b), PR SA2) ----
+// GET /api/filing/approvals as the main account (SA1 rule 2, proved in
+// superAdminApprovals.test.js): every Pending filing, `canDecide` while Pending, and the
+// ones it decided. Its decision is the Filing page's (FC8), which ends the chain.
+
+// One entry of the main account's list
+const onMainApprovals = (kind, stored, filer, context) => {
+  const entry = approvalsEntry(kind, stored, filer, MAIN, context);
+  return entry
+    ? asJson({ ...stored, employeeName: filer.name ?? null, ...entry })
+    : null;
+};
+const mainTexts = (entry) =>
+  approvalsTrail(entry, { mainAccount: true, today: TODAY }).map(
+    (step) => step.text,
+  );
+
+describe("the main account's Approvals (SA2)", () => {
+  test("who sees the page: the main account always, an employee with approves, never an Admin account", () => {
+    expect(showsApprovals({ role: "Super Admin", approves: true })).toBe(true);
+    // Its menu does not wait on the flag (decided ii: always shown)
+    expect(showsApprovals({ role: "Super Admin" })).toBe(true);
+    expect(showsApprovals({ role: "Employee", approves: true })).toBe(true);
+    expect(showsApprovals({ role: "Employee", approves: false })).toBe(false);
+    expect(showsApprovals({ role: "Employee" })).toBe(false);
+    // An Admin account never, even with a true flag (decided i)
+    expect(showsApprovals({ role: "Admin", approves: true })).toBe(false);
+    expect(showsApprovals({ role: "Admin", approves: false })).toBe(false);
+    expect(showsApprovals(null)).toBe(false);
+    expect(isMainAccountView({ role: "Super Admin" })).toBe(true);
+    expect(isMainAccountView({ role: "Admin" })).toBe(false);
+    expect(isMainAccountView({ role: "Employee", approves: true })).toBe(false);
+  });
+
+  test("Rowena's leave at step 2: To decide, \"Waiting: Maricel Santos\" in the trail", () => {
+    const entry = onMainApprovals("leave", rowenaAtStep2(), rowena, contextFor());
+    expect(entry.canDecide).toBe(true);
+    expect(splitApprovals([entry]).waiting).toHaveLength(1);
+    expect(filedBy(entry)).toBe("Rowena Aquino");
+    expect(mainTexts(entry)).toEqual([
+      "✓ Ramon Domingo",
+      "Waiting: Maricel Santos",
+      "Vice President",
+    ]);
+    // Never "Waiting: you": the step is Maricel's
+    expect(mainTexts(entry).join(" ")).not.toContain("you");
+  });
+
+  test("the decide window adds \"This ends the chain: the later steps are skipped.\"", () => {
+    const entry = onMainApprovals("leave", rowenaAtStep2(), rowena, contextFor());
+    expect(
+      decideWindow("leave", entry, "Approved", TODAY, { mainAccount: true }),
+    ).toEqual({
+      title: "Approve Leave",
+      question: "Approve this leave request filed by Rowena Aquino?",
+      what: "Vacation Leave, Dec 14–16, 2026",
+      actingFor: "",
+      endsChain: "This ends the chain: the later steps are skipped.",
+      confirm: "Approve",
+      cancel: "Cancel",
+    });
+    expect(
+      decideWindow("leave", entry, "Disapproved", TODAY, { mainAccount: true })
+        .endsChain,
+    ).toBe(MAIN_ACCOUNT_TEXT.endsChain);
+    // An employee's window has no such line
+    const forRamon = onApprovals("leave", leaveOf(rowena), rowena, ramon, onDec3());
+    expect(decideWindow("leave", forRamon, "Approved", TODAY).endsChain).toBe("");
+  });
+
+  test("while Paolo acts for Maricel: his name in the trail, no \"for Maricel\" in the window", () => {
+    const entry = onMainApprovals(
+      "leave",
+      rowenaAtStep2(),
+      rowena,
+      maricelAway(paolo),
+    );
+    expect(mainTexts(entry)).toEqual([
+      "✓ Ramon Domingo",
+      "Waiting: Paolo Garcia (for Maricel Santos)",
+      "Vice President",
+    ]);
+    expect(
+      decideWindow("leave", entry, "Approved", TODAY, { mainAccount: true }),
+    ).toMatchObject({
+      actingFor: "",
+      endsChain: "This ends the chain: the later steps are skipped.",
+    });
+  });
+
+  test("nobody can act, and the President's own filing: the Filing page's words", () => {
+    const stuck = onMainApprovals(
+      "leave",
+      rowenaAtStep2(),
+      rowena,
+      maricelAway(null),
+    );
+    expect(mainTexts(stuck)).toEqual([
+      "✓ Ramon Domingo",
+      "Maricel Santos can't act now: decide here",
+      "Vice President",
+    ]);
+    const own = onMainApprovals("leave", leaveOf(gregorio), gregorio, contextFor());
+    expect(own.canDecide).toBe(true);
+    expect(mainTexts(own)).toEqual(["No approval steps: decide here"]);
+    // Nothing to skip: no chain
+    expect(endsChainText(own)).toBe("");
+  });
+
+  test("at the last step there is nothing left to skip", () => {
+    // Ramon's own leave waits on Celia, its only step
+    const last = onMainApprovals("leave", leaveOf(ramon), ramon, onDec3());
+    expect(last.canDecide).toBe(true);
+    expect(mainTexts(last)).toEqual(["Waiting: Celia Navarro"]);
+    expect(endsChainText(last)).toBe("");
+    // Rowena's overtime at step 1 of 3: two steps to skip
+    const overtime = onMainApprovals(
+      "overtime",
+      overtimeOf(rowena),
+      rowena,
+      onDec3(),
+    );
+    expect(endsChainText(overtime)).toBe(MAIN_ACCOUNT_TEXT.endsChain);
+  });
+
+  test("after its Approve: Decided, \"✓ Main account\", the later step left out", () => {
+    const decided = decideOnFilingPage(rowenaAtStep2(), MAIN, contextFor());
+    expect(decided.status).toBe("Approved");
+    const entry = onMainApprovals("leave", decided, rowena, contextFor());
+    expect(entry.canDecide).toBe(false);
+    expect(splitApprovals([entry]).decided).toHaveLength(1);
+    expect(mainTexts(entry)).toEqual(["✓ Ramon Domingo", "✓ Main account"]);
+    expect(
+      approvalsTrail(entry, { mainAccount: true, today: TODAY }).map(
+        (step) => step.title,
+      ),
+    ).toEqual(["Approved Dec 3", "Approved Dec 8 (HR head step)"]);
+    // The decide route answers the saved filing (the Filing page's shape), so the
+    // message is the short one
+    expect(decidedMessage("Approved", asJson(decided))).toBe("Approved.");
+    expect(decidedMessage("Disapproved", asJson(decided))).toBe("Disapproved.");
+  });
+
+  test("an employee's trail is as it was", () => {
+    const entry = onApprovals("leave", rowenaAtStep2(), rowena, maricel, contextFor());
+    expect(approvalsTrail(entry, { today: TODAY })).toEqual(
+      trailSteps(entry, { you: true, today: TODAY }),
+    );
+    expect(approvalsTrail(entry, { today: TODAY })[1].text).toBe("Waiting: you");
+  });
+
+  test("its words", () => {
+    expect(MAIN_ACCOUNT_TEXT).toEqual({
+      endsChain: "This ends the chain: the later steps are skipped.",
+      emptyWaiting: "Nothing is waiting.",
+    });
+    // The employees' words are unchanged
+    expect(APPROVALS_TEXT.emptyWaiting).toBe("Nothing is waiting for you.");
   });
 });
