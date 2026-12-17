@@ -417,11 +417,12 @@ ReactDOM.createRoot(document.getElementById("root")).render(
                     />
 
                     {/* No page tick: shown to whoever holds or may hold an approval
-                        step (the page sends anyone else home) */}
+                        step, and to the main account (the page sends anyone else,
+                        an Admin account included, home) */}
                     <Route
                       path="approvals"
                       element={
-                        <PrivateRoute allowedRoles={["Employee"]}>
+                        <PrivateRoute allowedRoles={["Admin", "Employee"]}>
                           <MainLayout>
                             <Approvals />
                           </MainLayout>

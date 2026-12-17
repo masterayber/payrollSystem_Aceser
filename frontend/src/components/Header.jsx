@@ -153,6 +153,11 @@ function Header({ role }) {
       name: "Filing",
       path: "/admin-filing",
     },
+    // The main account only: the page sends an Admin account home (Super Admin brief)
+    {
+      name: "Approvals",
+      path: "/approvals",
+    },
     {
       name: "Reports",
       path: "/reports",

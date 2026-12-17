@@ -51,6 +51,7 @@ import {
   jobLine,
   newestFirst,
   openRequestLines,
+  payApprovalsUrls,
   payCardActions,
   payCardLines,
   payDateRange,
@@ -62,6 +63,7 @@ import {
   payTabCount,
   payTitle,
   payTrail,
+  payWaitsOnYou,
   payWindow,
   percentText,
   reasonLine,
@@ -79,6 +81,7 @@ import {
   showsPayTab,
   statusText,
   thirteenthLine,
+  waitingOnLine,
   warningLines,
 } from "../../frontend/src/utils/payChange";
 import { APPROVAL_TABS } from "../../frontend/src/utils/filingApprovals";
@@ -289,6 +292,12 @@ describe("S1: the Pay changes tab shows only with decidesPay", () => {
     expect(showsPayTab({ decidesPay: "true" })).toBe(false);
     expect(showsPayTab(null)).toBe(false);
     expect(showsPayTab(undefined)).toBe(false);
+    // The main account always has it, though its decidesPay stays false (Super Admin
+    // brief, SA2); an Admin account never
+    expect(showsPayTab({ role: "Super Admin", approves: true, decidesPay: false })).toBe(
+      true,
+    );
+    expect(showsPayTab({ role: "Admin", approves: false, decidesPay: false })).toBe(false);
   });
 
   test("the third tab, after Leave and Overtime; the filing tabs are as they were", () => {
@@ -307,8 +316,15 @@ describe("S1: the Pay changes tab shows only with decidesPay", () => {
     );
     expect(page).toContain("if (approves && decidesPay) loadPayChanges();");
     expect(page).toContain("useState(APPROVAL_TABS[0].key)");
-    expect(page).toContain('"/api/pay-changes/approvals?view=pending"');
-    expect(page).toContain('"/api/pay-changes/approvals?view=decided"');
+    // The lists' addresses come from payApprovalsUrls (view=all for the main account,
+    // Super Admin brief SA2)
+    expect(page).toContain("const payUrls = payApprovalsUrls(userData);");
+    expect(page).toContain("API.get(payUrls.toDecide),");
+    expect(page).toContain("API.get(payUrls.decided),");
+    expect(payApprovalsUrls({ role: "Employee", decidesPay: true })).toEqual({
+      toDecide: "/api/pay-changes/approvals?view=pending",
+      decided: "/api/pay-changes/approvals?view=decided",
+    });
     // The in-page heading is gone; the top bar says "Approvals" (S11)
     expect(page).not.toMatch(/approvals-title|<h2/);
   });
@@ -778,7 +794,7 @@ describe("the words on screen (decided e and p)", () => {
 });
 
 describe("S11: the top bar title", () => {
-  test('the employee titles list "Approvals" on /approvals', () => {
+  test('the employee titles and the admin titles (for the main account) list "Approvals" on /approvals', () => {
     const header = fs.readFileSync(
       path.join(__dirname, "../../frontend/src/components/Header.jsx"),
       "utf8",
@@ -786,8 +802,11 @@ describe("S11: the top bar title", () => {
     const employeeTitles = header.match(/const userMenuTitles = \[([\s\S]*?)\];/);
     expect(employeeTitles).not.toBeNull();
     expect(employeeTitles[1]).toMatch(/name: "Approvals",\s*path: "\/approvals",/);
+    // The main account's Approvals (Super Admin brief, SA2), right after Filing
     const adminTitles = header.match(/const adminMenuTitles = \[([\s\S]*?)\];/);
-    expect(adminTitles[1]).not.toContain("/approvals");
+    expect(adminTitles[1]).toMatch(
+      /name: "Filing",\s*path: "\/admin-filing",\s*\},[\s\S]*?\{\s*name: "Approvals",\s*path: "\/approvals",\s*\},\s*\{\s*name: "Reports",/,
+    );
   });
 });
 
@@ -2057,5 +2076,114 @@ describe("P12: the counts refresh", () => {
     expect(afterAction).not.toBeNull();
     expect(afterAction[0]).toContain("refreshCounts();");
     expect(page).toMatch(/const handleDone = async \(message\) => \{[\s\S]*?await reloadAll\(\);/);
+  });
+});
+
+// ======== SA2: the main account's Pay changes tab (Super Admin brief, PR SA2) ========
+// Its "To decide" is GET /api/pay-changes/approvals?view=all (SA1 rule 4, proved in
+// superAdminApprovals.test.js): every Pending request, `canDecide` on its own step only.
+
+describe("SA2: the main account's Pay changes tab", () => {
+  const MAIN_ONLY = { toDecide: true, mainAccount: true };
+  // Angelica's at the HR head, Liza's at the Vice President, Gregorio's at the main
+  // account, as view=all gives them to the main account
+  const angelicaAll = () => viewFor(angelicaSent(), angelicaCtx, MAIN);
+  const lizaAll = () => viewFor(lizaAtVp(), lizaCtx, MAIN);
+  const gregorioAll = () => viewFor(gregorioPendingC6(), gregorioC6, MAIN);
+
+  test("its lists: view=all to decide, view=decided as everyone's", () => {
+    expect(payApprovalsUrls({ role: "Super Admin" })).toEqual({
+      toDecide: "/api/pay-changes/approvals?view=all",
+      decided: "/api/pay-changes/approvals?view=decided",
+    });
+    expect(payApprovalsUrls({ role: "Admin" }).toDecide).toBe(
+      "/api/pay-changes/approvals?view=pending",
+    );
+    expect(payApprovalsUrls(null).toDecide).toBe(
+      "/api/pay-changes/approvals?view=pending",
+    );
+  });
+
+  test("a request waiting on someone else: no buttons, \"Waiting on Maricel Santos\"", () => {
+    const angelica = angelicaAll();
+    expect(angelica.canDecide).toBe(false);
+    expect(payCardActions(angelica, { waitsOnYou: true, mainAccount: true })).toEqual({
+      buttons: false,
+      reason: "Waiting on Maricel Santos",
+    });
+    expect(payWaitsOnYou(angelica, MAIN_ONLY)).toBe(false);
+    expect(texts(angelica, { you: payWaitsOnYou(angelica, MAIN_ONLY) })).toEqual([
+      "Waiting: Maricel Santos",
+      "Vice President",
+      "President",
+    ]);
+
+    const liza = lizaAll();
+    expect(payCardActions(liza, { waitsOnYou: true, mainAccount: true })).toEqual({
+      buttons: false,
+      reason: "Waiting on Celia Navarro",
+    });
+    expect(texts(liza, { you: payWaitsOnYou(liza, MAIN_ONLY) })).toEqual([
+      "✓ Maricel Santos",
+      "Waiting: Celia Navarro",
+      "President",
+    ]);
+  });
+
+  test("its own step (the President's change): the buttons, and \"Waiting: you\"", () => {
+    const gregorio = gregorioAll();
+    expect(gregorio.canDecide).toBe(true);
+    expect(payCardActions(gregorio, { waitsOnYou: true, mainAccount: true })).toEqual({
+      buttons: true,
+      reason: "",
+    });
+    expect(payWaitsOnYou(gregorio, MAIN_ONLY)).toBe(true);
+    expect(texts(gregorio, { you: true })).toEqual(["Waiting: you"]);
+    // The tab's count is what it can decide: Gregorio's only
+    expect(payTabCount([angelicaAll(), lizaAll(), gregorio])).toBe(1);
+  });
+
+  test("waitingOnLine: the first holder, else the step; its own step refused shows the server's reason", () => {
+    const noHrHead = {
+      status: "Pending",
+      canDecide: false,
+      waiting: { step: 1, stage: "HrHead", label: "HR head", holders: [] },
+    };
+    expect(waitingOnLine(noHrHead)).toBe("Waiting on the HR head");
+    expect(payCardActions(noHrHead, { waitsOnYou: true, mainAccount: true }).reason).toBe(
+      "Waiting on the HR head",
+    );
+    expect(waitingOnLine({ status: "Approved", waiting: null })).toBe("");
+    const ownRefused = {
+      status: "Pending",
+      canDecide: false,
+      cannotDecide: "You can't decide this.",
+      waiting: { step: 1, stage: "SuperAdmin", label: "Main account", holders: [] },
+    };
+    expect(payCardActions(ownRefused, { waitsOnYou: true, mainAccount: true })).toEqual({
+      buttons: false,
+      reason: "You can't decide this.",
+    });
+  });
+
+  test("its Decided list and everyone else's tab are as they were", () => {
+    const angelica = angelicaAll();
+    // Decided: no line where the buttons would be, the trail as anyone's
+    expect(payCardActions(angelica, { waitsOnYou: false, mainAccount: true })).toEqual({
+      buttons: false,
+      reason: "",
+    });
+    expect(payWaitsOnYou(angelica, { toDecide: false, mainAccount: true })).toBe(false);
+    // Maricel's To decide: "Waiting: you", and the server's reason when she can't
+    const forMaricel = viewFor(angelicaSent(), angelicaCtx, maricel);
+    expect(payWaitsOnYou(forMaricel, { toDecide: true })).toBe(true);
+    expect(payCardActions(forMaricel, { waitsOnYou: true })).toEqual(
+      payCardActions(forMaricel, { waitsOnYou: true, mainAccount: false }),
+    );
+  });
+
+  test("the words: \"No pay change is waiting.\" for its empty To decide", () => {
+    expect(PAY_TEXT.emptyAll).toBe("No pay change is waiting.");
+    expect(PAY_TEXT.emptyPending).toBe("No pay change is waiting for you.");
   });
 });
