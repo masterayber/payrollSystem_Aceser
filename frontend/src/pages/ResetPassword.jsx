@@ -27,7 +27,7 @@ const ResetPassword = () => {
 
   if (!resetToken) {
     return (
-      <div className="auth-page reset-password-container">
+      <div className="auth-page reset-password-container ui-v2 auth-v2">
         <div className="reset-form">
           <h2 className="reset-title">Reset Password</h2>
           <p className="feedback-message error">
@@ -75,7 +75,7 @@ const ResetPassword = () => {
   };
 
   return (
-    <div className="auth-page reset-password-container">
+    <div className="auth-page reset-password-container ui-v2 auth-v2">
       <form className="reset-form" onSubmit={handleResetPassword}>
         <h2 className="reset-title">Reset Password</h2>
         <p className="reset-sub">Please enter new password</p>

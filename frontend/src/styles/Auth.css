@@ -91,7 +91,13 @@ input[type="date"] {
   box-shadow: 0 0 0 1px var(--neutral-color-30);
 }
 
-.auth-page {
+/* ---------- The sign-in page: the old rules it still uses ----------
+   These were ".auth-page" rules shared by every sign-in page. Since U2 the other
+   pages have their own look (the .auth-v2 block below), so these name the sign-in
+   page's own .login-container instead, with the same weight and in the same place:
+   the sign-in page (PR #106, styles/ui/login.css on top) looks exactly as before. */
+
+.login-container {
   width: min(calc(100% - 32px), 520px);
   margin: clamp(16px, 6vh, 56px) auto;
   padding: clamp(16px, 4vw, 35px);
@@ -103,27 +109,23 @@ input[type="date"] {
   color: var(--neutral-color-90);
 }
 
-.auth-page form {
+.login-container form {
   width: 100%;
 }
 
-.auth-page h2 {
+.login-container h2 {
   margin: 0;
   color: var(--neutral-color-90);
   font-size: 22px;
   line-height: 1.2;
 }
 
-.auth-page p {
+.login-container p {
   color: var(--neutral-color-80);
   font-size: 14px;
   line-height: 1.5;
   text-align: center;
   margin-bottom: 6px;
-}
-
-.auth-page .required {
-  color: var(--red-status);
 }
 
 .logo-container {
@@ -140,37 +142,19 @@ input[type="date"] {
   object-fit: contain;
 }
 
-.created-container .icon-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.auth-page .input-group-signup,
-.auth-page .input-group-forgot,
-.auth-page .input-group-reset,
-.auth-page .input-group-otp,
-.auth-page .login-form .input-group {
+.login-container .login-form .input-group {
   border: 1px solid var(--gray-200);
   border-radius: var(--border-radius);
   background: var(--gray-50);
 }
 
-.auth-page .input-group-signup:focus-within,
-.auth-page .input-group-forgot:focus-within,
-.auth-page .input-group-reset:focus-within,
-.auth-page .input-group-otp:focus-within,
-.auth-page .login-form .input-group:focus-within {
+.login-container .login-form .input-group:focus-within {
   border-color: var(--main-color-1);
   border-width: 2px;
   box-shadow: 0 0 0 1px var(--neutral-color-30);
 }
 
-.auth-page .input-group-signup input,
-.auth-page .input-group-forgot input,
-.auth-page .input-group-reset input,
-.auth-page .input-group-otp input,
-.auth-page .login-form .input-group input {
+.login-container .login-form .input-group input {
   min-width: 0;
   max-width: 100%;
   width: 100%;
@@ -183,89 +167,19 @@ input[type="date"] {
   font: inherit;
 }
 
-.auth-page input::placeholder {
+.login-container input::placeholder {
   color: var(--neutral-color-80);
   opacity: 0.75;
 }
 
-.auth-page input:focus-visible,
-.auth-page button:focus-visible {
+.login-container input:focus-visible,
+.login-container button:focus-visible {
   outline: none;
   outline-offset: 2px;
 }
 
-.auth-page input[type="checkbox"],
-.auth-page input[type="radio"] {
-  accent-color: var(--default-button-color);
-}
-
-.auth-page .feedback-message {
+.login-container .feedback-message {
   margin: 10px 0 0;
-}
-
-.auth-page .button-container {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-.auth-page .send-button,
-.auth-page .reset-button,
-.auth-page .verify-button,
-.auth-page .register-button,
-.auth-page .dashboard-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  width: 100%;
-  min-width: 112px;
-  margin: 0;
-  padding: 10px 16px;
-  border: 0;
-  border-radius: var(--border-radius);
-  background: var(--default-button-color);
-  color: var(--gray-50);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-}
-
-.auth-page .register-button,
-.auth-page .send-button,
-.auth-page .reset-button {
-  margin-top: 18px;
-}
-
-/* VERIFY (OTP) and RESET PASSWORD in capitals like SEND and LOG IN, which take theirs
-   from .btn. The Set your password page shares .reset-button and keeps its own case. */
-.auth-page.otp-container .verify-button,
-.auth-page.reset-password-container:not(.change-password-container) .reset-button {
-  text-transform: uppercase;
-}
-
-.auth-page .cancel-button:hover:not(:disabled),
-.auth-page .send-button:hover:not(:disabled),
-.auth-page .reset-button:hover:not(:disabled),
-.auth-page .verify-button:hover:not(:disabled),
-.auth-page .register-button:hover:not(:disabled),
-.auth-page .dashboard-button:hover:not(:disabled) {
-  background: var(--hover-button-color);
-}
-
-.auth-page .cancel-button:disabled,
-.auth-page .send-button:disabled,
-.auth-page .reset-button:disabled,
-.auth-page .verify-button:disabled,
-.auth-page .register-button:disabled,
-.auth-page .dashboard-button:disabled {
-  background: var(--gray-200);
-  color: var(--neutral-color-80);
-  cursor: not-allowed;
 }
 
 .login-container .login-form h2 {
@@ -383,316 +297,489 @@ input[type="date"] {
   }
 }
 
-.signup-container,
-.additional-container {
-  width: min(calc(100% - 32px), 680px);
-}
-
-.signup-container .signup-form > h2,
-.forgotPassword-container .forgotPassword-form > h2,
-.otp-container .otp-form > h2,
-.reset-password-container .reset-form > h2,
-.additional-container .additional-form > h2:first-child {
-  margin-bottom: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-transform: uppercase;
-}
-
-.signup-container .signup-form > p,
-.forgotPassword-container .forgotPassword-form > p:not(.feedback-message),
-.otp-container .otp-form > p,
-.reset-password-container
-  .reset-form
-  > p
-  .additional-container
-  .additional-form
-  > p {
-  margin-bottom: 22px;
-  display: flex;
-  align-items: center;
-  text-align: center;
-  justify-content: center;
-}
-
-.signup-container .back-button,
-.forgotPassword-container .back-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  margin: 0 0 14px;
-  padding: 8px;
-  border: 1px solid var(--gray-200);
-}
-
-.signup-container .input-section,
-.additional-container .input-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.signup-container .input-row,
-.additional-container .input-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  width: 100%;
-}
-
-.signup-container .input-container,
-.additional-container .input-container {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 6px;
-  margin: 0;
-}
-
-.signup-container .label-container,
-.additional-container .label-container {
-  margin: 0;
-  padding-left: 2px;
-  color: var(--neutral-color-90);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.signup-container .terms-container {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 18px 0;
-  color: var(--neutral-color-90);
-  font-size: 13px;
-}
-
-.signup-container .checkbox-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.signup-container .terms {
-  width: 16px;
-  height: 16px;
-}
-
-.signup-container .signup-button {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-}
-
-.signup-container .signin-links {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 18px;
-  color: var(--neutral-color-80);
-  font-size: 13px;
-}
-
-.signup-container .sign-in {
-  color: var(--main-color-1);
-}
-
-.forgotPassword-container .forgotPassword-form > p:not(.feedback-message),
-.otp-container .otp-form > p:not(.feedback-message),
-.reset-password-container .reset-form > p:not(.feedback-message) {
-  margin: 0 0 20px;
-}
-
-/* The password hint ("At least 8 characters"; .password-rule in index.css), kept
-   left-aligned and small against .auth-page p; on the Reset Password and Set your
-   password cards it sits under the fields */
-.auth-page p.password-rule {
-  margin: 0;
-  font-size: 13px;
-  text-align: left;
-}
-
-.auth-page.reset-password-container .reset-form > p.password-rule {
-  margin: 10px 0 0;
-}
-
-.signup-container .input-section .feedback-message {
-  margin: 0;
-}
-
-.forgotPassword-container .input-container {
-  width: 100%;
-}
-
-.forgotPassword-container .input-group-forgot,
-.reset-password-container .input-group-reset {
-  width: 100%;
-  overflow: hidden;
-}
-
-.otp-input-row {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  width: 100%;
-}
-
-.otp-input-row .input-group-otp {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.otp-input-row .input-group-otp input {
-  flex: 1;
-  width: 100%;
-}
-
-.otp-container .email-container {
-  display: flex;
-  align-items: center;
-  min-height: 52px;
-  margin-bottom: 18px;
-  padding: 12px 16px;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-  background: var(--neutral-color-20);
-}
-
-.otp-container .email-container p {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--neutral-color-90);
-}
-
-.otp-container .timer-button {
-  flex: 0 0 auto;
-  min-height: 48px;
-  min-width: 100px;
-  justify-content: center;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--border-radius);
-  background: var(--default-button-color);
-  color: var(--gray-50);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.otp-container .timer-button:hover:not(:disabled) {
-  background: var(--hover-button-color);
-}
-
-.otp-container .timer-button:disabled {
-  background: var(--gray-200);
-  color: var(--neutral-color-80);
-  cursor: not-allowed;
-}
-
-.reset-password-container .input-container-reset {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 0;
-}
-
-.additional-container .additional-form > h2:not(:first-child) {
-  margin: 20px 0 14px;
-  font-size: 20px;
-}
-
-.additional-container .gender-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-}
-
-.additional-container .gender-options label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--neutral-color-90);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.additional-container .gender-options input {
-  width: 16px;
-  height: 16px;
-}
-
-.additional-container .contact-emergency {
-  margin-top: 22px;
-  display: flex;
-  justify-content: center;
-}
-
-.created-container {
-  text-align: center;
-}
-
-.created-container .created-form h2 {
-  margin-bottom: 18px;
-}
-
-.created-container .created-form > p {
-  margin: 0 0 20px;
-}
-
-.created-container .profile-container {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.created-container .user-fullname {
-  margin: 0;
-  color: var(--neutral-color-100);
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.created-container .dashboard-button {
-  width: 100%;
-  margin-top: 24px;
-}
-
 @media (max-width: 640px) {
-  .auth-page {
+  .login-container {
     width: min(calc(100% - 24px), 520px);
     margin: 12px auto;
     padding: 20px;
   }
+}
 
-  .signup-container,
-  .additional-container {
-    width: min(calc(100% - 24px), 680px);
+/* ---------- The other sign-in pages in the remodel look (U2) ----------
+   Sign up, Additional information, Account created, Forgot password, OTP, Reset
+   password and Set your password. Their outer element is "auth-page ui-v2 auth-v2";
+   the sign-in page has login-v2 instead (styles/ui/login.css), so every rule here
+   starts with .ui-v2.auth-v2 and never reaches it.
+   One white card in the middle of the plain page, like the sign-in card: titles in
+   normal case, 44 px fields and buttons (the sign-in size), navy main buttons, the
+   agreed message boxes (styles/ui/status.css). */
+
+.ui-v2.auth-v2 {
+  width: min(440px, 100% - 32px);
+  margin: clamp(24px, 8vh, 64px) auto;
+  padding: 36px 32px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-window);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-md);
+  color: var(--ui-text);
+}
+
+/* The two long forms take two fields to a row */
+.ui-v2.auth-v2:is(.signup-container, .additional-container) {
+  width: min(680px, 100% - 32px);
+}
+
+/* ---------- Title and the line under it ---------- */
+
+.ui-v2.auth-v2 h2 {
+  margin: 0 0 8px;
+  color: var(--ui-text);
+  font-size: 24px;
+  font-weight: var(--ui-weight-semibold);
+  line-height: var(--ui-leading-title);
+  text-align: center;
+  text-transform: none;
+}
+
+.ui-v2.auth-v2 p {
+  margin: 0;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-leading-text);
+  text-align: center;
+}
+
+.ui-v2.auth-v2 h2 + p:not(.feedback-message) {
+  margin-bottom: 24px;
+}
+
+/* "Back to login" (Sign up, Forgot password): the round icon button (.icon-only) at
+   the top left of the card */
+.ui-v2.auth-v2 .back-button {
+  margin: -8px 0 8px -8px;
+}
+
+/* ---------- Fields: the box draws the border, the field inside has none ----------
+   Focus: navy border, and the ring around the whole box */
+
+.ui-v2.auth-v2 .input-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+}
+
+.ui-v2.auth-v2 .input-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-4);
+  width: 100%;
+}
+
+.ui-v2.auth-v2 .input-container {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.ui-v2.auth-v2 .label-container {
+  margin: 0;
+}
+
+.ui-v2.auth-v2
+  :is(
+    .input-group-signup,
+    .input-group-forgot,
+    .input-group-reset,
+    .input-group-otp
+  ) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--ui-height-control-lg);
+  overflow: visible;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  box-shadow: none;
+  transition: border-color 0.15s ease;
+}
+
+.ui-v2.auth-v2
+  :is(
+    .input-group-signup,
+    .input-group-forgot,
+    .input-group-reset,
+    .input-group-otp
+  ):focus-within {
+  border-width: 1px;
+  border-color: var(--ui-primary);
+  box-shadow: none;
+}
+
+.ui-v2.auth-v2
+  :is(
+    .input-group-signup,
+    .input-group-forgot,
+    .input-group-reset,
+    .input-group-otp
+  ):has(input:focus-visible) {
+  outline: var(--ui-focus-ring-width) solid var(--ui-focus);
+  outline-offset: var(--ui-focus-ring-offset);
+}
+
+.ui-v2.auth-v2
+  :is(
+    .input-group-signup,
+    .input-group-forgot,
+    .input-group-reset,
+    .input-group-otp
+  ):has(input:disabled) {
+  background: var(--ui-surface-muted);
+}
+
+.ui-v2.auth-v2
+  :is(
+    .input-group-signup,
+    .input-group-forgot,
+    .input-group-reset,
+    .input-group-otp
+  )
+  input {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: calc(var(--ui-height-control-lg) - 2px);
+  padding: 0 var(--ui-space-3);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: 15px;
+}
+
+.ui-v2.auth-v2
+  :is(
+    .input-group-signup,
+    .input-group-forgot,
+    .input-group-reset,
+    .input-group-otp
+  )
+  input:focus-visible {
+  outline: none;
+}
+
+/* The password hint ("At least 8 characters"), small and left-aligned under the
+   field; on Reset password and Set your password it sits under the boxes */
+.ui-v2.auth-v2 p.password-rule {
+  margin: 0;
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-sm);
+  text-align: left;
+}
+
+.ui-v2.auth-v2 .reset-form > p.password-rule {
+  margin-top: var(--ui-space-2);
+}
+
+.ui-v2.auth-v2 .input-container-reset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+}
+
+/* ---------- Messages: the agreed boxes, centred like the sign-in card's ---------- */
+
+.ui-v2.auth-v2 .feedback-message {
+  margin: var(--ui-space-4) 0 0;
+  text-align: center;
+}
+
+.ui-v2.auth-v2 .input-section .feedback-message {
+  margin: 0;
+}
+
+/* ---------- The main button of each page: navy, 44 px, full width ----------
+   (Sign up, Send, Verify, Reset Password, Save password, Register, Continue) */
+
+.ui-v2.auth-v2
+  :is(
+    .signup-button,
+    .send-button,
+    .verify-button,
+    .reset-button,
+    .register-button,
+    .dashboard-button
+  ) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--ui-height-control-lg);
+  margin: var(--ui-space-6) 0 0;
+  padding: 0 var(--ui-space-4);
+  border: 1px solid var(--ui-primary);
+  border-radius: var(--ui-radius-control);
+  background-color: var(--ui-primary);
+  box-shadow: none;
+  color: #ffffff;
+  font-family: var(--ui-font);
+  font-size: 15px;
+  font-weight: var(--ui-weight-medium);
+  line-height: var(--ui-leading-title);
+  text-transform: none;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.ui-v2.auth-v2
+  :is(
+    .signup-button,
+    .send-button,
+    .verify-button,
+    .reset-button,
+    .register-button,
+    .dashboard-button
+  ):hover:not(:disabled) {
+  border-color: var(--ui-primary-hover);
+  background-color: var(--ui-primary-hover);
+  box-shadow: none;
+  transform: none;
+}
+
+.ui-v2.auth-v2
+  :is(
+    .signup-button,
+    .send-button,
+    .verify-button,
+    .reset-button,
+    .register-button,
+    .dashboard-button
+  ):active:not(:disabled) {
+  border-color: var(--ui-primary-pressed);
+  background-color: var(--ui-primary-pressed);
+  transform: none;
+}
+
+.ui-v2.auth-v2
+  :is(
+    .signup-button,
+    .send-button,
+    .verify-button,
+    .reset-button,
+    .register-button,
+    .dashboard-button
+  ):disabled {
+  border-color: var(--ui-border);
+  background-color: var(--ui-border);
+  box-shadow: none;
+  color: var(--ui-text-subtle);
+  cursor: not-allowed;
+}
+
+/* OTP's Verify sits in a .button-container */
+.ui-v2.auth-v2 .button-container {
+  display: flex;
+  margin: 0;
+}
+
+/* ---------- Sign up: the terms tick and "Already have an account? Sign In" ---------- */
+
+.ui-v2.auth-v2 .terms-container {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: var(--ui-space-5) 0 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+}
+
+.ui-v2.auth-v2 .checkbox-container {
+  display: flex;
+  align-items: center;
+}
+
+.ui-v2.auth-v2 .terms {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.ui-v2.auth-v2 .signin-links {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+  margin-top: var(--ui-space-5);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
+}
+
+/* ---------- Additional information: gender choices and the emergency section ---------- */
+
+.ui-v2.auth-v2 .gender-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-6);
+  min-height: var(--ui-height-control-lg);
+}
+
+.ui-v2.auth-v2 .gender-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  cursor: pointer;
+}
+
+.ui-v2.auth-v2 .gender-options input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+/* "Emergency Contact Information": a section heading under a line */
+.ui-v2.auth-v2 .contact-emergency {
+  margin: var(--ui-space-2) 0 0;
+  padding-top: var(--ui-space-5);
+  border-top: 1px solid var(--ui-border);
+  font-size: var(--ui-text-lg);
+  text-align: left;
+}
+
+/* ---------- OTP: the email box, the help line, the code box and its timer ---------- */
+
+.ui-v2.auth-v2 .otp-form > h2 + p {
+  margin-bottom: var(--ui-space-4);
+}
+
+.ui-v2.auth-v2 .email-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ui-height-control-lg);
+  margin: 0 0 var(--ui-space-3);
+  padding: 10px var(--ui-space-4);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-muted);
+}
+
+.ui-v2.auth-v2 .email-container p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ui-text);
+}
+
+.ui-v2.auth-v2 p.otp-help {
+  margin: 0 0 var(--ui-space-6);
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-sm);
+}
+
+.ui-v2.auth-v2 .otp-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--ui-space-2);
+  width: 100%;
+}
+
+.ui-v2.auth-v2 .otp-input-row .input-group-otp {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The count-down, then "Resend OTP": a secondary button, grey while counting */
+.ui-v2.auth-v2 .timer-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 112px;
+  min-height: var(--ui-height-control-lg);
+  padding: 0 var(--ui-space-4);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  color: var(--ui-primary);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.ui-v2.auth-v2 .timer-button:hover:not(:disabled) {
+  background: var(--ui-surface-muted);
+  color: var(--ui-primary-hover);
+}
+
+.ui-v2.auth-v2 .timer-button:active:not(:disabled) {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-pressed);
+}
+
+.ui-v2.auth-v2 .timer-button:disabled {
+  border-color: var(--ui-border);
+  background: var(--ui-border);
+  color: var(--ui-text-subtle);
+  cursor: not-allowed;
+}
+
+/* ---------- Account created: the picture and the name ---------- */
+
+.ui-v2.auth-v2 .created-form h2 {
+  margin-bottom: var(--ui-space-5);
+}
+
+.ui-v2.auth-v2 .profile-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-4);
+}
+
+.ui-v2.auth-v2 .profile-container .icon-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+}
+
+.ui-v2.auth-v2 p.user-fullname {
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+}
+
+/* ---------- Phones: a narrower card, one field to a row ---------- */
+
+@media (max-width: 640px) {
+  .ui-v2.auth-v2 {
+    width: min(440px, 100% - 24px);
+    margin: 12px auto;
+    padding: 28px 20px;
   }
 
-  .signup-container .input-row,
-  .additional-container .input-row {
+  .ui-v2.auth-v2:is(.signup-container, .additional-container) {
+    width: min(680px, 100% - 24px);
+  }
+
+  .ui-v2.auth-v2 .input-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-
-  .auth-page .button-container {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .auth-page .cancel-button,
-  .auth-page .send-button,
-  .auth-page .reset-button,
-  .auth-page .verify-button,
-  .auth-page .register-button,
-  .auth-page .dashboard-button {
-    width: 100%;
   }
 }

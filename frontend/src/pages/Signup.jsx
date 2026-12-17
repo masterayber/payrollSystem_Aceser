@@ -68,11 +68,11 @@ const Signup = () => {
   };
 
   return (
-    <div className="auth-page signup-container">
+    <div className="auth-page signup-container ui-v2 auth-v2">
       <form className="signup-form" onSubmit={handleSignup}>
         <button
           type="button"
-          className="btn back-button"
+          className="btn back-button icon-only"
           aria-label="Back to login"
           onClick={() => navigate("/")}
         >

@@ -193,26 +193,26 @@
 
 /* ---------- Message boxes (.feedback-message success, warning, error) ----------
    The agreed colours (Oct 23 and 27; the G2 hand test checks the yellow by its codes),
-   from the tokens, with 8 px corners. The sign-in page (PR #106) keeps its message box
-   exactly as it is until U2 restyles the sign-in pages, hence :not(.login-v2 *). */
+   from the tokens, with 8 px corners, on every page with ui-v2, the sign-in page
+   included since U2 (before U2 it kept its old 5 px corners). */
 
-.ui-v2 .feedback-message:where(:not(.login-v2 *)) {
+.ui-v2 .feedback-message {
   border-radius: var(--ui-radius-message);
 }
 
-.ui-v2 .feedback-message.success:where(:not(.login-v2 *)) {
+.ui-v2 .feedback-message.success {
   border-color: var(--ui-success-border);
   background: var(--ui-success-bg);
   color: var(--ui-success-text);
 }
 
-.ui-v2 .feedback-message.warning:where(:not(.login-v2 *)) {
+.ui-v2 .feedback-message.warning {
   border-color: var(--ui-warning-border);
   background: var(--ui-warning-bg);
   color: var(--ui-warning-text);
 }
 
-.ui-v2 .feedback-message.error:where(:not(.login-v2 *)) {
+.ui-v2 .feedback-message.error {
   border-color: var(--ui-danger-border);
   background: var(--ui-danger-bg);
   color: var(--ui-danger-text);

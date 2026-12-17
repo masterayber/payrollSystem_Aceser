@@ -53,7 +53,7 @@ const AdditionalInfo = () => {
   };
 
   return (
-    <div className="auth-page additional-container">
+    <div className="auth-page additional-container ui-v2 auth-v2">
       <form className="additional-form" onSubmit={handleSubmit}>
         <h2>Additional Information</h2>
         <p>Please enter your additional information to continue.</p>

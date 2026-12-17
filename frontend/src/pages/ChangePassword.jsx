@@ -48,7 +48,7 @@ const ChangePassword = () => {
   };
 
   return (
-    <div className="auth-page reset-password-container change-password-container">
+    <div className="auth-page reset-password-container change-password-container ui-v2 auth-v2">
       <form className="reset-form" onSubmit={submit} noValidate>
         <h2 className="reset-title">Set your password</h2>
         <p className="reset-sub">
