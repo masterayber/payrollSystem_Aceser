@@ -8,12 +8,13 @@ import {
   DATABASE_DOWN_MESSAGE,
   endSession,
 } from "../utils/session";
+import { VIEW_AS_HOME, viewAsRoute } from "../utils/viewAs";
 import PageLoading from "./PageLoading/PageLoading";
 
 const INACTIVITY_LIMIT = 60 * 60 * 1000;
 
 const PrivateRoute = ({ children, allowedRoles, pageKey }) => {
-  const { userData, clearSession, loading, databaseDown } =
+  const { userData, clearSession, loading, databaseDown, viewAs } =
     useContext(UserContext);
   const token = localStorage.getItem("token");
   const lastActivity = Number(localStorage.getItem("lastActivity"));
@@ -46,6 +47,13 @@ const PrivateRoute = ({ children, allowedRoles, pageKey }) => {
   if (userData.mustChangePassword) {
     return <Navigate to={CHANGE_PASSWORD_PATH} replace />;
   }
+
+  // See as employee (SA4): while the main account looks at someone, the six employee
+  // pages open (as far as that person's own page access lets them); every other route
+  // keeps the rules below
+  const seen = viewAsRoute(userData, viewAs, allowedRoles, pageKey);
+  if (seen === "allow") return children;
+  if (seen === "home") return <Navigate to={VIEW_AS_HOME} replace />;
 
   // Super Admin uses the Admin pages, so routes only ever list "Admin"
   const role = pageRole(userData.role);
