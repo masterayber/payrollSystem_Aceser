@@ -474,14 +474,15 @@ describe("thirteenthMonth: from 2027 (all 25 parts count)", () => {
     expect(result.total).toBe(11254.55);
   });
 
-  it("a last working day of Jan 7, 2027 counts in 2027 only", () => {
+  it("a last working day of Jan 7, 2027 earns 5/11 of a cut-off in 2027", () => {
     const job = {
       basicPay: 24000,
       startDate: "2020-01-06",
       resignationDate: "2027-01-07",
     };
     const resigned = { role: "Employee", status: "Resigned" };
-    expect(isListed(resigned, job, 2026)).toBe(false);
+    // Employed on days of both years (Group 1): listed in 2026 and in 2027
+    expect(isListed(resigned, job, 2026)).toBe(true);
     expect(isListed(resigned, job, 2027)).toBe(true);
 
     // Employed Fri Jan 1 and Jan 4-7 = 5 of the year-end cut-off's 11 weekdays
@@ -938,9 +939,9 @@ describe("isListed (calendar year)", () => {
     expect(isListed(active, {}, 2026)).toBe(true);
   });
 
-  it("lists Resigned employees whose last working day is from Jan 1 to Dec 31", () => {
-    const job = (resignationDate) => ({
-      startDate: "2020-01-01",
+  it("lists Resigned employees employed on any day of the year", () => {
+    const job = (resignationDate, startDate = "2020-01-01") => ({
+      startDate,
       resignationDate,
     });
     expect(isListed(resigned, job("2026-09-18"), 2026)).toBe(true);
@@ -948,13 +949,42 @@ describe("isListed (calendar year)", () => {
     expect(isListed(resigned, job("2026-01-01"), 2026)).toBe(true);
     expect(isListed(resigned, job("2026-01-10"), 2026)).toBe(true);
     expect(isListed(resigned, job("2026-12-31"), 2026)).toBe(true);
-    expect(isListed(resigned, job("2027-01-01"), 2026)).toBe(false);
+    // A last working day in a later year: listed in every year up to it (Group 1)
+    expect(isListed(resigned, job("2027-01-01"), 2026)).toBe(true);
     expect(isListed(resigned, job("2027-01-01"), 2027)).toBe(true);
+    expect(isListed(resigned, job("2028-03-15"), 2026)).toBe(true);
+    expect(isListed(resigned, job("2028-03-15"), 2027)).toBe(true);
+    expect(isListed(resigned, job("2028-03-15"), 2028)).toBe(true);
+    expect(isListed(resigned, job("2028-03-15"), 2029)).toBe(false);
+    // From the start year: started Dec 31 counts, started after the year doesn't
+    expect(isListed(resigned, job("2027-01-08", "2026-12-31"), 2026)).toBe(true);
+    expect(isListed(resigned, job("2027-01-08", "2026-12-31"), 2025)).toBe(false);
+    // No start date (flagged in the row): from Jan 1 up to the last working day's year
+    expect(isListed(resigned, { resignationDate: "2026-10-16" }, 2026)).toBe(true);
+    expect(isListed(resigned, { resignationDate: "2026-10-16" }, 2027)).toBe(false);
   });
 
-  it("lists a Resigned account with no last working day in every year", () => {
-    expect(isListed(resigned, { startDate: "2020-01-01" }, 2026)).toBe(true);
-    expect(isListed(resigned, { startDate: "2020-01-01" }, 2027)).toBe(true);
+  it("does not list a person who started and resigned in 2027 in 2026", () => {
+    const job = { startDate: "2027-02-01", resignationDate: "2027-09-30" };
+    expect(isListed(resigned, job, 2026)).toBe(false);
+    expect(isListed(resigned, job, 2027)).toBe(true);
+    expect(isListed(resigned, job, 2028)).toBe(false);
+  });
+
+  it("does not list an Active person starting Jul 5, 2027 in 2026", () => {
+    const job = { startDate: "2027-07-05" };
+    expect(isListed(active, job, 2026)).toBe(false);
+    expect(isListed(active, job, 2027)).toBe(true);
+  });
+
+  it("lists a Resigned account with no last working day in every year, flagged", () => {
+    const job = { basicPay: 20000, startDate: "2020-01-01" };
+    expect(isListed(resigned, job, 2025)).toBe(true);
+    expect(isListed(resigned, job, 2026)).toBe(true);
+    expect(isListed(resigned, job, 2027)).toBe(true);
+    expect(
+      thirteenthMonth(job, in2026({ status: "Resigned" })).flags,
+    ).toEqual(["NO_LAST_DAY"]);
   });
 
   it("never lists admins, Pending or Inactive accounts", () => {
@@ -966,6 +996,145 @@ describe("isListed (calendar year)", () => {
     expect(isListed({ role: "Employee", status: "Inactive" }, job, 2026)).toBe(
       false,
     );
+  });
+});
+
+// The Friday Dec 18 batch, Group 1: the brief's worked examples (made-up people). A
+// cut-off is worth monthly basic / 24, shared over its weekdays (Mon to Fri).
+describe("thirteenthMonth: Group 1 worked examples", () => {
+  const active = { role: "Employee", status: "Active" };
+  const resigned = { role: "Employee", status: "Resigned" };
+  const DEC_18 = "2026-12-18";
+
+  it("Regular, P30,000, started 2024, Active: 2026 is P30,000.00 (24 x 1,250)", () => {
+    const job = { basicPay: 30000, startDate: "2024-02-05" };
+    expect(isListed(active, job, 2026)).toBe(true);
+    const result = thirteenthMonth(job, { year: 2026, todayKey: DEC_18 });
+    expect(result).toMatchObject({ total: 30000, flags: [] });
+    expect(byCutoff(result, "2026-05-1st").amount).toBe(1250);
+  });
+
+  it("Probationary, P18,000, starts Mon Aug 3, 2026: 2026 is P7,431.82", () => {
+    const job = { basicPay: 18000, startDate: "2026-08-03" };
+    expect(isListed(active, job, 2026)).toBe(true);
+    const result = thirteenthMonth(job, { year: 2026, todayKey: DEC_18 });
+
+    // Jul 26 to Aug 10: employed on 6 of its 11 weekdays -> 6 x 750 / 11
+    expect(byCutoff(result, "2026-07-2nd")).toMatchObject({
+      weekdays: 11,
+      weekdaysEmployed: 6,
+      amount: 409.09,
+    });
+    // 9 whole cut-offs from Aug 11 to Dec 25 at 750
+    const whole = result.cutoffs.filter(
+      (cutoff) => cutoff.start >= "2026-08-11" && cutoff.end <= "2026-12-25",
+    );
+    expect(whole.map((cutoff) => cutoff.amount)).toEqual(Array(9).fill(750));
+    // Year-end: Dec 28 to 31 are 4 of its 7 + 4 = 11 weekdays -> 4 x 750 / 11
+    expect(byCutoff(result, "2026-01-yearEnd")).toMatchObject({
+      amount: 0,
+      kind: "none",
+    });
+    expect(byCutoff(result, "2026-12-yearEnd")).toMatchObject({
+      cutoffWeekdays: 11,
+      weekdaysEmployed: 4,
+      amount: 272.73,
+    });
+    expect(result.total).toBe(7431.82);
+  });
+
+  it("Resigned, P24,000, started 2025, last working day Fri Jan 8, 2027: the whole of 2026, then 545.45 in 2027", () => {
+    const job = {
+      basicPay: 24000,
+      startDate: "2025-03-03",
+      resignationDate: "2027-01-08",
+    };
+    expect(isListed(resigned, job, 2025)).toBe(true);
+    expect(isListed(resigned, job, 2026)).toBe(true);
+    expect(isListed(resigned, job, 2027)).toBe(true);
+
+    const in26 = thirteenthMonth(job, {
+      year: 2026,
+      todayKey: DEC_18,
+      status: "Resigned",
+    });
+    expect(in26).toMatchObject({ total: 24000, flags: [] });
+    expect(kinds(in26)).not.toContain("none");
+
+    // Jan 1 to 10, 2027 has 6 weekdays (Fri Jan 1, Jan 4 to 8), Dec 27 to 31 has 5: the
+    // year-end cut-off has 11, and they are employed on 6 -> 6 x 1,000 / 11
+    const in27 = thirteenthMonth(job, {
+      year: 2027,
+      todayKey: "2027-01-15",
+      status: "Resigned",
+    });
+    expect(byCutoff(in27, "2027-01-yearEnd")).toMatchObject({
+      weekdays: 6,
+      cutoffWeekdays: 11,
+      weekdaysEmployed: 6,
+      amount: 545.45,
+      kind: "computed",
+    });
+    expect(kinds(in27).slice(1)).toEqual(Array(24).fill("none"));
+    expect(in27).toMatchObject({ computed: 545.45, projected: 0, total: 545.45 });
+  });
+
+  it("Resigned with a last working day of Oct 16, 2026: listed in 2026, not in 2027", () => {
+    const job = {
+      basicPay: 20000,
+      startDate: "2023-06-01",
+      resignationDate: "2026-10-16",
+    };
+    expect(isListed(resigned, job, 2026)).toBe(true);
+    expect(isListed(resigned, job, 2027)).toBe(false);
+  });
+});
+
+describe("thirteenthMonth: PAY_AWAITING (a first pay waiting for approval)", () => {
+  const start = { startDate: "2026-11-03" };
+
+  it("replaces NO_BASIC_PAY when the pay is missing and a first pay is open", () => {
+    for (const job of [
+      { ...start },
+      { ...start, basicPay: null },
+      { ...start, basicPay: 0, payNotSet: true },
+    ]) {
+      const waiting = thirteenthMonth(job, in2026({ payAwaiting: true }));
+      expect(waiting).toMatchObject({
+        computed: null,
+        projected: null,
+        total: null,
+        flags: ["PAY_AWAITING"],
+      });
+      expect(amounts(waiting).every((amount) => amount === null)).toBe(true);
+      expect(thirteenthMonth(job, in2026()).flags).toEqual(["NO_BASIC_PAY"]);
+    }
+  });
+
+  it("changes nothing for someone who has a pay", () => {
+    const job = { ...start, basicPay: 18000 };
+    expect(thirteenthMonth(job, in2026({ payAwaiting: true }))).toEqual(
+      thirteenthMonth(job, in2026()),
+    );
+  });
+
+  it("keeps the other flags beside it", () => {
+    expect(thirteenthMonth({}, in2026({ payAwaiting: true })).flags).toEqual([
+      "PAY_AWAITING",
+      "NO_START_DATE",
+    ]);
+  });
+
+  it("leaves the row out of the totals", () => {
+    const counted = thirteenthMonth(
+      { basicPay: 24000, startDate: "2020-01-06" },
+      in2026(),
+    );
+    const waiting = thirteenthMonth(start, in2026({ payAwaiting: true }));
+    expect(reportTotals([counted, waiting], 25)).toMatchObject({
+      employees: 1,
+      total: counted.total,
+    });
   });
 });
 

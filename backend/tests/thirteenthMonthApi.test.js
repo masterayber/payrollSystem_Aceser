@@ -17,6 +17,7 @@ const User = require("../models/authUsers");
 const Employee = require("../models/employees");
 const Settings = require("../models/settings");
 const BasicPayChange = require("../models/basicPayChange");
+const PayChangeRequest = require("../models/payChangeRequest");
 const { manilaToday } = require("../utils/leaveCredits");
 const { PAY_HISTORY_START } = require("../config/payroll");
 
@@ -34,6 +35,7 @@ afterEach(async () => {
   await Employee.deleteMany({});
   await Settings.deleteMany({});
   await BasicPayChange.deleteMany({});
+  await PayChangeRequest.deleteMany({});
 });
 
 afterAll(async () => {
@@ -92,7 +94,7 @@ const longServing = (username, extra = {}) =>
   });
 
 const BASE = "/api/thirteenth-month";
-const HEADER_KEYS = ["asOf", "cutoffs", "payHistoryStart", "year"];
+const HEADER_KEYS = ["asOf", "cutoffs", "year"];
 
 describe("13th month API: access", () => {
   it("refuses an employee token on both routes", async () => {
@@ -178,7 +180,6 @@ describe("GET /api/thirteenth-month", () => {
     expect(res.body).toMatchObject({
       year: 2026,
       asOf: "2026-11-04",
-      payHistoryStart: "2026-11-04",
       incomplete: 1, // Fay (no basic pay)
     });
     expect(res.body.cutoffs).toHaveLength(25);
@@ -386,7 +387,6 @@ describe("GET /api/thirteenth-month", () => {
     expect(res.body).toMatchObject({
       year: 2027,
       asOf: "2027-02-01",
-      payHistoryStart: "2026-11-04",
       totals: { employees: 0, total: 0 },
     });
     expect(res.body.cutoffs).toHaveLength(25);
@@ -417,7 +417,6 @@ describe("GET /api/thirteenth-month/:userId", () => {
     expect(res.body).toMatchObject({
       year: 2026,
       asOf: "2026-11-04",
-      payHistoryStart: "2026-11-04",
       row: { userId: String(ben.user._id), total: 2181.82 },
     });
     expect(res.body.cutoffs).toHaveLength(25);
@@ -639,5 +638,148 @@ describe("A self sign-up on its starting 0 (Pay needs an update)", () => {
       .get(`${BASE}/${user._id}?year=2026`)
       .set(as(token));
     expect(one.body.row).toMatchObject({ total: null, flags: ["NO_BASIC_PAY"] });
+  });
+});
+
+// Decision 6 (Group 1): a person whose first pay waits for approval is flagged
+// PAY_AWAITING ("Pay awaiting approval") instead of NO_BASIC_PAY, on both routes. The
+// requests are put in directly; payChangeApi.test.js covers sending them.
+describe("PAY_AWAITING: a first pay waiting for approval", () => {
+  // One request for `userId`, sent by `by`: Pending at the HR head by default
+  const payRequest = (userId, by, extra = {}) =>
+    PayChangeRequest.create({
+      userId,
+      kind: "First",
+      amount: 25000,
+      effectiveFrom: new Date("2026-11-03T00:00:00Z"),
+      previousAmount: null,
+      reason: "New employee: starting basic pay",
+      status: "Pending",
+      open: true,
+      rounds: [
+        {
+          number: 1,
+          amount: 25000,
+          effectiveFrom: new Date("2026-11-03T00:00:00Z"),
+          reason: "New employee: starting basic pay",
+          startedBy: by,
+          startedAt: new Date("2026-11-03T01:00:00Z"),
+          chain: [{ stage: "HrHead", status: "Pending" }],
+        },
+      ],
+      step: 1,
+      requestedBy: by,
+      requestedAt: new Date("2026-11-03T01:00:00Z"),
+      ...extra,
+    });
+  // Nina was added on Tue Nov 3, 2026 with no pay yet (Add Employee sends her first pay)
+  const nina = () =>
+    person("nina", {
+      firstName: "Nina",
+      lastName: "Cruz",
+      employeeId: "AC-002",
+      job: { basicPay: null, payNotSet: true, startDate: "2026-11-03" },
+    });
+  const ana = () =>
+    longServing("ana", { firstName: "Ana", lastName: "Cruz", employeeId: "AC-001" });
+  const blocked = (flags) => ({
+    monthlyBasic: null,
+    computed: null,
+    projected: null,
+    total: null,
+    flags,
+  });
+
+  it("flags an open first pay PAY_AWAITING, with no figures, out of the totals, on both routes", async () => {
+    const { user: adminUser, token } = await admin();
+    const anaRow = await ana();
+    const { user } = await nina();
+    await payRequest(user._id, adminUser._id);
+
+    const res = await request(app).get(`${BASE}?year=2026`).set(as(token));
+
+    expect(res.status).toBe(200);
+    expect(res.body.rows.map((row) => row.name)).toEqual(["Ana Cruz", "Nina Cruz"]);
+    const ninaRow = res.body.rows[1];
+    expect(ninaRow).toMatchObject(blocked(["PAY_AWAITING"]));
+    expect(ninaRow.cutoffs.every((cutoff) => cutoff.amount === null)).toBe(true);
+    expect(res.body.incomplete).toBe(1);
+    expect(res.body.totals).toMatchObject({ employees: 1, total: 25000 });
+    expect(res.body.rows[0].userId).toBe(String(anaRow.user._id));
+
+    const one = await request(app)
+      .get(`${BASE}/${user._id}?year=2026`)
+      .set(as(token));
+    expect(one.status).toBe(200);
+    expect(Object.keys(one.body).sort()).toEqual([...HEADER_KEYS, "row"].sort());
+    expect(one.body.row).toEqual(ninaRow);
+  });
+
+  it("a Returned first pay is still open: PAY_AWAITING", async () => {
+    const { user: adminUser, token } = await admin();
+    const { user } = await nina();
+    await payRequest(user._id, adminUser._id, { status: "Returned" });
+
+    const one = await request(app)
+      .get(`${BASE}/${user._id}?year=2026`)
+      .set(as(token));
+    expect(one.body.row).toMatchObject(blocked(["PAY_AWAITING"]));
+  });
+
+  it("the same person with no request, or only a closed one, is NO_BASIC_PAY", async () => {
+    const { user: adminUser, token } = await admin();
+    const { user } = await nina();
+
+    const check = async () => {
+      const list = await request(app).get(`${BASE}?year=2026`).set(as(token));
+      expect(list.body.rows[0]).toMatchObject(blocked(["NO_BASIC_PAY"]));
+      expect(list.body).toMatchObject({ incomplete: 1, totals: { employees: 0 } });
+      const one = await request(app)
+        .get(`${BASE}/${user._id}?year=2026`)
+        .set(as(token));
+      expect(one.body.row).toMatchObject(blocked(["NO_BASIC_PAY"]));
+    };
+
+    await check();
+    // Rejected: closed, so the pay is still missing, not waiting
+    await payRequest(user._id, adminUser._id, { status: "Rejected", open: false });
+    await check();
+  });
+
+  it("an open Change for someone who has a pay changes no flag", async () => {
+    const { user: adminUser, token } = await admin();
+    const { user } = await ana();
+    await payRequest(user._id, adminUser._id, {
+      kind: "Change",
+      amount: 30000,
+      previousAmount: 25000,
+      effectiveFrom: new Date("2026-12-01T00:00:00Z"),
+    });
+
+    const list = await request(app).get(`${BASE}?year=2026`).set(as(token));
+    expect(list.body.rows[0]).toMatchObject({
+      monthlyBasic: 25000,
+      total: 25000,
+      flags: [],
+    });
+    expect(list.body.totals.employees).toBe(1);
+    const one = await request(app)
+      .get(`${BASE}/${user._id}?year=2026`)
+      .set(as(token));
+    expect(one.body.row).toEqual(list.body.rows[0]);
+  });
+
+  it("refuses an employee token on both routes, waiting pay or not", async () => {
+    const { user: adminUser } = await admin();
+    const { user, token } = await ana();
+    const waiting = await nina();
+    await payRequest(waiting.user._id, adminUser._id);
+
+    for (const url of [BASE, `${BASE}/${waiting.user._id}`, `${BASE}/${user._id}`]) {
+      const res = await request(app).get(url).set(as(token));
+      expect(res.status).toBe(403);
+      expect(res.body).not.toHaveProperty("rows");
+      expect(res.body).not.toHaveProperty("row");
+    }
   });
 });

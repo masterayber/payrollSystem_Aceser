@@ -7,6 +7,8 @@ export const FIRST_THIRTEENTH_MONTH_YEAR = 2026;
 
 export const FLAG_LABELS = {
   NO_BASIC_PAY: "Pay needs an update",
+  // No pay yet, but a first-pay request is waiting for approval (decision 6)
+  PAY_AWAITING: "Pay awaiting approval",
   NO_START_DATE: "Start date missing",
   NO_LAST_DAY: "Last working day missing",
 };
@@ -46,8 +48,7 @@ export const formatDateKey = (key, month = "long") =>
 export const asOfNote = (asOf) => `As of ${formatDateKey(asOf)}.`;
 
 // Which basic pay the figures use, one text for the Reports card and the Excel sheet
-// (pay change approval, PR C7a). It holds no date: the two callers still pass the
-// report's `payHistoryStart`, which is ignored, so the function takes no argument.
+// (pay change approval, PR C7a). It holds no date and takes no argument.
 export const basisNote = () =>
   "Uses the approved basic pay in force on each working day; for days before the first recorded change, the earliest recorded pay. Absences are not deducted yet; deductions come with payroll.";
 

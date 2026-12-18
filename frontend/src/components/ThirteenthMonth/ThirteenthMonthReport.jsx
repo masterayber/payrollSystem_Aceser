@@ -142,7 +142,7 @@ const ThirteenthMonthReport = () => {
   const note = [
     report ? asOfNote(report.asOf) : "",
     CUTOFF_NOTE,
-    report ? basisNote(report.payHistoryStart) : "",
+    report ? basisNote() : "",
   ]
     .filter(Boolean)
     .join(" ");

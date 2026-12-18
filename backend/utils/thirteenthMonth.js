@@ -18,7 +18,9 @@
 // - Days before the first pay history record use that record's amount; with no history,
 //   the current basic pay (utils/basicPayHistory.js payInForce).
 // - No basic pay, or a self sign-up still marked "Pay needs an update" (payNotSet), is
-//   flagged NO_BASIC_PAY: the row has no amounts and stays out of the totals.
+//   flagged NO_BASIC_PAY: the row has no amounts and stays out of the totals. When a
+//   first-pay request is open for the person (the caller says so with payAwaiting), it
+//   is flagged PAY_AWAITING instead, and blocks the row the same way.
 // - No deductions (absences, leave without pay).
 // Only final amounts are rounded to the centavo.
 
@@ -29,6 +31,7 @@ const { payInForce } = require("./basicPayHistory");
 
 const FLAGS = {
   NO_BASIC_PAY: "NO_BASIC_PAY",
+  PAY_AWAITING: "PAY_AWAITING",
   NO_START_DATE: "NO_START_DATE",
   NO_LAST_DAY: "NO_LAST_DAY",
 };
@@ -36,6 +39,7 @@ const FLAGS = {
 // Flags that leave the row without any amounts (every flag, for now)
 const BLOCKING_FLAGS = [
   FLAGS.NO_BASIC_PAY,
+  FLAGS.PAY_AWAITING,
   FLAGS.NO_START_DATE,
   FLAGS.NO_LAST_DAY,
 ];
@@ -79,17 +83,21 @@ const employment = (job = {}, status) => ({
 // Whether an account appears in the report for `year`. `account` is the Auth record
 // ({ role, status }), `job` the job description from Settings.
 // - Active: started on or before Dec 31 of the year, or no start date (flagged in the row).
-// - Resigned: the last working day is from Jan 1 to Dec 31 of the year, or there is none
-//   (flagged, and listed in every year).
+// - Resigned: employed on any day of the year, so listed in every year from the start
+//   year to the year of the last working day: started on or before Dec 31 (or no start
+//   date, flagged) and the last working day on or after Jan 1. Example: started 2025, last
+//   working day Jan 8, 2027: in 2025, 2026 and 2027. With no last working day: flagged,
+//   and listed in every year.
 // - Admins, Pending and Inactive accounts: never.
 const isListed = (account, job = {}, year) => {
   if (!account || account.role !== "Employee") return false;
   const { start, end } = yearRange(year);
   const { startKey, lastKey } = employment(job, account.status);
+  const startedByYearEnd = !startKey || startKey <= end;
 
-  if (account.status === "Active") return !startKey || startKey <= end;
+  if (account.status === "Active") return startedByYearEnd;
   if (account.status === "Resigned") {
-    return !lastKey || (lastKey >= start && lastKey <= end);
+    return !lastKey || (startedByYearEnd && lastKey >= start);
   }
   return false;
 };
@@ -141,14 +149,15 @@ const partAmount = (days, cutoffWeekdays, payOn) =>
 // One employee's 13th month for `year`, as of `todayKey`.
 // `status` is the account status ("Active" or "Resigned"). `history` is the basic pay
 // history ([{ amount, effectiveFrom, changedAt }], any order; empty means the current
-// basic pay applies to every day).
+// basic pay applies to every day). `payAwaiting` is true when a first-pay request is
+// open for the person: a missing pay is then flagged PAY_AWAITING, not NO_BASIC_PAY.
 // Returns { cutoffs (25), computed, projected, total, flags }; computed, projected and
 // total are null when a flag blocks the row.
 // Each part is { cutoff, start, end, weekdays, cutoffWeekdays, weekdaysEmployed, share,
 // amount, kind }, kind "computed" | "projected" | "none" (not employed in it).
 const thirteenthMonth = (
   job = {},
-  { year, todayKey, status = "Active", history = [] } = {},
+  { year, todayKey, status = "Active", history = [], payAwaiting = false } = {},
 ) => {
   const { startKey, lastKey } = employment(job, status);
   // A self sign-up still on its starting 0 ("Pay needs an update": the stored payNotSet
@@ -156,7 +165,9 @@ const thirteenthMonth = (
   const hasBasicPay = isAmount(job.basicPay) && job.payNotSet !== true;
 
   const flags = [];
-  if (!hasBasicPay) flags.push(FLAGS.NO_BASIC_PAY);
+  if (!hasBasicPay) {
+    flags.push(payAwaiting ? FLAGS.PAY_AWAITING : FLAGS.NO_BASIC_PAY);
+  }
   if (!startKey) flags.push(FLAGS.NO_START_DATE);
   if (status === "Resigned" && !lastKey) flags.push(FLAGS.NO_LAST_DAY);
 

@@ -100,8 +100,7 @@ const cutoffCell = (ws, r, c, cell, rowShade = {}) => {
 };
 
 export const ThirteenthMonthSheet = (data) => {
-  const { year, asOf, payHistoryStart, cutoffs, rows, totals, incomplete } =
-    data;
+  const { year, asOf, cutoffs, rows, totals, incomplete } = data;
   const ws = {};
   const months = groupCutoffsByMonth(cutoffs);
   const firstCutoffCol = FIXED_HEADERS.length;
@@ -114,7 +113,7 @@ export const ThirteenthMonthSheet = (data) => {
     font: { bold: true, sz: 12, ...blackFont },
     alignment: leftAlign,
   });
-  [asOfNote(asOf), CUTOFF_NOTE, basisNote(payHistoryStart)].forEach((text, i) => {
+  [asOfNote(asOf), CUTOFF_NOTE, basisNote()].forEach((text, i) => {
     setCell(ws, 1 + i, 0, text, "s", {
       font: { sz: 11, ...blackFont },
       alignment: leftAlign,

@@ -6,7 +6,8 @@ const User = require("../models/authUsers");
 const Employee = require("../models/employees");
 const Settings = require("../models/settings");
 const BasicPayChange = require("../models/basicPayChange");
-const { PAY_HISTORY_START } = require("../config/payroll");
+const PayChangeRequest = require("../models/payChangeRequest");
+const { KINDS } = require("../config/approvals");
 const { manilaToday, toDateKey } = require("../utils/leaveCredits");
 const {
   yearColumns,
@@ -35,18 +36,28 @@ const LISTED_STATUSES = ["Active", "Resigned"];
 
 const HISTORY_FIELDS = "userId amount effectiveFrom changedAt";
 
-// What every response starts with: the year, today, the day pay history began and the
-// 25 column headers
+// The open first-pay requests: a person with one and no pay yet is flagged PAY_AWAITING
+// ("Pay awaiting approval") instead of NO_BASIC_PAY. An open "Change" changes no flag.
+const OPEN_FIRST_PAY = { kind: KINDS.FIRST, open: true };
+
+// What every response starts with: the year, today and the 25 column headers
 const reportHeader = (year, todayKey) => ({
   year,
   asOf: todayKey,
-  payHistoryStart: PAY_HISTORY_START,
   cutoffs: yearColumns(year),
 });
 
-// One report row from the account, its Employee record, its job description and its
-// basic pay history
-const buildRow = (account, employee, job, history, year, todayKey) => {
+// One report row from the account, its Employee record, its job description, its basic
+// pay history and whether a first-pay request is open for it
+const buildRow = (
+  account,
+  employee,
+  job,
+  history,
+  year,
+  todayKey,
+  payAwaiting = false,
+) => {
   const { status } = account;
   const name =
     [employee?.firstName, employee?.lastName].filter(Boolean).join(" ") ||
@@ -63,7 +74,7 @@ const buildRow = (account, employee, job, history, year, todayKey) => {
     lastWorkingDay:
       status === "Resigned" ? toDateKey(job.resignationDate) || null : null,
     monthlyBasic: job.basicPay ?? null,
-    ...thirteenthMonth(job, { year, todayKey, status, history }),
+    ...thirteenthMonth(job, { year, todayKey, status, history, payAwaiting }),
   };
 };
 
@@ -81,15 +92,24 @@ const loadRow = async (userId, year, todayKey) => {
     return null;
   }
 
-  const [employee, settings, history] = await Promise.all([
+  const [employee, settings, history, firstPay] = await Promise.all([
     Employee.findOne({ userId }).select("firstName lastName employeeId").lean(),
     Settings.findOne({ userId }).select("general.jobDescription").lean(),
     BasicPayChange.find({ userId }).select(HISTORY_FIELDS).lean(),
+    PayChangeRequest.exists({ userId, ...OPEN_FIRST_PAY }),
   ]);
   const job = settings?.general?.jobDescription || {};
   if (!isListed(account, job, year)) return null;
 
-  return buildRow(account, employee, job, history, year, todayKey);
+  return buildRow(
+    account,
+    employee,
+    job,
+    history,
+    year,
+    todayKey,
+    Boolean(firstPay),
+  );
 };
 
 // By Employee ID, numbers compared as numbers (AC-2 before AC-10), Active and Resigned
@@ -126,7 +146,7 @@ router.get("/", requireReport, async (req, res) => {
       .lean();
     const ids = accounts.map((account) => account._id);
 
-    const [employees, settings, changes] = await Promise.all([
+    const [employees, settings, changes, firstPays] = await Promise.all([
       Employee.find({ userId: { $in: ids } })
         .select("userId firstName lastName employeeId")
         .lean(),
@@ -136,11 +156,15 @@ router.get("/", requireReport, async (req, res) => {
       BasicPayChange.find({ userId: { $in: ids } })
         .select(HISTORY_FIELDS)
         .lean(),
+      PayChangeRequest.find({ userId: { $in: ids }, ...OPEN_FIRST_PAY })
+        .select("userId")
+        .lean(),
     ]);
     const byUser = (docs) =>
       new Map(docs.map((doc) => [String(doc.userId), doc]));
     const employeeOf = byUser(employees);
     const settingsOf = byUser(settings);
+    const payAwaitingIds = new Set(firstPays.map((one) => String(one.userId)));
     const historyOf = new Map();
     for (const change of changes) {
       const id = String(change.userId);
@@ -159,6 +183,7 @@ router.get("/", requireReport, async (req, res) => {
           historyOf.get(id) || [],
           year,
           todayKey,
+          payAwaitingIds.has(id),
         );
       })
       .filter(Boolean)

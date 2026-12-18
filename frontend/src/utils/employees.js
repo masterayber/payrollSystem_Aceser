@@ -35,6 +35,17 @@ export const hireDateKey = (employee) => {
   return value ? toManilaDate(value) : "";
 };
 
+// The people on staff on `todayKey` ("YYYY-MM-DD", Manila): not Resigned (as
+// `activeOnly` decides) and already started, by `hireDateKey` (the start date, else
+// the account's `createdAt`). Someone with neither date is counted, as nothing says
+// they start later. Example on 2026-12-18: a start of 2026-12-18 is counted, a start
+// of 2027-07-05 is not (decision 4 of the Dec 18 batch).
+export const onStaff = (employees, todayKey) =>
+  activeOnly(employees).filter((employee) => {
+    const startKey = hireDateKey(employee);
+    return !startKey || startKey <= todayKey;
+  });
+
 // Add Employee's starred fields, in the order the form shows them, with the
 // label the form shows (Basic Pay without its "(monthly, PHP)" note)
 const ADD_EMPLOYEE_REQUIRED = [
