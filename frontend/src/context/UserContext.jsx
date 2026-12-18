@@ -25,11 +25,23 @@ export const UserProvider = ({ children }) => {
   // The last sign-in load was answered "can't reach the database": PrivateRoute shows
   // that message instead of the page, and the sign-in is kept for a reload
   const [databaseDown, setDatabaseDown] = useState(false);
+  // See as employee (SA4, utils/viewAs.js): { user, returnTo } while the main account
+  // looks at an employee's own pages, else null. Kept in this tab's memory only, never
+  // in storage, so a reload, a sign-out or a new sign-in ends it.
+  const [viewAs, setViewAs] = useState(null);
+
+  const startViewAs = useCallback((user, returnTo) => {
+    if (!user?._id) return;
+    setViewAs({ user, returnTo });
+  }, []);
+
+  const endViewAs = useCallback(() => setViewAs(null), []);
 
   // reason: "" (silent), "inactive", "roleChanged" or "accountInactive"
   // (see utils/session.js)
   const clearSession = useCallback((reason = "") => {
     setUserData(null);
+    setViewAs(null);
     endSession(reason);
   }, []);
 
@@ -42,6 +54,7 @@ export const UserProvider = ({ children }) => {
 
   const setInitialUserData = useCallback((user) => {
     if (!user) return;
+    setViewAs(null);
     setUserData(user);
     localStorage.setItem("userData", JSON.stringify(user));
     localStorage.setItem("lastActivity", Date.now().toString());
@@ -216,6 +229,9 @@ export const UserProvider = ({ children }) => {
         isRefreshing,
         databaseDown,
         updateUserProfilePhoto,
+        viewAs,
+        startViewAs,
+        endViewAs,
       }}
     >
       {children}

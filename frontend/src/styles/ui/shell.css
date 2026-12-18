@@ -494,6 +494,80 @@
   }
 }
 
+/* ---------- See as employee (SA4): the bar over the seen pages ----------
+   MainLayout draws "Seeing the portal as Angelica Ramos (read only)" and Back to admin
+   in a light navy (info) strip right under the top bar, with the page under it, both
+   in .view-as-page. The strip keeps the page's own left edge (250 px, 220 px, 0 on a
+   phone, as .main-content in index.css) and scrolls with the page; on a phone the
+   button wraps under the words. */
+
+.view-as-page {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100vh;
+}
+
+.ui-v2.view-as-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2) var(--ui-space-4);
+  margin: var(--ui-topbar-height) 0 0 250px;
+  padding: var(--ui-space-3) 32px;
+  border-bottom: 1px solid var(--ui-info-border);
+  background: var(--ui-info-bg);
+  color: var(--ui-info-text);
+}
+
+.ui-v2 .view-as-text {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--ui-info-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-semibold);
+  line-height: var(--ui-leading-text);
+  overflow-wrap: anywhere;
+}
+
+.ui-v2 .view-as-text svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* The page sits right under the strip, not under the top bar */
+.view-as-page > .main-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 0;
+}
+
+@media (max-width: 1024px) and (min-width: 769px) {
+  .ui-v2.view-as-bar {
+    margin-left: 220px;
+    padding: var(--ui-space-3) var(--ui-space-6);
+  }
+}
+
+@media (max-width: 768px) {
+  .ui-v2.view-as-bar {
+    margin-left: 0;
+    padding: var(--ui-space-3) var(--ui-space-5);
+  }
+}
+
+@media (max-width: 480px) {
+  .ui-v2.view-as-bar {
+    padding: var(--ui-space-3) 14px;
+  }
+}
+
 /* No slide or fade for anyone whose computer is set to reduce motion */
 @media (prefers-reduced-motion: reduce) {
   .ui-v2.sidebar,

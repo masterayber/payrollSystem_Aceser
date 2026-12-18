@@ -8,6 +8,13 @@ import "../../styles/UserCSS/Filing.css";
 import "../../styles/UserCSS/Approvals.css";
 import API from "../../api";
 import { FilingContext } from "../../context/FilingContext";
+import { UserContext } from "../../context/UserContext";
+import {
+  VIEW_AS_TEXT,
+  canChangeFilings,
+  filingListPath,
+  leaveCreditsPath,
+} from "../../utils/viewAs";
 import ConfirmedMessageModal from "../../components/Modals/Confirmed/ConfirmedMessageModal";
 import { daysText, monthName } from "../../utils/leaveCredits";
 import { refusalText } from "../../utils/feedback";
@@ -65,27 +72,47 @@ const Filing = () => {
   const [chains, setChains] = useState({ leave: {}, overtime: {} });
   const [chainError, setChainError] = useState("");
   const {
-    leaveRequests: userLeaveRequests,
-    overtimeRequests: userOvertimeRequests,
+    leaveRequests: ownLeaveRequests,
+    overtimeRequests: ownOvertimeRequests,
     refreshFilingData,
   } = useContext(FilingContext);
+
+  // See as employee (SA4, utils/viewAs.js): the main account reading this person's
+  // page. The rows are the person's own lists (as their sign-in loads them), the steps
+  // and credits are read by their id, and Apply, Edit and Delete are not drawn.
+  const userContext = useContext(UserContext);
+  const canChange = canChangeFilings(userContext);
+  const seenUser = canChange ? null : userContext.userData;
+  const seenId = seenUser?._id ?? null;
+  const userLeaveRequests = seenUser
+    ? seenUser.leaveRequests || []
+    : ownLeaveRequests;
+  const userOvertimeRequests = seenUser
+    ? seenUser.overtimeRequests || []
+    : ownOvertimeRequests;
+  // The seen person's credits could not be read (an employee's own page logs it only)
+  const [creditsError, setCreditsError] = useState("");
 
   // VL and SL balance; reloaded whenever the leave requests change
   const loadCredits = useCallback(async () => {
     try {
-      const { data } = await API.get("/api/filing/leave-credits");
+      const { data } = await API.get(leaveCreditsPath(seenId));
       setCredits(data);
+      setCreditsError("");
     } catch (error) {
       console.error("Error fetching leave credits:", error);
+      if (seenId) {
+        setCreditsError(refusalText(error, VIEW_AS_TEXT.creditsFailed));
+      }
     }
-  }, []);
+  }, [seenId]);
 
   // Reloaded with the lists; a failed reload keeps what was read before
   const loadChains = useCallback(async () => {
     try {
       const [leave, overtime] = await Promise.all([
-        API.get("/api/filing/user-leave-requests"),
-        API.get("/api/filing/user-overtime-requests"),
+        API.get(filingListPath("leave", seenId)),
+        API.get(filingListPath("overtime", seenId)),
       ]);
       setChains({ leave: byId(leave.data), overtime: byId(overtime.data) });
       setChainError("");
@@ -93,7 +120,7 @@ const Filing = () => {
       console.error("Error fetching the approval steps:", error);
       setChainError(refusalText(error, FILING_TEXT.stepsLoadFailed));
     }
-  }, []);
+  }, [seenId]);
 
   const handleApplyLeave = () => {
     setIsApplyLeaveOpen(true);
@@ -180,10 +207,11 @@ const Filing = () => {
   };
 
   useEffect(() => {
-    refreshFilingData();
+    // Seen as the person: their lists came with them; the main account's own are empty
+    if (!seenId) refreshFilingData();
     loadCredits();
     loadChains();
-  }, [refreshFilingData, loadCredits, loadChains]);
+  }, [seenId, refreshFilingData, loadCredits, loadChains]);
 
   const leavePendingCount = userLeaveRequests.filter(
     (request) => request.status === "Pending",
@@ -240,31 +268,35 @@ const Filing = () => {
         </div>
       </div>
 
-      <div className="application-container">
-        <div className="leave-application">
-          <p>Application for Leave</p>
-          <button
-            type="button"
-            className="btn apply-button"
-            onClick={() => handleApplyLeave()}
-          >
-            <IconPlus stroke={2} />
-            Apply
-          </button>
-        </div>
+      {creditsError && <p className="feedback-message error">{creditsError}</p>}
 
-        <div className="overtime-application">
-          <p>Application for Overtime</p>
-          <button
-            type="button"
-            className="btn apply-button"
-            onClick={() => handleApplyOvertime()}
-          >
-            <IconPlus stroke={2} />
-            Apply
-          </button>
+      {canChange && (
+        <div className="application-container">
+          <div className="leave-application">
+            <p>Application for Leave</p>
+            <button
+              type="button"
+              className="btn apply-button"
+              onClick={() => handleApplyLeave()}
+            >
+              <IconPlus stroke={2} />
+              Apply
+            </button>
+          </div>
+
+          <div className="overtime-application">
+            <p>Application for Overtime</p>
+            <button
+              type="button"
+              className="btn apply-button"
+              onClick={() => handleApplyOvertime()}
+            >
+              <IconPlus stroke={2} />
+              Apply
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {chainError && <p className="feedback-message error">{chainError}</p>}
 
@@ -329,7 +361,7 @@ const Filing = () => {
                   </article>
                   {renderChainRow(chain ? filerLines(chain) : [])}
                   <article className="table-content-container">
-                    {user.status === "Pending" && (
+                    {canChange && user.status === "Pending" && (
                       <>
                         {/* No Edit once a step approved it: the server refuses it (409) */}
                         {canEditFiling(chain ?? user) && (
@@ -432,7 +464,7 @@ const Filing = () => {
                   {renderChainRow(chain ? filerLines(chain) : [])}
                   <article className="table-content-container">
                     {/* Only waiting requests can change; the server refuses the rest (409) */}
-                    {overtime.status === "Pending" && (
+                    {canChange && overtime.status === "Pending" && (
                       <>
                         {canEditFiling(chain ?? overtime) && (
                           <button

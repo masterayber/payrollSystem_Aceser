@@ -23,7 +23,7 @@ const logisticsTitles = [
   { name: "Logistics Setup", path: "/logistics/setup" },
 ];
 
-function Header({ role }) {
+function Header({ role, seeing = false }) {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -168,8 +168,10 @@ function Header({ role }) {
     },
   ];
 
+  // See as employee (SA4): the seen pages take the employee titles ("Filing" on
+  // /filing); the name, photo and menu at the right stay the main account's own
   const menuTitles = [
-    ...(isAdminRole(role) ? adminMenuTitles : userMenuTitles),
+    ...(isAdminRole(role) && !seeing ? adminMenuTitles : userMenuTitles),
     ...logisticsTitles,
     ...(location.pathname.startsWith("/employees/")
       ? [{ name: "Employee Profile", path: location.pathname }]
@@ -249,6 +251,8 @@ function Header({ role }) {
 
 Header.propTypes = {
   role: PropTypes.string,
+  // The main account is seeing the portal as an employee (MainLayout)
+  seeing: PropTypes.bool,
 };
 
 export default Header;

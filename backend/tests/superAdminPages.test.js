@@ -12,6 +12,7 @@
 // server's lists in superAdminApprovals.test.js.
 import { showsApprovals } from "../../frontend/src/utils/filingApprovals";
 import { pageRole } from "../../frontend/src/utils/roles";
+import { VIEW_AS_PAGES } from "../../frontend/src/utils/viewAs";
 
 const fs = require("fs");
 const path = require("path");
@@ -20,9 +21,21 @@ const readFrontend = (file) =>
   fs.readFileSync(path.join(__dirname, "../../frontend/src", file), "utf8");
 
 // The employee pages the main account doesn't open by its own role: "See as employee"
-// (decided viii) and Settings (decision 2: its own is Admin Settings)
-const SEE_AS_PAGES = ["dashboard", "payroll", "payslips", "attendance", "calendar", "filing"];
+// (decided viii; since SA4 the one list in utils/viewAs.js, which PrivateRoute, the
+// menu and the bar read) and Settings (decision 2: its own is Admin Settings)
+const SEE_AS_PAGES = VIEW_AS_PAGES;
 const EMPLOYEE_ONLY = [...SEE_AS_PAGES, "settings"];
+
+test("SA4: the see-as list is the six pages of decided viii", () => {
+  expect(SEE_AS_PAGES).toEqual([
+    "dashboard",
+    "payroll",
+    "payslips",
+    "attendance",
+    "calendar",
+    "filing",
+  ]);
+});
 
 const roleList = (text) =>
   [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]);

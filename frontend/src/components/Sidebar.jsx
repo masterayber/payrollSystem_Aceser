@@ -5,6 +5,7 @@ import { UserContext } from "../context/UserContext";
 import { isAdminRole } from "../utils/roles";
 import { showsApprovals } from "../utils/filingApprovals";
 import { sidebarPayCount } from "../utils/payChangesPage";
+import { viewAsMenu } from "../utils/viewAs";
 import usePhoneMenu from "./usePhoneMenu";
 import {
   IconLayoutDashboard,
@@ -156,7 +157,7 @@ const approvalsPage = {
   noTick: true,
 };
 
-function Sidebar({ role, allowedPages }) {
+function Sidebar({ role, allowedPages, seenUser = null }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { userData } = useContext(UserContext);
@@ -314,7 +315,11 @@ function Sidebar({ role, allowedPages }) {
 
   const roleMenuItems = isAdminRole(role) ? adminMenuItems : userMenuItems;
 
-  const menuItems = filterByAccess(roleMenuItems, allowedPages);
+  // See as employee (SA4): the person's own menu, cut to the six seen pages, by that
+  // person's page access; on a phone the same list is in the ☰ panel
+  const menuItems = seenUser
+    ? viewAsMenu(filterByAccess(userMenuItems, seenUser.allowedPages))
+    : filterByAccess(roleMenuItems, allowedPages);
 
   return (
     <>
@@ -412,6 +417,10 @@ function Sidebar({ role, allowedPages }) {
 Sidebar.propTypes = {
   role: PropTypes.string,
   allowedPages: PropTypes.arrayOf(PropTypes.string),
+  // The person the main account is seeing the portal as (MainLayout), or null
+  seenUser: PropTypes.shape({
+    allowedPages: PropTypes.arrayOf(PropTypes.string),
+  }),
 };
 
 export default Sidebar;

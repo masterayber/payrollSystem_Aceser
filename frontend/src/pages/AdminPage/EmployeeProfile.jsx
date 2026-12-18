@@ -1,10 +1,17 @@
-import { useCallback, useContext, useEffect, useState } from "react";
+import {
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   IconArrowLeft,
   IconBriefcase,
   IconCancel,
   IconEdit,
+  IconEye,
   IconShieldLock,
   IconUserCheck,
   IconUserOff,
@@ -35,6 +42,11 @@ import {
 } from "../../utils/payChange";
 import { refusalText } from "../../utils/feedback";
 import { hasTick } from "../../utils/pageAccess";
+import {
+  VIEW_AS_HOME,
+  VIEW_AS_TEXT,
+  canSeeAsEmployee,
+} from "../../utils/viewAs";
 import { UserContext } from "../../context/UserContext";
 import { EmployeeContext } from "../../context/EmployeeContext";
 import ProfileHeader from "../../components/Profile/ProfileHeader";
@@ -62,8 +74,11 @@ const MEMBER_ROLE_LABELS = {
 const EmployeeProfile = () => {
   const { userId } = useParams();
   const navigate = useNavigate();
-  const { userData } = useContext(UserContext);
+  const { userData, startViewAs } = useContext(UserContext);
   const { reloadEmployees } = useContext(EmployeeContext);
+  // See as employee (SA4): the main account only; true while the person is being read
+  const canSeeAs = canSeeAsEmployee(userData);
+  const [isOpeningSeeAs, setIsOpeningSeeAs] = useState(false);
 
   const [profile, setProfile] = useState(null);
   const [access, setAccess] = useState(null);
@@ -311,6 +326,26 @@ const EmployeeProfile = () => {
     if (refused) reloadAfterPay();
   };
 
+  // See as employee (SA4): read the person as their own sign-in would, then open their
+  // Dashboard with the main account's own token and session kept. The person and the
+  // page change go in one transition (the router changes pages in a transition), so
+  // the profile never draws as "seeing" and the Dashboard never draws without it.
+  const handleSeeAs = async () => {
+    setIsOpeningSeeAs(true);
+    setErrorMessage("");
+    try {
+      const { data } = await API.get(`/api/auth/view-as/${userId}`);
+      startTransition(() => {
+        startViewAs(data.user, `/employees/${userId}`);
+        navigate(VIEW_AS_HOME);
+      });
+    } catch (error) {
+      console.error("Failed to open See as employee:", error);
+      setErrorMessage(refusalText(error, VIEW_AS_TEXT.loadFailed));
+      setIsOpeningSeeAs(false);
+    }
+  };
+
   const handleReinstate = async () => {
     setIsReinstateOpen(false);
     try {
@@ -389,6 +424,18 @@ const EmployeeProfile = () => {
               </button>
             )}
           </>
+        )}
+
+        {canSeeAs && (
+          <button
+            type="button"
+            className="btn"
+            onClick={handleSeeAs}
+            disabled={isEditing || isOpeningSeeAs}
+          >
+            <IconEye stroke={2} />
+            {isOpeningSeeAs ? VIEW_AS_TEXT.opening : VIEW_AS_TEXT.button}
+          </button>
         )}
       </ProfileHeader>
 
