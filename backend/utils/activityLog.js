@@ -387,6 +387,10 @@ const CHANGE_LABELS = {
       label: "schedule",
       paths: ["job.schedule.timeIn", "job.schedule.timeOut"],
     },
+    // A safeguard only: no route sends a changed basic pay here since C7a (Edit
+    // Employee saves no pay; a pay changes only through an approved pay change request,
+    // which keeps its own record). Kept so a pay that ever changed in an edit would
+    // still be named, never shown.
     { label: "basic pay", paths: ["job.basicPay"] },
   ],
   // { account }: an Admin account, as Settings > Admins edits it

@@ -64,7 +64,8 @@ const PAGES = [
   { key: "employees", label: "Employees", role: "Admin", adminDefault: true },
   // Pay Changes (routes/payChanges.js, pay change approval decided a): sending,
   // cancelling and answering pay change requests, only for the Admin's pay list. Not in
-  // the HR set. Its page comes with PR C6; "Change basic pay" on a profile also needs
+  // the HR set. Its page is Pay Changes (pages/AdminPage/PayChanges.jsx, C6); "Change
+  // basic pay" or "Set basic pay" on a profile also needs
   // "employees", and the 13th month effect also needs "thirteenth-month".
   { key: "pay-changes", label: "Pay Changes", role: "Admin" },
   { key: "deductions", label: "Deductions", role: "Admin" },

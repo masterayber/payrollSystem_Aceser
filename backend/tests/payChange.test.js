@@ -2850,7 +2850,8 @@ describe("the saved records (in-memory database)", () => {
       "userId",
     ]);
 
-    // Today's save (routes/employee.js) does the same
+    // An old Edit Employee save (before C7a; Edit Employee saves no pay now) wrote its
+    // record this way: an upsert with none of the new fields
     await BasicPayChange.findOneAndUpdate(
       { userId, effectiveFrom: day("2026-12-01") },
       { $set: { amount: 5, changedBy: main._id, changedAt: NOW } },

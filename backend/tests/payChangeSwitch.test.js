@@ -6,7 +6,8 @@
 //   wordings; nothing of that edit is saved
 // - SW2: the same amount, in any spelling, is ignored; the other fields save
 // - SW3: a blank pay: FP1's refusal for a pay on record; ignored otherwise, and the
-//   stored figure is not overwritten
+//   stored figure is not overwritten. Since the Friday batch G3 (Dec 18, decision 8) a
+//   pay of only spaces or tabs is blank too (it was read as 0 and ignored)
 // - SW4: Edit Employee never clears "Pay needs an update"; only a final approval does
 // - SW5: Edit Employee writes no pay history record; payChangesToRecord is gone
 // - SW6: where the refusal sits among the others
@@ -55,7 +56,18 @@ const PayChangeRequest = require("../models/payChangeRequest");
 const BasicPayChange = require("../models/basicPayChange");
 const basicPayHistory = require("../utils/basicPayHistory");
 const thirteenthModule = require("../utils/thirteenthMonth");
-const { MESSAGES, editPayRefusal } = require("../utils/payChange");
+const {
+  MESSAGES,
+  editPayRefusal,
+  removesPayOnRecord,
+  readAmount,
+  isBlank,
+} = require("../utils/payChange");
+const {
+  BASIC_PAY_REQUIRED,
+  checkJobDetails,
+  checkNewEmployeeJob,
+} = require("../utils/jobDetails");
 const {
   FIRST_PAY_REASON,
   FIRST_PAY_NOT_SAVED,
@@ -249,6 +261,54 @@ describe("editPayRefusal (utils/payChange.js)", () => {
     for (const text of [MESSAGES.editChangesPay, MESSAGES.editSetsPay]) {
       expect(text).not.toMatch(/₱|\d/);
     }
+  });
+});
+
+// ---- Friday batch G3: one reading of a basic pay (items 7 and 9) ----
+
+describe("the basic pay reading shared by utils/jobDetails.js and utils/payChange.js", () => {
+  const angelica = { basicPay: 22000 };
+  const signUp = { basicPay: 0, payNotSet: true };
+
+  it("item 7: a pay of only spaces or tabs is blank on Edit Employee, as \"\" is (null, not 0)", () => {
+    for (const basicPay of ["", null, "   ", "\t", " \t "]) {
+      expect(checkJobDetails({ basicPay })).toEqual({ fields: { basicPay: null } });
+    }
+    // So FP1 answers it for a pay on record, and lets it through for none yet
+    const sent = checkJobDetails({ basicPay: "   " }).fields.basicPay;
+    expect(removesPayOnRecord(sent, angelica)).toBe(true);
+    for (const savedJob of [signUp, { basicPay: null }, {}]) {
+      expect(removesPayOnRecord(sent, savedJob)).toBe(false);
+    }
+  });
+
+  it("item 7: only the pay changes; a date of only spaces is still not a valid date, and a pay keeps its reading", () => {
+    expect(checkJobDetails({ regularizationDate: "  " })).toEqual({
+      error: "Date of regularization must be a valid date.",
+    });
+    expect(checkJobDetails({ basicPay: " 25000 " })).toEqual({ fields: { basicPay: 25000 } });
+    expect(checkJobDetails({ basicPay: "0" })).toEqual({ fields: { basicPay: 0 } });
+    expect(checkJobDetails({ basicPay: "abc" }).error).toMatch(/Basic pay/);
+  });
+
+  it("item 9: Add Employee reads its pay with payChange.js's readAmount and isBlank", () => {
+    for (const basicPay of [20000, "20000", " 25000 ", "25000.50", 25000.55, "0.01"]) {
+      expect(checkNewEmployeeJob({ basicPay }).amount).toBe(readAmount(basicPay));
+    }
+    for (const basicPay of [undefined, null, "", "   ", "\t"]) {
+      expect(isBlank(basicPay)).toBe(true);
+      expect(checkNewEmployeeJob({ basicPay })).toEqual({ error: BASIC_PAY_REQUIRED });
+    }
+    for (const basicPay of ["abc", "1e4", "25,000", "25000.555", 25000.555, 0, "-1"]) {
+      expect(checkNewEmployeeJob({ basicPay })).toEqual({ error: MESSAGES.amount });
+    }
+  });
+
+  it("item 9: jobDetails.js keeps no copy of the reading or the blank check", () => {
+    const source = fs.readFileSync(path.join(__dirname, "../utils/jobDetails.js"), "utf8");
+    expect(source).not.toContain("const readPay");
+    expect(source).not.toContain("const isBlankPay");
+    expect(source).not.toContain("\\.\\d{1,2}");
   });
 });
 
@@ -521,15 +581,51 @@ describe("through the routes", () => {
       },
     );
 
-    it("SW3: a pay of spaces only is ignored too, and never becomes a saved 0", async () => {
-      const [angelicaBefore, solBefore] = [await jobOf(db.angelica), await jobOf(db.sol)];
+    // Friday batch G3, item 7 (decision 8, overrules C7a choice 5): a pay of only spaces
+    // or tabs is blank, the same as "" (it used to be read as 0 and ignored)
+    it.each([["   "], ["\t"], [" \t "]])(
+      "SW3: a pay of %p for a pay on record is FP1's refusal, and nothing of that edit is saved",
+      async (basicPay) => {
+        const before = await recordOf(db.angelica);
 
-      expect((await edit(db.angelica, { basicPay: "   ", designation: "Site" })).status).toBe(200);
-      expect((await edit(db.sol, { basicPay: "   ", designation: "Site" })).status).toBe(200);
+        for (const by of [boss, rhea]) {
+          const res = await edit(db.angelica, { basicPay, designation: "Site" }, by);
+          expect(refused(res)).toEqual([400, ON_RECORD]);
+        }
 
-      expect(await jobOf(db.angelica)).toEqual({ ...angelicaBefore, designation: "Site" });
-      expect((await jobOf(db.angelica)).basicPay).toBe(22000);
-      expect(await jobOf(db.sol)).toEqual({ ...solBefore, designation: "Site" });
+        expect(await recordOf(db.angelica)).toEqual(before);
+        expect((await jobOf(db.angelica)).designation).not.toBe("Site");
+        expect((await jobOf(db.angelica)).basicPay).toBe(22000);
+        await expectNothingWritten();
+      },
+    );
+
+    it.each([["   "], ["\t"]])(
+      "SW3: a pay of %p for someone with no pay yet is still ignored: the other fields save, the pay and the badge stay",
+      async (basicPay) => {
+        const [solBefore, quinBefore] = [await jobOf(db.sol), await jobOf(db.quin)];
+
+        expect((await edit(db.sol, { basicPay, designation: "Site" })).status).toBe(200);
+        expect((await edit(db.quin, { basicPay, designation: "Site" }, rhea)).status).toBe(200);
+
+        expect(await jobOf(db.sol)).toEqual({ ...solBefore, designation: "Site" });
+        expect(await jobOf(db.sol)).toMatchObject({ basicPay: 0, payNotSet: true });
+        expect(await jobOf(db.quin)).toEqual({ ...quinBefore, designation: "Site" });
+        expect((await jobOf(db.quin)).basicPay).toBeNull();
+        expect(await BasicPayChange.countDocuments()).toBe(0);
+        expect(await PayChangeRequest.countDocuments()).toBe(0);
+      },
+    );
+
+    it("SW3: an Admin who can't see the pay sends spaces: dropped as not sent, the edit saves (the hidden pay is not given away)", async () => {
+      // Carlo (₱24,000) is not on Rhea's pay list
+      const before = await jobOf(db.carlo);
+
+      const res = await edit(db.carlo, { basicPay: "   ", designation: "Site" }, rhea);
+
+      expect(res.status).toBe(200);
+      expect(await jobOf(db.carlo)).toEqual({ ...before, designation: "Site" });
+      expect((await jobOf(db.carlo)).basicPay).toBe(24000);
       expect(await BasicPayChange.countDocuments()).toBe(0);
     });
   });
@@ -1076,6 +1172,12 @@ describe("through the routes", () => {
         expectSent(await add({ basicPay: "25000.50" }));
         const [one] = await requestsOf(await nina());
         expect(one.amount).toBe(25000.5);
+      });
+
+      it("AE3 (G3, item 9): spaces around the amount are still allowed after the shared reading", async () => {
+        expectSent(await add({ basicPay: " 25000 " }));
+        const [one] = await requestsOf(await nina());
+        expect(one.amount).toBe(25000);
       });
 
       it("AE3 (PC1): a new Vice President's first pay goes to the President only", async () => {

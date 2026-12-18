@@ -1877,7 +1877,7 @@ describe("GET /api/admins/activity", () => {
   describe("rule 15: the reply", () => {
     it("gives each entry as id, at, by, action, label, group, targetName, changed and note; own entries with you: true; no role anywhere", async () => {
       const mine = await seed(boss, "2026-11-16T01:00:00Z", {
-        changed: ["basic pay"],
+        changed: ["position"],
       });
       const hers = await seed(rhea, "2026-11-16T01:10:00Z", {
         action: "employee.resign",
@@ -1909,7 +1909,7 @@ describe("GET /api/admins/activity", () => {
             label: "Edited employee",
             group: "employees",
             targetName: "Angelica Ramos (AC-008)",
-            changed: ["basic pay"],
+            changed: ["position"],
             note: "",
           },
         ],
@@ -2142,7 +2142,7 @@ describe("GET /api/admins/activity", () => {
   describe("rule 10: the log is read-only", () => {
     it("PUT, PATCH and DELETE on the log and on one entry answer 404, and the entry stays as it was", async () => {
       const entry = await seed(rhea, "2026-11-16T01:00:00Z", {
-        changed: ["basic pay"],
+        changed: ["position"],
       });
       const before = await ActivityLog.findById(entry._id).lean();
 
