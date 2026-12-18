@@ -239,7 +239,8 @@
   height: 16px;
 }
 
-/* The profile menu: the full name, Settings and Log Out in a small white panel */
+/* The profile menu: the full name, Settings and Log Out in a small white panel, all
+   three centred (SA4 choice 4, Ayber 2026-12-18) */
 .ui-v2 .dropdown-overlay {
   align-items: stretch;
   gap: var(--ui-space-1);
@@ -263,6 +264,7 @@
   color: var(--ui-text);
   font-size: var(--ui-text-md);
   font-weight: var(--ui-weight-semibold);
+  text-align: center;
 }
 
 .ui-v2 .dropdown-overlay .dropdown-item {
@@ -272,7 +274,7 @@
   color: var(--ui-text);
   font-size: var(--ui-text-md);
   font-weight: var(--ui-weight-medium);
-  text-align: left;
+  text-align: center;
 }
 
 .ui-v2 .dropdown-overlay .dropdown-item:hover {
@@ -539,6 +541,19 @@
   flex: none;
   width: 20px;
   height: 20px;
+}
+
+/* A reload could not reopen the seen person: the same strip's place on the Admin
+   Dashboard, holding only the red feedback box */
+.ui-v2.view-as-bar.view-as-ended {
+  padding-bottom: 0;
+  border-bottom: 0;
+  background: none;
+}
+
+.ui-v2.view-as-ended .feedback-message {
+  flex: 1 1 auto;
+  margin: 0;
 }
 
 /* The page sits right under the strip, not under the top bar */

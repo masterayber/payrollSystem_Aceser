@@ -6,6 +6,14 @@ import {
   isDatabaseDownError,
   sessionEndReason,
 } from "../utils/session";
+import {
+  clearViewAs,
+  readViewAs,
+  saveViewAs,
+  viewAsPath,
+  viewAsRestoreNotice,
+  viewAsToRestore,
+} from "../utils/viewAs";
 
 const INACTIVITY_LIMIT = 60 * 60 * 1000;
 const ACTIVITY_EVENTS = [
@@ -26,16 +34,32 @@ export const UserProvider = ({ children }) => {
   // that message instead of the page, and the sign-in is kept for a reload
   const [databaseDown, setDatabaseDown] = useState(false);
   // See as employee (SA4, utils/viewAs.js): { user, returnTo } while the main account
-  // looks at an employee's own pages, else null. Kept in this tab's memory only, never
-  // in storage, so a reload, a sign-out or a new sign-in ends it.
+  // looks at an employee's own pages, else null. The person is kept in memory only; this
+  // tab's sessionStorage keeps just their id and returnTo, so a reload on one of the six
+  // pages reads them again. A sign-out, a new sign-in or Back to admin ends it.
   const [viewAs, setViewAs] = useState(null);
+  // A reload while seeing: true until the kept person is read again or dropped, so the
+  // page guard waits (PageLoading) instead of sending the page to the Admin Dashboard
+  const [restoringViewAs, setRestoringViewAs] = useState(
+    () => readViewAs() !== null,
+  );
+  // { text, path } when that re-read failed: MainLayout shows the text in a red box on
+  // that page (the Admin Dashboard) and drops it once another page opens
+  const [viewAsNotice, setViewAsNotice] = useState(null);
 
   const startViewAs = useCallback((user, returnTo) => {
     if (!user?._id) return;
+    saveViewAs(String(user._id), returnTo);
+    setViewAsNotice(null);
     setViewAs({ user, returnTo });
   }, []);
 
-  const endViewAs = useCallback(() => setViewAs(null), []);
+  const endViewAs = useCallback(() => {
+    clearViewAs();
+    setViewAs(null);
+  }, []);
+
+  const clearViewAsNotice = useCallback(() => setViewAsNotice(null), []);
 
   // reason: "" (silent), "inactive", "roleChanged" or "accountInactive"
   // (see utils/session.js)
@@ -55,6 +79,7 @@ export const UserProvider = ({ children }) => {
   const setInitialUserData = useCallback((user) => {
     if (!user) return;
     setViewAs(null);
+    clearViewAs();
     setUserData(user);
     localStorage.setItem("userData", JSON.stringify(user));
     localStorage.setItem("lastActivity", Date.now().toString());
@@ -172,6 +197,51 @@ export const UserProvider = ({ children }) => {
     refreshUserData();
   }, [clearSession, refreshUserData]);
 
+  // After a reload, once the signed-in account is loaded: read the kept person again
+  // (only the main account, only on one of the six pages), else drop the key. A refusal
+  // or a failed read ends seeing-as; the guard then sends the page to the Admin
+  // Dashboard, which shows why. While the database is down the key stays for the next
+  // reload.
+  useEffect(() => {
+    if (!restoringViewAs || loading) return undefined;
+    if (databaseDown) {
+      setRestoringViewAs(false);
+      return undefined;
+    }
+
+    const kept = viewAsToRestore(
+      userData,
+      readViewAs(),
+      window.location.pathname,
+    );
+    if (!kept) {
+      clearViewAs();
+      setRestoringViewAs(false);
+      return undefined;
+    }
+
+    let current = true;
+    API.get(viewAsPath(kept.userId))
+      .then(({ data }) => {
+        if (!current) return;
+        if (!data?.user?._id) throw new Error("No user in the view-as reply");
+        setViewAs({ user: data.user, returnTo: kept.returnTo });
+      })
+      .catch((error) => {
+        if (!current) return;
+        console.error("Failed to reopen See as employee:", error);
+        clearViewAs();
+        setViewAsNotice(viewAsRestoreNotice(userData, error));
+      })
+      .finally(() => {
+        if (current) setRestoringViewAs(false);
+      });
+
+    return () => {
+      current = false;
+    };
+  }, [restoringViewAs, loading, databaseDown, userData]);
+
   useEffect(() => {
     const handleActivity = () => {
       if (!userData) return;
@@ -232,6 +302,9 @@ export const UserProvider = ({ children }) => {
         viewAs,
         startViewAs,
         endViewAs,
+        restoringViewAs,
+        viewAsNotice,
+        clearViewAsNotice,
       }}
     >
       {children}

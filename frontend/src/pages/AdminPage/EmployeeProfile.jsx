@@ -46,6 +46,7 @@ import {
   VIEW_AS_HOME,
   VIEW_AS_TEXT,
   canSeeAsEmployee,
+  viewAsPath,
 } from "../../utils/viewAs";
 import { UserContext } from "../../context/UserContext";
 import { EmployeeContext } from "../../context/EmployeeContext";
@@ -334,7 +335,7 @@ const EmployeeProfile = () => {
     setIsOpeningSeeAs(true);
     setErrorMessage("");
     try {
-      const { data } = await API.get(`/api/auth/view-as/${userId}`);
+      const { data } = await API.get(viewAsPath(userId));
       startTransition(() => {
         startViewAs(data.user, `/employees/${userId}`);
         navigate(VIEW_AS_HOME);
