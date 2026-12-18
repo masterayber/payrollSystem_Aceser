@@ -14,7 +14,8 @@ import {
 
 const MainLayout = ({ children }) => {
   const context = useContext(UserContext);
-  const { userData, viewAs, endViewAs } = context;
+  const { userData, viewAs, endViewAs, viewAsNotice, clearViewAsNotice } =
+    context;
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -27,6 +28,17 @@ const MainLayout = ({ children }) => {
   useEffect(() => {
     if (viewAs && !seeing) endViewAs();
   }, [viewAs, seeing, endViewAs]);
+
+  // A reload could not reopen the seen person: the red box shows on the page the guard
+  // sent the main account to (the Admin Dashboard), and goes once another page opens
+  const showNotice = Boolean(
+    viewAsNotice && location.pathname === viewAsNotice.path,
+  );
+  useEffect(() => {
+    if (viewAsNotice && location.pathname !== viewAsNotice.path) {
+      clearViewAsNotice();
+    }
+  }, [viewAsNotice, location.pathname, clearViewAsNotice]);
 
   // Back to the profile it was opened from. One transition with the page change (the
   // router changes pages in a transition), so the seen page never draws as the main
@@ -70,6 +82,15 @@ const MainLayout = ({ children }) => {
           <UserContext.Provider value={seenContextValue(context, viewAs.user)}>
             {children}
           </UserContext.Provider>
+        </div>
+      ) : showNotice ? (
+        <div className="view-as-page">
+          <div className="view-as-bar view-as-ended ui-v2">
+            <p className="feedback-message error" role="alert">
+              {viewAsNotice.text}
+            </p>
+          </div>
+          {children}
         </div>
       ) : (
         children

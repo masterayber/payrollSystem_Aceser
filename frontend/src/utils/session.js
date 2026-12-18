@@ -1,6 +1,7 @@
 // Ending a signed-in session. Shared by UserContext.clearSession and the API response
 // interceptor in api.js (which cannot use React context), so the storage keys, the
 // messages and the redirect live in one place.
+import { clearViewAs } from "./viewAs";
 
 export const ROLE_CHANGED_CODE = "ROLE_CHANGED";
 export const ROLE_CHANGED_MESSAGE =
@@ -125,6 +126,8 @@ export const endSession = (reason = "") => {
   localStorage.removeItem("token");
   localStorage.removeItem("userData");
   localStorage.removeItem("lastActivity");
+  // See as employee ends with the sign-in (it would otherwise reopen after the reload)
+  clearViewAs();
 
   // Shown in a yellow box on the sign-in page after the reload
   if (reason === "inactive") {

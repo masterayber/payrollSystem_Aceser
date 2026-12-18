@@ -14,12 +14,20 @@ import PageLoading from "./PageLoading/PageLoading";
 const INACTIVITY_LIMIT = 60 * 60 * 1000;
 
 const PrivateRoute = ({ children, allowedRoles, pageKey }) => {
-  const { userData, clearSession, loading, databaseDown, viewAs } =
-    useContext(UserContext);
+  const {
+    userData,
+    clearSession,
+    loading,
+    databaseDown,
+    viewAs,
+    restoringViewAs,
+  } = useContext(UserContext);
   const token = localStorage.getItem("token");
   const lastActivity = Number(localStorage.getItem("lastActivity"));
 
-  if (loading) {
+  // Also while a reload reads the seen person again (See as employee), so /filing is
+  // not sent to the Admin Dashboard first
+  if (loading || restoringViewAs) {
     return <PageLoading />;
   }
 

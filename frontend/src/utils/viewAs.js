@@ -2,9 +2,13 @@
 // 2(a), decided vii and viii, PR SA4). The main account opens an employee's own pages,
 // read only, from that person's profile:
 // - the person comes from GET /api/auth/view-as/:userId ({ user }, in /me's shape) and is
-//   kept in UserContext's memory only (`viewAs`), never in storage and never on the
-//   server: a page reload, a sign-out or Back to admin ends it; so does opening any page
-//   that is not one of the six below;
+//   kept in UserContext's memory (`viewAs`), never on the server. A page reload keeps it
+//   on the same page (SA4 choice 1, Ayber 2026-12-18): this tab's sessionStorage holds
+//   only the person's id and the profile to go back to (VIEW_AS_STORAGE_KEY), never
+//   their data, and after the reload UserContext reads the person again from the same
+//   route (viewAsToRestore says when). Back to admin, a sign-out, a new sign-in, or
+//   opening any page that is not one of the six below ends it and clears the key; so
+//   does a re-read the server refuses (the Admin Dashboard opens with a red box);
 // - the six pages read the person as `userData` (MainLayout gives them a UserContext
 //   value of their own, seenContextValue); the sidebar, the top bar and the route guard
 //   keep reading the signed-in main account;
@@ -12,7 +16,8 @@
 //   server refuses an admin account's filing saves anyway (403 ADMIN_NO_EMPLOYEE_RECORD).
 // One definition for the page list, the guard, the menu, the bar's words and the Filing
 // reads; backend/tests/viewAsScreen.test.js proves them.
-import { isSuperAdmin } from "./roles";
+import { homePath, isSuperAdmin } from "./roles";
+import { refusalText } from "./feedback";
 
 // The pages seen as the person, in menu order. Each one's route path and page key are
 // the same word. Approvals (the main account has its own) and Settings (decision 2) are
@@ -38,6 +43,10 @@ export const VIEW_AS_TEXT = {
   loadFailed: "Could not open this employee's pages. Please try again.",
   // Filing, seen as the person: the VL and SL cards could not be read
   creditsFailed: "Could not load the leave credits.",
+  // The Admin Dashboard's red box when a reload could not read the person again: these
+  // words, then the server's own ("Employee not found.") or restoreFailed
+  restoreEnded: "See as employee ended after the reload.",
+  restoreFailed: "Open the employee's profile and try again.",
 };
 
 // Only the main account has the button and the pages (never a plain Admin)
@@ -59,6 +68,91 @@ export const isSeeingAs = (userData, viewAs) =>
 // are drawn only then
 export const isSeeingPage = (userData, viewAs, pathname) =>
   isSeeingAs(userData, viewAs) && viewAsPageOf(pathname) !== null;
+
+// ---------- Surviving a page reload (SA4 choice 1) ----------
+// This tab's sessionStorage (gone when the tab closes) keeps { userId, returnTo } under
+// one key while seeing: the id to read the person again, and the profile Back to admin
+// opens. Storage can be blocked or full, so every read and write is guarded; without it
+// a reload simply ends seeing-as, as before.
+export const VIEW_AS_STORAGE_KEY = "viewAs";
+
+const tabStorage = () => globalThis.sessionStorage;
+
+// A path inside the portal ("/employees/64b..."), never another site ("//x.com")
+const isPortalPath = (value) =>
+  typeof value === "string" && value.startsWith("/") && !value.startsWith("//");
+
+export const saveViewAs = (userId, returnTo) => {
+  if (typeof userId !== "string" || !userId) return;
+  try {
+    tabStorage().setItem(
+      VIEW_AS_STORAGE_KEY,
+      JSON.stringify({
+        userId,
+        returnTo: isPortalPath(returnTo) ? returnTo : null,
+      }),
+    );
+  } catch {
+    // Storage unavailable: a reload ends seeing-as
+  }
+};
+
+// The kept { userId, returnTo }, or null when there is none or it is unreadable
+export const readViewAs = () => {
+  let stored = null;
+  try {
+    stored = tabStorage().getItem(VIEW_AS_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  if (!stored) return null;
+  try {
+    const kept = JSON.parse(stored);
+    if (!kept || typeof kept.userId !== "string" || !kept.userId) return null;
+    return {
+      userId: kept.userId,
+      returnTo: isPortalPath(kept.returnTo) ? kept.returnTo : null,
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const clearViewAs = () => {
+  try {
+    tabStorage().removeItem(VIEW_AS_STORAGE_KEY);
+  } catch {
+    // Storage unavailable: nothing was kept
+  }
+};
+
+// After a reload: the kept { userId, returnTo } to read again, or null to end seeing-as.
+// Only the main account, and only when the reloaded page is one of the six.
+export const viewAsToRestore = (userData, kept, pathname) => {
+  if (!canSeeAsEmployee(userData)) return null;
+  if (!kept?.userId) return null;
+  if (viewAsPageOf(pathname) === null) return null;
+  return kept;
+};
+
+// The read GET /api/auth/view-as/:userId (the profile button and the reload use it)
+export const viewAsPath = (userId) =>
+  `/api/auth/view-as/${encodeURIComponent(userId)}`;
+
+// The red box after a reload whose re-read failed: "See as employee ended after the
+// reload. Employee not found." (a refusal's own words; refusalText's for no reply, a
+// fixed line for a server fault)
+export const viewAsRestoreFailedText = (error) => {
+  const words = refusalText(error, VIEW_AS_TEXT.restoreFailed);
+  // The server's words may come without a full stop ("Employee not found")
+  return `${VIEW_AS_TEXT.restoreEnded} ${/[.!?]$/.test(words) ? words : `${words}.`}`;
+};
+
+// Where that red box shows: the home page the guard sends the main account to
+export const viewAsRestoreNotice = (userData, error) => ({
+  text: viewAsRestoreFailedText(error),
+  path: homePath(userData?.role),
+});
 
 // The person's name as their own pages draw it, else the username
 export const seenName = (user) => {
