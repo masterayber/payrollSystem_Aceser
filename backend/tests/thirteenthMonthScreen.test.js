@@ -5,17 +5,21 @@
 // No amount is computed here: the report below is a small fixed reply.
 // Pay change approval, PR C7a, rule SW8: the note on which basic pay the figures use
 // (`basisNote`) reads as decided q on the Reports card and in the sheet's cell A4, with
-// no date in it, whatever `payHistoryStart` the report carries.
+// no date in it. Friday Dec 18 batch, Group 1: the reply no longer carries
+// `payHistoryStart`, `basisNote()` takes no argument, and the PAY_AWAITING flag reads
+// "Pay awaiting approval" (decision 6).
 import fs from "fs";
 import path from "path";
 import XLSX from "xlsx-js-style";
 import {
   CUTOFF_NOTE,
+  FLAG_LABELS,
   PROJECTED_LEAD,
   PROJECTED_RULE,
   YEAR_END_NOTE,
   asOfNote,
   basisNote,
+  flagLabels,
   formatDateKey,
   projectedLegend,
 } from "../../frontend/src/utils/thirteenthMonth";
@@ -61,7 +65,6 @@ const cutoffs = [
 const report = {
   year: 2026,
   asOf: "2026-11-27",
-  payHistoryStart: "2026-11-01",
   cutoffs,
   rows: [
     {
@@ -208,7 +211,8 @@ describe("13th month sheet: the LEGEND lines and their order", () => {
 });
 
 describe("SW8: the 13th month note on which basic pay is used, as decided q, with no date", () => {
-  // The date the report carries (Nov 1, 2026 above), every way it could be written
+  // A date the old reply carried as `payHistoryStart`, every way it could be written
+  const OLD_DATE = "2026-11-04";
   const dateTexts = (key) => [
     key,
     formatDateKey(key),
@@ -222,47 +226,49 @@ describe("SW8: the 13th month note on which basic pay is used, as decided q, wit
       .filter((address) => typeof sheet[address].v === "string")
       .map((address) => [address, sheet[address].v]);
 
-  test("SW8: the shared note is the agreed sentence, whatever date it is given", () => {
-    ["2026-11-04", report.payHistoryStart, "", null, undefined].forEach(
-      (payHistoryStart) => {
-        expect(basisNote(payHistoryStart)).toBe(BASIS_SENTENCE);
-      },
-    );
+  test("SW8: basisNote() is the agreed sentence and takes no argument", () => {
     expect(basisNote()).toBe(BASIS_SENTENCE);
+    expect(basisNote.length).toBe(0);
   });
 
   test("SW8: the sentence holds no date: no figure, no bracket, no month", () => {
-    const note = basisNote("2026-11-04");
+    const note = basisNote();
     expect(note).not.toMatch(/\d/);
     expect(note).not.toMatch(/[()]/);
     expect(note).not.toMatch(
       /Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec/,
     );
-    dateTexts("2026-11-04").forEach((text) => {
-      expect(note).not.toContain(text);
-    });
   });
 
-  test("SW8: on the screen, the Reports card's note ends with the sentence and shows no pay history date", () => {
+  test("Group 1: the sample reply has no payHistoryStart (the server dropped it)", () => {
+    expect(report).not.toHaveProperty("payHistoryStart");
+  });
+
+  test("Group 1: the Reports card calls basisNote() with no argument and reads no payHistoryStart", () => {
     const screen = readSource("components/ThirteenthMonth/ThirteenthMonthReport.jsx");
+    expect(screen).toMatch(/basisNote\(\)/);
+    expect(screen).not.toMatch(/basisNote\([^)]/);
+    expect(screen).not.toMatch(/payHistoryStart/);
     // The card reads the shared text and does not type it again
-    expect(screen).toMatch(/basisNote\(/);
     expect(screen).not.toMatch(/Uses the approved basic pay/);
     expect(screen).not.toMatch(/pay changes started being recorded/);
+  });
 
+  test("Group 1: the sheet builder calls basisNote() with no argument and reads no payHistoryStart", () => {
+    const sheet = readSource("utils/reports/thirteenthMonth.js");
+    expect(sheet).toMatch(/basisNote\(\)/);
+    expect(sheet).not.toMatch(/basisNote\([^)]/);
+    expect(sheet).not.toMatch(/payHistoryStart/);
+    expect(sheet).not.toMatch(/Uses the approved basic pay/);
+    expect(sheet).not.toMatch(/pay changes started being recorded/);
+  });
+
+  test("SW8: the Reports card's note ends with the sentence", () => {
     // The card's note: as of, the cut-offs, then the basis, joined by a space
-    const note = [
-      asOfNote(report.asOf),
-      CUTOFF_NOTE,
-      basisNote(report.payHistoryStart),
-    ].join(" ");
+    const note = [asOfNote(report.asOf), CUTOFF_NOTE, basisNote()].join(" ");
     expect(note).toBe(
       `As of November 27, 2026. ${CUTOFF_NOTE} ${BASIS_SENTENCE}`,
     );
-    expect(note.endsWith(BASIS_SENTENCE)).toBe(true);
-    dateTexts(report.payHistoryStart).forEach((text) => {
-      expect(note).not.toContain(text);
-    });
   });
 
   test("SW8: in the Excel sheet, cell A4 is the sentence, under the as-of and cut-off notes", () => {
@@ -275,38 +281,60 @@ describe("SW8: the 13th month note on which basic pay is used, as decided q, wit
     expect(ws.A6.v).toBe("EMPLOYEE ID");
   });
 
-  test("SW8: no cell of the sheet shows the pay history date the report carries", () => {
-    expect(report.payHistoryStart).toBe("2026-11-01");
-    const cells = textCells(ws);
+  test("Group 1: a reply that still carries an old payHistoryStart shows it nowhere, and A4 is the sentence", () => {
+    const { ws: sheet } = ThirteenthMonthSheet({
+      ...report,
+      payHistoryStart: OLD_DATE,
+    });
+    expect(sheet.A4.v).toBe(BASIS_SENTENCE);
+    const cells = textCells(sheet);
     expect(cells.length).toBeGreaterThan(20);
-    dateTexts(report.payHistoryStart).forEach((text) => {
+    dateTexts(OLD_DATE).forEach((text) => {
       expect(cells.filter(([, value]) => value.includes(text))).toEqual([]);
     });
   });
 
-  test("SW8: cell A4 reads the same with another pay history date, or with none", () => {
-    [
-      { ...report, payHistoryStart: "2026-11-04" },
-      { ...report, payHistoryStart: undefined },
-    ].forEach((reply) => {
-      const { ws: sheet } = ThirteenthMonthSheet(reply);
-      expect(sheet.A4.v).toBe(BASIS_SENTENCE);
-      dateTexts("2026-11-04").forEach((text) => {
-        expect(
-          textCells(sheet).filter(([, value]) => value.includes(text)),
-        ).toEqual([]);
-      });
-    });
-  });
-
-  test("SW8: the old wording is gone, and the sheet builder reads the shared text", () => {
+  test("SW8: the old wording is gone from the shared text", () => {
     const shared = readSource("utils/thirteenthMonth.js");
     expect(shared).not.toMatch(/pay changes started being recorded/);
     expect(shared).not.toMatch(/basic pay on record for days before/);
+  });
+});
 
-    const sheet = readSource("utils/reports/thirteenthMonth.js");
-    expect(sheet).toMatch(/basisNote\(/);
-    expect(sheet).not.toMatch(/Uses the approved basic pay/);
-    expect(sheet).not.toMatch(/pay changes started being recorded/);
+describe("Group 1, decision 6: a first pay waiting for approval", () => {
+  test('FLAG_LABELS.PAY_AWAITING is "Pay awaiting approval"', () => {
+    expect(FLAG_LABELS.PAY_AWAITING).toBe("Pay awaiting approval");
+    expect(flagLabels(["PAY_AWAITING"])).toEqual(["Pay awaiting approval"]);
+  });
+
+  test('NO_BASIC_PAY still reads "Pay needs an update"', () => {
+    expect(flagLabels(["NO_BASIC_PAY"])).toEqual(["Pay needs an update"]);
+  });
+
+  test("the sheet's notes cell reads the label for a PAY_AWAITING row", () => {
+    const waiting = {
+      userId: "u3",
+      employeeId: "AC-003",
+      name: "Waiting Employee",
+      employmentType: "Probationary",
+      status: "Active",
+      startDate: "2026-11-16",
+      lastWorkingDay: "",
+      monthlyBasic: null,
+      cutoffs: [],
+      computed: null,
+      projected: null,
+      total: null,
+      flags: ["PAY_AWAITING"],
+    };
+    const { ws: sheet } = ThirteenthMonthSheet({
+      ...report,
+      rows: [...report.rows, waiting],
+      incomplete: 1,
+    });
+    const texts = Object.keys(sheet)
+      .filter((address) => !address.startsWith("!"))
+      .map((address) => sheet[address].v);
+    expect(texts).toContain("Pay awaiting approval");
   });
 });

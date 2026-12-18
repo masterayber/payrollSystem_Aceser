@@ -10,6 +10,8 @@ import {
   matchesEmployeeSearch,
   missingAddEmployeeFields,
   missingFieldsMessage,
+  onStaff,
+  hireDateKey,
 } from "../../frontend/src/utils/employees";
 import { isPayAmount, MESSAGES } from "../utils/payChange";
 
@@ -472,5 +474,86 @@ describe("S3: the Add Employee window", () => {
 
   test("raises no browser pop-up", () => {
     expect(modal).not.toMatch(/\b(alert|confirm|prompt)\(/);
+  });
+});
+
+describe("Group 1, decision 4: onStaff, the people on staff today", () => {
+  const TODAY = "2026-12-18";
+  const person = (id, extra = {}) => ({
+    employeeId: id,
+    status: "Active",
+    createdAt: "2026-01-05T01:00:00.000Z",
+    ...extra,
+  });
+  const ids = (list) => list.map((employee) => employee.employeeId);
+
+  test("a start date of 2027-07-05 is left out on 2026-12-18", () => {
+    const later = person("AC-101", { jobDescription: { startDate: "2027-07-05" } });
+    expect(onStaff([later], TODAY)).toEqual([]);
+  });
+
+  test("a start date of 2026-12-18 is counted on that day", () => {
+    const today = person("AC-102", { jobDescription: { startDate: "2026-12-18" } });
+    expect(ids(onStaff([today], TODAY))).toEqual(["AC-102"]);
+  });
+
+  test("a start date of 2026-12-19 is left out on 2026-12-18", () => {
+    const tomorrow = person("AC-103", { jobDescription: { startDate: "2026-12-19" } });
+    expect(onStaff([tomorrow], TODAY)).toEqual([]);
+  });
+
+  test("a Resigned person is left out, even one who started long ago", () => {
+    const resigned = person("AC-104", {
+      status: "Resigned",
+      jobDescription: { startDate: "2024-03-01", resignationDate: "2026-10-16" },
+    });
+    expect(onStaff([resigned], TODAY)).toEqual([]);
+  });
+
+  test("with no start date, it falls back to createdAt as hireDateKey does", () => {
+    const createdBefore = person("AC-105", { jobDescription: {} });
+    const createdAfter = person("AC-106", {
+      createdAt: "2027-01-04T01:00:00.000Z",
+    });
+    expect(hireDateKey(createdBefore)).toBe("2026-01-05");
+    expect(hireDateKey(createdAfter)).toBe("2027-01-04");
+    expect(ids(onStaff([createdBefore, createdAfter], TODAY))).toEqual([
+      "AC-105",
+    ]);
+  });
+
+  test("createdAt is read as a Manila day: 2026-12-18 16:30 UTC is Dec 19 in Manila", () => {
+    const lateNight = person("AC-107", { createdAt: "2026-12-18T16:30:00.000Z" });
+    expect(hireDateKey(lateNight)).toBe("2026-12-19");
+    expect(onStaff([lateNight], TODAY)).toEqual([]);
+  });
+
+  test("with neither a start date nor a createdAt, the person is counted", () => {
+    const noDates = { employeeId: "AC-108", status: "Active" };
+    expect(hireDateKey(noDates)).toBe("");
+    expect(ids(onStaff([noDates], TODAY))).toEqual(["AC-108"]);
+  });
+
+  test("a mixed list keeps the order and only the people on staff", () => {
+    const list = [
+      person("AC-001", { jobDescription: { startDate: "2024-01-08" } }),
+      person("AC-013", {
+        status: "Resigned",
+        jobDescription: { startDate: "2025-02-03", resignationDate: "2026-10-16" },
+      }),
+      person("AC-014", { jobDescription: { startDate: "2027-07-05" } }),
+      person("AC-009", { jobDescription: { startDate: "2026-08-03" } }),
+    ];
+    expect(ids(onStaff(list, TODAY))).toEqual(["AC-001", "AC-009"]);
+  });
+
+  test("the Reports page's first tile is \"Active employees\" and counts onStaff on Manila's today", () => {
+    const reports = fs.readFileSync(
+      path.join(__dirname, "..", "..", "frontend", "src", "pages", "AdminPage", "Reports.jsx"),
+      "utf8",
+    );
+    expect(reports).toContain('<div className="data-title">Active employees</div>');
+    expect(reports).toContain("onStaff(employeeData, manilaToday()).length");
+    expect(reports).not.toMatch(/activeOnly\(employeeData\)\.length/);
   });
 });

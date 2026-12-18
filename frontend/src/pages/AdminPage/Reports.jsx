@@ -3,7 +3,7 @@ import XLSX from "xlsx-js-style";
 import { EmployeeContext } from "../../context/EmployeeContext";
 import { UserContext } from "../../context/UserContext";
 import { canSeeThirteenthMonth } from "../../utils/pageAccess";
-import { activeOnly, isPastLastWorkingDay } from "../../utils/employees";
+import { isPastLastWorkingDay, onStaff } from "../../utils/employees";
 import Dropdown from "../../components/Dropdown/Dropdown";
 import ThirteenthMonthReport from "../../components/ThirteenthMonth/ThirteenthMonthReport";
 import "../../styles/AdminCSS/Reports.css";
@@ -14,7 +14,7 @@ import {
   getDateRange,
   getFormattedDateRange,
 } from "../../utils/reports/reportHelpers";
-import { getCutoffOptions } from "../../utils/cutoff";
+import { getCutoffOptions, manilaToday } from "../../utils/cutoff";
 import { AttendanceSheet } from "../../utils/reports/attendanceSheet";
 import { LeaveSheet } from "../../utils/reports/leave";
 import { LateSheet } from "../../utils/reports/late";
@@ -144,9 +144,9 @@ const Reports = () => {
       <div className="data-card-container reports-summary-grid">
         <div className="data-card reports-metric-card">
           <div className="message-container">
-            <div className="data-title">Employees</div>
+            <div className="data-title">Active employees</div>
             <span className="data-value">
-              {activeOnly(employeeData).length}
+              {onStaff(employeeData, manilaToday()).length}
             </span>
           </div>
         </div>
