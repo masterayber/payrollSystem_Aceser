@@ -35,8 +35,12 @@ const settingsSchema = new mongoose.Schema({
         min: 0,
         default: null,
       },
-      // "Pay needs an update": true for a self sign-up, which starts on a basic pay
-      // of 0, until someone who can see the pay saves one through Edit Employee.
+      // "Pay needs an update": true while a person's first pay is not set: a self
+      // sign-up (starts on a basic pay of 0) and an employee added by an admin (no
+      // basic pay; the typed one is sent for approval). Only a pay change request sets
+      // a pay: the flag clears when the first pay's final approval is in force
+      // (utils/payChangeRecords.js, or schedulers/payScheduler.js for a later
+      // effectivity date). Edit Employee never saves a pay or clears the flag (C7a).
       // Replies also show the flag when basicPay is null (utils/payVisibility.js
       // withPayFlag).
       payNotSet: {

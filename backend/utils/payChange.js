@@ -173,7 +173,9 @@ const isPayAmount = (value) =>
   Number.isSafeInteger(toCentavos(value)) &&
   toCentavos(value) / 100 === value;
 
-// An amount as sent: a number, or the digits typed in a box; NaN for anything else
+// An amount as sent: a number, or the digits typed in a box (spaces around them
+// allowed); NaN for anything else. Add Employee reads its basic pay with this too
+// (utils/jobDetails.js), so an amount that passes there passes here.
 const readAmount = (value) => {
   if (typeof value === "number") return value;
   return typeof value === "string" && /^\d+(\.\d{1,2})?$/.test(value.trim())
@@ -181,6 +183,8 @@ const readAmount = (value) => {
     : NaN;
 };
 
+// Missing, null, "" and spaces (or tabs) only: nothing entered. Also the blank check of
+// a basic pay sent to Add Employee or Edit Employee (utils/jobDetails.js).
 const isBlank = (value) =>
   value === undefined ||
   value === null ||
@@ -1299,6 +1303,8 @@ module.exports = {
   DELETED_REASON,
   stageInSentence,
   isPayAmount,
+  readAmount,
+  isBlank,
   addMonthsKey,
   payKind,
   percentChange,

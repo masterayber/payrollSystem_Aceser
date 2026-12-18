@@ -1,12 +1,19 @@
 // Checks the basic pay, VL opening balance and regularization date an admin sends for an employee's job.
 // `body` is the request body; `current` is the saved job description ({} for a new
 // employee). Returns { error } or { fields } with only the fields that were sent,
-// cleaned up ("" or null clears a field).
+// cleaned up ("" or null clears a field). A basic pay of only spaces (or tabs) is blank
+// too, the same blank check as a pay change's (isBlank in utils/payChange.js): it comes
+// back as null, so Edit Employee refuses it for a pay on record (FP1).
 // Add Employee (checkNewEmployeeJob, C7b) reads its basic pay by the pay change rule
 // instead: more than 0, at most 2 decimals, never rounded. That pay is sent for approval,
 // never saved on the job.
 
-const { MESSAGES: PAY_MESSAGES, isPayAmount } = require("./payChange");
+const {
+  MESSAGES: PAY_MESSAGES,
+  isPayAmount,
+  readAmount,
+  isBlank: isBlankPay,
+} = require("./payChange");
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -27,7 +34,7 @@ const checkJobDetails = (body, current = {}) => {
   const fields = {};
 
   if (body.basicPay !== undefined) {
-    if (isEmpty(body.basicPay)) {
+    if (isBlankPay(body.basicPay)) {
       fields.basicPay = null;
     } else {
       const pay = Number(body.basicPay);
@@ -95,31 +102,17 @@ const checkJobDetails = (body, current = {}) => {
 
 const BASIC_PAY_REQUIRED = "Basic pay is required.";
 
-// Missing, null, "" and spaces only: no basic pay entered
-const isBlankPay = (value) =>
-  value === undefined ||
-  value === null ||
-  (typeof value === "string" && value.trim() === "");
-
-// A basic pay as typed: a number, or digits with up to 2 decimals (spaces around them
-// allowed); NaN for anything else. The same reading as a pay change request's amount
-// (readAmount in utils/payChange.js), so an amount that passes here passes there too.
-const readPay = (value) => {
-  if (typeof value === "number") return value;
-  return typeof value === "string" && /^\d+(\.\d{1,2})?$/.test(value.trim())
-    ? Number(value.trim())
-    : NaN;
-};
-
 // Add Employee (C7b, AE1): the basic pay must be entered, whoever adds the employee, and
 // be a pay change's amount: more than 0, at most 2 decimals, never rounded ("Enter a
 // basic pay of more than ₱0, with no more than 2 decimals."; 0, -1, "abc" and 25000.555
-// are refused). Then the usual job checks, without the pay. Returns { error }, or
+// are refused). It is read and blank-checked exactly as a pay change request's amount
+// (readAmount and isBlank in utils/payChange.js), so an amount that passes here passes
+// there too. Then the usual job checks, without the pay. Returns { error }, or
 // { fields, amount }: `fields` as checkJobDetails (never a basic pay: the new account is
 // saved with none) and `amount` the pay to send for approval, as a number.
 const checkNewEmployeeJob = (body) => {
   if (isBlankPay(body?.basicPay)) return { error: BASIC_PAY_REQUIRED };
-  const amount = readPay(body.basicPay);
+  const amount = readAmount(body.basicPay);
   if (!isPayAmount(amount)) return { error: PAY_MESSAGES.amount };
   const job = checkJobDetails({ ...body, basicPay: undefined });
   return job.error ? job : { fields: job.fields, amount };
