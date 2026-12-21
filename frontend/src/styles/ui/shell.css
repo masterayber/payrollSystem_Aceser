@@ -286,6 +286,228 @@
   margin-top: var(--ui-space-1);
 }
 
+/* ---------- The notification bell (PR N2) ----------
+   NotificationBell.jsx, left of the first name: a 44 px bell button with the count in a
+   small red circle (none at 0, "9+" above 9). Its panel drops under the bar at the
+   right, 360 px wide, with "Waiting on you" and "Updates"; on a phone it runs the
+   screen's full width under the bar (the end of this section). */
+
+.ui-v2 .notification-bell {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ui-v2 .notification-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ui-text-muted);
+  cursor: pointer;
+}
+
+.ui-v2 .notification-toggle:hover,
+.ui-v2 .notification-toggle[aria-expanded="true"] {
+  background-color: var(--ui-neutral-bg);
+  color: var(--ui-text);
+}
+
+/* The red circle with white numbers, over the bell's top right */
+.ui-v2 .notification-badge {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 2px solid var(--ui-surface);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-danger);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: var(--ui-weight-bold);
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+/* The panel: fixed under the bar, so it lines up with the bar's right edge whatever
+   the name's length; it scrolls inside when it is taller than the screen */
+.ui-v2 .notification-panel {
+  position: fixed;
+  top: calc(var(--ui-topbar-height) + var(--ui-space-1));
+  right: var(--ui-space-6);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  width: 360px;
+  max-width: calc(100vw - 2 * var(--ui-space-4));
+  max-height: calc(100vh - var(--ui-topbar-height) - 2 * var(--ui-space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ui-space-2);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-md);
+  text-align: left;
+}
+
+.ui-v2 .notification-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ui-v2 .notification-section + .notification-section {
+  padding-top: var(--ui-space-2);
+  border-top: 1px solid var(--ui-border);
+}
+
+.ui-v2 .notification-panel .notification-heading {
+  margin: 0;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: 0.04em;
+  line-height: var(--ui-leading-text);
+  text-transform: uppercase;
+}
+
+.ui-v2 .notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row: count or dot, then the words (and an update's time under them). The words
+   wrap; nothing is cut off. */
+.ui-v2 .notification-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2);
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-regular);
+  line-height: var(--ui-leading-text);
+  text-decoration: none;
+}
+
+/* Not the underlined navy of other links: the whole row is the target */
+.ui-v2 a.notification-row:hover {
+  background-color: var(--ui-neutral-bg);
+  color: var(--ui-text);
+  text-decoration: none;
+}
+
+/* The ring inside the row: the panel scrolls, so a ring outside it would be cut off */
+.ui-v2 a.notification-row:focus-visible {
+  outline: var(--ui-focus-ring-width) solid var(--ui-focus);
+  outline-offset: calc(-1 * var(--ui-focus-ring-width));
+}
+
+/* The index.css phone rule for the first name (".user-header p") doesn't reach the
+   panel: its words are spans, and the empty text sets its own */
+.ui-v2 .notification-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ui-v2 .notification-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ui-v2 .notification-time {
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-sm);
+}
+
+/* An update's dot: kept in place on every row so the words line up; filled navy only
+   while unread (it stays until the panel closes) */
+.ui-v2 .notification-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin: 7px 2px 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.ui-v2 .notification-update.unread .notification-dot {
+  background: var(--ui-primary);
+}
+
+.ui-v2 .notification-update.unread .notification-text {
+  font-weight: var(--ui-weight-semibold);
+}
+
+.ui-v2 .notification-panel .notification-empty {
+  max-width: none;
+  margin: 0;
+  padding: var(--ui-space-4) var(--ui-space-3);
+  overflow: visible;
+  white-space: normal;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-regular);
+  text-align: center;
+}
+
+/* Words for a screen reader only ("New: " before an unread update) */
+.ui-v2 .notification-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 1024px) {
+  .ui-v2 .notification-panel {
+    right: var(--ui-space-5);
+  }
+}
+
+/* Phone: the panel is the screen's full width, right under the bar, and as tall as
+   the room under it */
+@media (max-width: 768px) {
+  .ui-v2 .notification-panel {
+    top: var(--ui-topbar-height);
+    right: 0;
+    left: 0;
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - var(--ui-topbar-height));
+    border-width: 0 0 1px;
+    border-radius: 0;
+    box-shadow: var(--ui-shadow-lg);
+  }
+
+  .ui-v2 .notification-row {
+    min-height: 44px;
+  }
+}
+
 /* ---------- The logo block stays, only the list scrolls ----------
    With HR and Logistics both open the menu is taller than the screen. The sidebar
    itself doesn't scroll (that took the logo block with it); the item list does, with

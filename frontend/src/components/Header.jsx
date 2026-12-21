@@ -1,7 +1,8 @@
-import { useEffect, useState, useRef, useContext } from "react";
+import { useCallback, useEffect, useState, useRef, useContext } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { UserContext } from "../context/UserContext";
 import ProfilePhoto from "./ProfilePhoto/ProfilePhoto";
+import NotificationBell from "./NotificationBell/NotificationBell";
 import { IconCircleArrowUp, IconCircleArrowDown } from "@tabler/icons-react";
 import PropTypes from "prop-types";
 import { isAdminRole } from "../utils/roles";
@@ -32,10 +33,23 @@ function Header({ role, seeing = false }) {
   const dropdownRef = useRef(null);
   const toggleRef = useRef(null);
 
+  // The notification bell's panel (PR N2). Opening it closes the profile menu, and
+  // opening the profile menu closes it (choice h).
+  const [showBell, setShowBell] = useState(false);
+
   const toggleDropDown = (event) => {
     event.stopPropagation();
+    setShowBell(false);
     setShowDropDown((prev) => !prev);
   };
+
+  const toggleBell = (event) => {
+    event.stopPropagation();
+    setShowDropDown(false);
+    setShowBell((prev) => !prev);
+  };
+
+  const closeBell = useCallback(() => setShowBell(false), []);
 
   const handleClickOutside = (event) => {
     if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
@@ -194,6 +208,14 @@ function Header({ role, seeing = false }) {
           </div>
         ))}
       <div className="user-header">
+        {/* The bell is the signed-in account's own, also while seeing as an employee
+            (choice a): it reads with the account's own sign-in, and nothing about the
+            seen person goes with it */}
+        <NotificationBell
+          open={showBell}
+          onToggle={toggleBell}
+          onClose={closeBell}
+        />
         <p>{accountFirstName(userData)}</p>
         <div className="icon-count">
           <button

@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import API from "../../api";
 import { UserContext } from "../../context/UserContext";
 import { EmployeeContext } from "../../context/EmployeeContext";
@@ -11,6 +11,7 @@ import PayChangeModal from "../../components/Modals/PayChange/PayChangeModal";
 import DecidePayChangeModal from "../../components/Modals/PayChange/DecidePayChangeModal";
 import { manilaToday } from "../../utils/cutoff";
 import { refusalText } from "../../utils/feedback";
+import { payChangesTabFromAddress } from "../../utils/notifications";
 import {
   PAY_ACTIONS,
   PAY_TEXT,
@@ -158,6 +159,7 @@ const PayChanges = () => {
   const { reloadEmployees } = useContext(EmployeeContext);
   const role = userData?.role;
   const today = manilaToday();
+  const location = useLocation();
 
   const [lists, setLists] = useState(EMPTY_LISTS);
   // Which lists were asked for at least once (after an action every one reloads), which
@@ -180,6 +182,21 @@ const PayChanges = () => {
   // Edit and resend is loading the person's card
   const [isOpening, setIsOpening] = useState(false);
   const [doneMessage, setDoneMessage] = useState("");
+  // Choice i (the bell's rows): the tab named in the address (`?tab=returned`) when this
+  // account has it, picked as a tab click does; the opening tab (P3) then keeps it. No
+  // tab, or one it lacks, keeps the tab showing (on opening: P3 as before). Read once
+  // per history entry (`location.key`), while rendering, so the page never shows the
+  // wrong tab first; a bell row for another tab while the page is open is a new entry,
+  // though the route doesn't open the page again.
+  const [addressReadFor, setAddressReadFor] = useState(null);
+  if (addressReadFor !== location.key) {
+    setAddressReadFor(location.key);
+    const addressTab = payChangesTabFromAddress(location.search, { role });
+    if (addressTab) {
+      setActionError("");
+      setSelectedTab(addressTab);
+    }
+  }
 
   // The sidebar's count (decision 1(a)): the numbers of the sign-in and /me replies
   const refreshCounts = useCallback(
