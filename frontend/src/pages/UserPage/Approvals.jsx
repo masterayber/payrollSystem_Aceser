@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useState } from "react";
 import ReactDOM from "react-dom";
 import PropTypes from "prop-types";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import API from "../../api";
 import { UserContext } from "../../context/UserContext";
 import StepTrail from "../../components/Filing/StepTrail";
@@ -10,6 +10,7 @@ import DecidePayChangeModal from "../../components/Modals/PayChange/DecidePayCha
 import { formatDate } from "../../utils/dateFormatter";
 import { refusalText } from "../../utils/feedback";
 import { homePath } from "../../utils/roles";
+import { approvalsTabFromAddress } from "../../utils/notifications";
 import {
   APPROVALS_TEXT,
   APPROVAL_TABS,
@@ -275,8 +276,21 @@ const Approvals = () => {
   const mainAccount = isMainAccountView(userData);
   const decidesPay = showsPayTab(userData);
 
+  const location = useLocation();
+
   const [lists, setLists] = useState({ leave: [], overtime: [] });
   const [selectedTab, setSelectedTab] = useState(APPROVAL_TABS[0].key);
+  // Choice i (the bell's rows): the tab named in the address (`?tab=overtime`) when this
+  // account has it; no tab, or one it lacks, keeps the tab showing (Leave on opening).
+  // Read once per history entry (`location.key`), while rendering, so the page never
+  // shows the wrong tab first; a bell row for another tab while the page is open is a
+  // new entry, though the route doesn't open the page again.
+  const [addressReadFor, setAddressReadFor] = useState(null);
+  if (addressReadFor !== location.key) {
+    setAddressReadFor(location.key);
+    const addressTab = approvalsTabFromAddress(location.search, userData);
+    if (addressTab) setSelectedTab(addressTab);
+  }
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
