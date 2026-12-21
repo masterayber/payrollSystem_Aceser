@@ -64,6 +64,7 @@ const {
   namesSomeone,
   adminFilingRefusal,
 } = require("../utils/viewAs");
+const { filingUpdate, storeUpdate } = require("../utils/notifications");
 
 const router = express.Router();
 
@@ -867,6 +868,11 @@ const decideRoute = (kind) => async (req, res) => {
         );
       }
     }
+
+    // The filer's notification bell (rule 1): one update once the filing is Approved or
+    // Disapproved, none for a middle step. It never fails the decision: storeUpdate only
+    // logs its own errors.
+    await storeUpdate(filingUpdate(kind, app, req.currentUser._id));
 
     // The Approvals page: where the chain stands. The Filing page: the filing, as today,
     // and an activity log entry.

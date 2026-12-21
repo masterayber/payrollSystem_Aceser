@@ -8,6 +8,7 @@
 // - who sees the Approvals page (`approves`, decision 10; always the main account)
 // - what the screens read of a filing: its step trail with names, the step it waits
 //   on and who can decide it (the Approvals page, the Filing lists, the filer's own)
+// - the notification bell's counts of the filings waiting (approvalCounts)
 // - the reads under "Database": the filer as they are now, the reliever's leaves, and
 //   everything a decision reads (loadApprovalContext from utils/approverLinks.js)
 // Every check answers { status, error } when it refuses (status is the reply's).
@@ -372,6 +373,31 @@ const filingPageEntry = (kind, stored, filer, caller, context) => ({
     ) === null,
 });
 
+// How many Pending filings wait on `caller`, for the notification bell (plan N1, rules
+// 4, 7, 8): { leave, overtime, nobodyCanAct }. `filings` are [{ kind, stored, filer }],
+// the Pending filings the Approvals page reads (not the caller's own, no hidden account).
+// - leave, overtime: the rows the caller's Approvals page shows with `canDecide`
+//   (approvalsEntry). An Employee's only: an Admin approves nothing, and the main
+//   account's Approvals lists every Pending filing, which is not "waiting on you"
+//   (decision 3), so both stay 0.
+// - nobodyCanAct: those nobody can act on now (nobodyCanAct), the ones an Admin may
+//   decide on the Filing page (filingPageEntry). Who is shown this count is the bell's
+//   rule (utils/notifications.js).
+const approvalCounts = (filings, caller, context) => {
+  const counts = { leave: 0, overtime: 0, nobodyCanAct: 0 };
+  for (const { kind, stored, filer } of filings) {
+    if (stored.status !== FILING_STATUS.PENDING) continue;
+    if (nobodyCanAct(withChain(stored, filer, context), filer, context)) {
+      counts.nobodyCanAct += 1;
+    }
+    if (caller.role !== "Employee") continue;
+    if (approvalsEntry(kind, stored, filer, caller, context)?.canDecide) {
+      counts[kind] += 1;
+    }
+  }
+  return counts;
+};
+
 // ---- Database ----
 
 // The filer as the chain reads them: from the Active people when they are one, else
@@ -457,6 +483,7 @@ module.exports = {
   filingRead,
   approvalsEntry,
   filingPageEntry,
+  approvalCounts,
   loadFiler,
   loadDecisionContext,
   relieverRefusal,

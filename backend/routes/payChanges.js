@@ -29,6 +29,8 @@
 // late second click is refused (409) instead of deciding the next step.
 // Logged (decision 9, without amounts): the requester's actions and the main account's
 // decisions. An Employee's decision is kept on the request only.
+// A return, a final approval or a rejection also stores an update on the sender's
+// notification bell (utils/notifications.js, plan N1 rule 2).
 const express = require("express");
 
 const PayChangeRequest = require("../models/payChangeRequest");
@@ -96,6 +98,7 @@ const {
   saveFields,
   saveFinalApproval,
 } = require("../utils/payChangeRecords");
+const { payChangeUpdate, storeUpdate } = require("../utils/notifications");
 
 const router = express.Router();
 
@@ -596,6 +599,13 @@ const decideRoute = (act, replyFor) => async (req, res) => {
       saved = await saveFields(loaded, result.fields);
     }
     if (!saved) return conflict(res, loaded._id);
+
+    // The sender's notification bell (rule 2): one update when the request is returned,
+    // approved or rejected, none for a middle step. It never fails the decision:
+    // storeUpdate only logs its own errors.
+    await storeUpdate(
+      payChangeUpdate(saved, caller._id, context.employee.name),
+    );
 
     res.locals.activity = { targetId: saved.userId, note: payChangeNote(saved) };
     const after = await loadContext(saved.userId, await loadShared(), saved);
