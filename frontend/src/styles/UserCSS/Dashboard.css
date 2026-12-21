@@ -39,57 +39,7 @@
   width: 100%;
 }
 
-.employee-dashboard-page .greetings-card {
-  display: flex;
-  justify-content: space-between;
-}
-
-.employee-dashboard-page .greetings-message {
-  margin: 0;
-  color: var(--neutral-color-100);
-  font-size: 1.75rem;
-  font-weight: 700;
-}
-
-.employee-dashboard-page .user-highlight {
-  color: var(--main-color-1);
-}
-
 .message-container p {
-  color: var(--neutral-color-80);
-}
-
-.employee-dashboard-page .time-details,
-.employee-dashboard-page .time-in-container,
-.employee-dashboard-page .time-out-container {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.employee-dashboard-page .time-details {
-  flex-direction: column;
-}
-
-.employee-dashboard-page .time-in-out {
-  display: flex;
-  margin-left: auto;
-  gap: 10px;
-}
-
-.employee-dashboard-page .time-in-container svg,
-.employee-dashboard-page .time-out-container svg {
-  color: var(--neutral-color-100);
-}
-
-.employee-dashboard-page .time-timer {
-  font-weight: 600;
-  font-size: 20px;
-  color: var(--neutral-color-90);
-}
-
-.employee-dashboard-page .time-in-details p,
-.employee-dashboard-page .time-out-details p {
   color: var(--neutral-color-80);
 }
 
@@ -225,119 +175,214 @@
   width: 100%;
 }
 
+/* ---------- Employee Dashboard in the new look (UI remodel U3) ----------
+   The page has ui-v2, so the cards, stat cards, tables, badges and the ⋮ icon buttons
+   take the shared look (styles/ui/). The rules below only lay the page out: the navy
+   greeting card, the three stat cards in a row, and each table's columns. */
+
 .employee-dashboard-page {
+  /* White words on the navy greeting card: the timing line and labels a little
+     dimmer, and the Time IN and Time OUT tiles a faint white box */
+  --dashboard-on-navy-muted: rgba(255, 255, 255, 0.78);
+  --dashboard-on-navy-line: rgba(255, 255, 255, 0.18);
+  --dashboard-on-navy-tile: rgba(255, 255, 255, 0.08);
+
   align-items: stretch;
-  gap: 16px;
+  gap: var(--ui-space-4);
   min-width: 0;
 }
 
-.employee-dashboard-page .dashboard-greeting-card {
+/* ---------- The greeting card: solid navy, white words ---------- */
+
+.employee-dashboard-page .data-card.dashboard-greeting-card {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 24px;
+  gap: var(--ui-space-6);
   min-width: 0;
-  padding: 24px;
+  padding: var(--ui-space-6);
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+  color: #ffffff;
 }
 
-.employee-dashboard-page .greetings-message {
-  font-size: 26px;
-  line-height: 1.25;
+.employee-dashboard-page .dashboard-greeting-card .message-container {
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.employee-dashboard-page .dashboard-greeting-card .greetings-message {
+  margin: 0;
+  color: #ffffff;
+  font-size: var(--ui-text-3xl);
+  font-weight: var(--ui-weight-bold);
+  line-height: var(--ui-leading-title);
+  overflow-wrap: anywhere;
+}
+
+.employee-dashboard-page .dashboard-greeting-card .user-highlight {
+  color: inherit;
 }
 
 .employee-dashboard-page .dashboard-greeting-card .message-container > p {
-  margin-top: 8px;
-  font-size: 14px;
-  line-height: 1.5;
+  margin: 0;
+  color: var(--dashboard-on-navy-muted);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-leading-text);
 }
 
+/* The date and clock (TimeDate) above the two tiles, at the right */
 .employee-dashboard-page .time-details {
+  display: flex;
+  flex-direction: column;
   align-items: flex-end;
-  gap: 14px;
+  gap: var(--ui-space-3);
   min-width: 0;
 }
 
-.employee-dashboard-page .time-in-out {
-  margin: 0;
-  gap: 18px;
+.employee-dashboard-page .dashboard-greeting-card .date-details {
+  align-items: flex-end;
+  text-align: right;
 }
 
+.employee-dashboard-page .dashboard-greeting-card .admin-date {
+  color: var(--dashboard-on-navy-muted);
+}
+
+.employee-dashboard-page .time-in-out {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
+  margin: 0;
+}
+
+/* Never narrower than the icon and the time ("07:52:00 AM" needs about 182 px): a
+   fixed 140 px basis let the Time IN tile shrink to 157 px on desktop and the time ran
+   8 px past its edge; with "auto" the tiles wrap under each other before that happens */
 .employee-dashboard-page .time-in-container,
 .employee-dashboard-page .time-out-container {
-  gap: 8px;
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border: 1px solid var(--dashboard-on-navy-line);
+  border-radius: var(--ui-radius-card);
+  background: var(--dashboard-on-navy-tile);
 }
 
 .employee-dashboard-page .time-in-container svg,
 .employee-dashboard-page .time-out-container svg {
+  flex: none;
   width: 32px;
   height: 32px;
-  color: var(--default-button-color);
+  color: #ffffff;
 }
 
 .employee-dashboard-page .time-timer {
-  font-size: 18px;
+  color: #ffffff;
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-semibold);
   font-variant-numeric: tabular-nums;
+  line-height: var(--ui-leading-title);
+  white-space: nowrap;
 }
+
+.employee-dashboard-page .time-in-details p,
+.employee-dashboard-page .time-out-details p {
+  margin: 0;
+  color: var(--dashboard-on-navy-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-medium);
+}
+
+/* ---------- The three stat cards ---------- */
 
 .employee-dashboard-page .dashboard-summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
-  gap: 16px;
+  gap: var(--ui-space-4);
   overflow: visible;
 }
 
 .employee-dashboard-page .dashboard-summary-card {
   min-width: 0;
-  min-height: 104px;
-  padding: 20px;
 }
 
-.employee-dashboard-page .dashboard-summary-card .data-title {
-  color: var(--neutral-color-80);
-  font-size: 12px;
-}
+/* ---------- The two table cards: title, ⋮ menu, table ---------- */
 
-.employee-dashboard-page .dashboard-summary-card .data-value {
-  margin-top: 10px;
-  color: var(--default-button-color);
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-}
-
-.employee-dashboard-page .dashboard-table-card {
+/* overflow visible so the ⋮ menu is never cut off by the card; the table scrolls
+   sideways inside its own box */
+.employee-dashboard-page .data-card.dashboard-table-card {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--ui-space-4);
   min-width: 0;
-  padding: 20px;
-  border: 1px solid var(--gray-200);
-  border-radius: 1rem;
-  background: var(--gray-50);
+  overflow: visible;
 }
 
 .employee-dashboard-page .dashboard-table-card .user-track-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--ui-space-3);
 }
 
 .employee-dashboard-page .dashboard-table-card .user-track-title > p {
-  color: var(--neutral-color-100);
-  font-size: 17px;
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+  line-height: var(--ui-leading-title);
 }
 
+/* The ⋮ button is a shared round icon button (btn icon-only); its holder no longer
+   squeezes it to 35 px */
+.employee-dashboard-page .dots-button-container {
+  flex: none;
+  width: auto;
+  height: auto;
+}
+
+/* The menu under ⋮ ("View Details"): a small white panel, as the profile menu */
+.employee-dashboard-page .dropdown-details {
+  top: calc(100% + var(--ui-space-1));
+  width: auto;
+  min-width: 160px;
+  margin-top: 0;
+  padding: var(--ui-space-1);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-md);
+}
+
+.employee-dashboard-page .dropdown-item-details {
+  min-height: 36px;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.employee-dashboard-page .dropdown-item-details:hover {
+  background-color: var(--ui-neutral-bg);
+}
+
+/* The columns; on a narrow screen the table scrolls sideways inside its card */
 .employee-dashboard-page .dashboard-table {
   display: block;
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
 }
 
 .employee-dashboard-page .dashboard-table .table-header,
 .employee-dashboard-page .dashboard-table .table-content {
   display: grid;
-  min-width: 700px;
 }
 
 .employee-dashboard-page .dashboard-leave-table .table-header,
@@ -348,6 +393,7 @@
     minmax(130px, 0.9fr)
     minmax(180px, 1.2fr)
     minmax(120px, 0.8fr);
+  min-width: 700px;
 }
 
 .employee-dashboard-page .dashboard-attendance-table .table-header,
@@ -357,142 +403,90 @@
     minmax(130px, 1fr)
     minmax(130px, 1fr)
     minmax(150px, 1.1fr);
+  min-width: 560px;
 }
 
-.employee-dashboard-page .dashboard-table .table-header-container,
-.employee-dashboard-page .dashboard-table .table-content-container {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  padding: 12px;
-  overflow: hidden;
-}
-
-.employee-dashboard-page .dashboard-table .table-header-container {
-  border-bottom: 1px solid var(--gray-200);
-  background: var(--neutral-color-20);
-  color: var(--neutral-color-90);
-}
-
-.employee-dashboard-page .dashboard-table .table-header-container p {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.employee-dashboard-page .dashboard-table .table-content {
-  border-bottom: 1px solid var(--gray-200);
-}
-
-.employee-dashboard-page .dashboard-table .table-content:last-child {
-  border-bottom: 0;
-}
-
-.employee-dashboard-page .dashboard-table .table-content-container {
-  min-height: 50px;
-  background: var(--gray-50);
-  color: var(--neutral-color-90);
-}
-
-.employee-dashboard-page .dashboard-table .table-content-container p {
-  overflow: hidden;
-  font-size: 13px;
-  text-overflow: ellipsis;
+/* Status and Behavior badges. The shared cell rule ("the words in a cell inherit the
+   cell's size and colour") is stronger than the badge's own, so the badge's size,
+   weight and grey are set again here; a coloured tone (data-tone) still wins. */
+.employee-dashboard-page .dashboard-table .table-content-container p.badge {
+  width: auto;
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
   white-space: nowrap;
 }
 
-.employee-dashboard-page .dashboard-table > .dashboard-empty-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 84px;
-  padding: 20px;
-  color: var(--neutral-color-80);
-  font-size: 14px;
-  text-align: center;
+.employee-dashboard-page
+  .dashboard-table
+  .table-content-container
+  p.badge:not([data-tone]) {
+  color: var(--ui-neutral-text);
 }
 
-.employee-dashboard-page .dashboard-menu-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 6px;
-  border: 0;
-  border-radius: var(--border-radius);
-  background: transparent;
-  color: var(--neutral-color-80);
-  cursor: pointer;
+/* A day without a behavior shows an empty cell, not an empty pill */
+.employee-dashboard-page
+  .dashboard-table
+  .table-content-container
+  p.badge:empty {
+  display: none;
 }
 
-.employee-dashboard-page .dashboard-menu-button:hover {
-  background: var(--neutral-color-20);
-}
-
-.employee-dashboard-page .dashboard-menu-button:focus-visible {
-  outline: 2px solid var(--main-color-1);
-  outline-offset: 2px;
-}
+/* ---------- While the account loads ---------- */
 
 .employee-dashboard-page.dashboard-loading-state {
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 240px;
-  border: 1px solid var(--gray-200);
-  border-radius: 1rem;
-  background: var(--gray-50);
-  color: var(--neutral-color-80);
-  font-size: 15px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-md);
 }
 
-@media (max-width: 900px) {
-  .employee-dashboard-page .dashboard-greeting-card {
-    align-items: flex-start;
+/* ---------- Screen widths (1024 and 480 px) ---------- */
+
+@media (max-width: 1024px) {
+  .employee-dashboard-page .data-card.dashboard-greeting-card {
     flex-direction: column;
+    align-items: stretch;
+    gap: var(--ui-space-5);
   }
 
   .employee-dashboard-page .time-details {
+    align-items: stretch;
+  }
+
+  .employee-dashboard-page .dashboard-greeting-card .date-details {
     align-items: flex-start;
-    width: 100%;
-  }
-
-  .employee-dashboard-page .time-in-out {
-    margin-left: 0;
-  }
-
-  .employee-dashboard-page .dashboard-summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    text-align: left;
   }
 }
 
-@media (max-width: 640px) {
-  .employee-dashboard-page .dashboard-greeting-card {
-    gap: 20px;
-    padding: 18px;
+@media (max-width: 480px) {
+  .employee-dashboard-page .data-card.dashboard-greeting-card {
+    padding: var(--ui-space-5) var(--ui-space-4);
   }
 
-  .employee-dashboard-page .greetings-message {
-    font-size: 22px;
+  .employee-dashboard-page .dashboard-greeting-card .greetings-message {
+    font-size: var(--ui-text-2xl);
+  }
+
+  /* Time IN and Time OUT each take a full row: side by side, each tile is narrower
+     than its icon and time (about 182 px), so the time would run past the edge */
+  .employee-dashboard-page .time-in-container,
+  .employee-dashboard-page .time-out-container {
+    flex-basis: 100%;
   }
 
   .employee-dashboard-page .dashboard-summary-grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--ui-space-3);
   }
 
-  .employee-dashboard-page .dashboard-summary-card {
-    min-height: 88px;
-    padding: 16px 18px;
-  }
-
-  .employee-dashboard-page .dashboard-table-card {
-    padding: 16px;
-  }
-
-  .employee-dashboard-page .time-in-out {
-    flex-wrap: wrap;
-    gap: 14px;
+  .employee-dashboard-page .data-card.dashboard-table-card {
+    padding: var(--ui-space-4);
   }
 }

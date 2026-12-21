@@ -31,9 +31,10 @@
 
 .chart-center {
   position: absolute;
-  font-size: 28px;
-  font-weight: bold;
-  color: var(--neutral-color-100);
+  color: var(--ui-text);
+  font-size: var(--ui-text-3xl);
+  font-weight: var(--ui-weight-bold);
+  font-variant-numeric: tabular-nums;
 }
 
 .legend {
@@ -52,8 +53,10 @@
 .legend li {
   display: flex;
   align-items: center;
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+  font-variant-numeric: tabular-nums;
   gap: 10px;
 }
 
@@ -65,17 +68,19 @@
   display: inline-block;
 }
 
+/* The legend's swatches use the same tokens the pie reads (AttendanceChart.jsx), so a
+   slice and its swatch are always the same colour */
 .green {
-  background: var(--green-status);
+  background: var(--ui-chart-ontime);
 }
 .yellow {
-  background: var(--yellow-status);
+  background: var(--ui-chart-late);
 }
 .red {
-  background: var(--red-status);
+  background: var(--ui-chart-absent);
 }
 .gray {
-  background: var(--gray-status);
+  background: var(--ui-chart-leave);
 }
 
 @media (max-width: 480px) {

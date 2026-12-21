@@ -122,7 +122,7 @@ const Dashboard = () => {
   if (loading || !userData) {
     return (
       <div
-        className="main-content employee-dashboard-page dashboard-loading-state"
+        className="main-content employee-dashboard-page dashboard-loading-state ui-v2"
         role="status"
       >
         Loading...
@@ -131,7 +131,7 @@ const Dashboard = () => {
   }
 
   return (
-    <div className="main-content employee-dashboard-page">
+    <div className="main-content employee-dashboard-page ui-v2">
       <div className="data-card greetings-card dashboard-greeting-card">
         <div className="message-container">
           <div className="greetings-message">
@@ -207,7 +207,7 @@ const Dashboard = () => {
           <div className="dots-button-container">
             <button
               type="button"
-              className="dots-button dashboard-menu-button"
+              className="dots-button dashboard-menu-button btn icon-only"
               aria-label="Leave request options"
               aria-expanded={showLeaveDropdown}
               onClick={toggleLeaveDropdown}
@@ -266,7 +266,18 @@ const Dashboard = () => {
                   <p>{leave.leaveType}</p>
                 </article>
                 <article className="table-content-container">
-                  <p>{leave.status}</p>
+                  <p
+                    className="badge dashboard-status-badge"
+                    data-tone={
+                      {
+                        Approved: "success",
+                        Pending: "warning",
+                        Disapproved: "danger",
+                      }[leave.status]
+                    }
+                  >
+                    {leave.status}
+                  </p>
                 </article>
               </div>
             ))
@@ -280,7 +291,7 @@ const Dashboard = () => {
           <div className="dots-button-container">
             <button
               type="button"
-              className="dots-button dashboard-menu-button"
+              className="dots-button dashboard-menu-button btn icon-only"
               aria-label="Daily attendance options"
               aria-expanded={showDailyDropdown}
               onClick={toggleDailyDropdown}
@@ -333,7 +344,22 @@ const Dashboard = () => {
                   <p>{formatTime(att.timeOut)}</p>
                 </article>
                 <article className="table-content-container">
-                  <p>
+                  <p
+                    className="badge dashboard-status-badge"
+                    data-tone={
+                      isWeekendLeave(att.date, att.behavior)
+                        ? "neutral"
+                        : {
+                            "On-Time": "success",
+                            Late: "warning",
+                            Pending: "warning",
+                            Absent: "danger",
+                            "No Time Out": "danger",
+                            "No Time-Out": "danger",
+                            "On-Leave": "info",
+                          }[att.behavior]
+                    }
+                  >
                     {isWeekendLeave(att.date, att.behavior)
                       ? "Rest Day"
                       : att.behavior}
