@@ -1,168 +1,176 @@
+/* ---------- Admin Dashboard in the new look (UI remodel U3) ----------
+   The page has ui-v2, so the cards, stat cards, tables, the yellow notice and the ⋮
+   icon buttons take the shared look (styles/ui/). The rules below only lay the page
+   out: the navy greeting card, the stat cards, the panels and each table's columns. */
+
 .admin-dashboard {
+  /* The timing line and the date on the navy greeting card, a little dimmer */
+  --dashboard-on-navy-muted: rgba(255, 255, 255, 0.78);
+
   align-items: stretch;
+  gap: var(--ui-space-4);
+  min-width: 0;
 }
 
-.admin-dashboard .dashboard-greeting-card {
+/* ---------- The greeting card: solid navy, white words ---------- */
+
+.admin-dashboard .data-card.dashboard-greeting-card {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 24px;
-  min-height: 132px;
-  padding: 24px 28px;
-  border-left: 4px solid var(--main-color-1);
+  gap: var(--ui-space-6);
+  min-width: 0;
+  padding: var(--ui-space-6);
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+  color: #ffffff;
 }
 
-.admin-dashboard .greetings-message {
-  color: var(--neutral-color-100);
-  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
-  font-weight: 700;
-  line-height: 1.25;
+.admin-dashboard .dashboard-greeting-card .message-container {
+  gap: var(--ui-space-2);
+  min-width: 0;
 }
 
-.admin-dashboard .user-highlight {
-  color: var(--default-button-color);
+.admin-dashboard .dashboard-greeting-card .greetings-message {
+  margin: 0;
+  color: #ffffff;
+  font-size: var(--ui-text-3xl);
+  font-weight: var(--ui-weight-bold);
+  line-height: var(--ui-leading-title);
+  overflow-wrap: anywhere;
 }
 
-.admin-dashboard .message-container p {
-  margin-top: 8px;
-  color: var(--neutral-color-80);
-  font-size: 14px;
+.admin-dashboard .dashboard-greeting-card .user-highlight {
+  color: inherit;
 }
 
-.admin-dashboard .date-details {
-  display: flex;
+.admin-dashboard .dashboard-greeting-card .message-container p {
+  margin: 0;
+  color: var(--dashboard-on-navy-muted);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-leading-text);
+}
+
+/* The date and clock (TimeDate) at the right */
+.admin-dashboard .dashboard-greeting-card .date-details {
+  flex: none;
   align-items: flex-end;
-  flex-direction: column;
-  gap: 4px;
-  white-space: normal;
   text-align: right;
 }
 
-.admin-dashboard .admin-date {
-  color: var(--neutral-color-80);
-  font-size: 22px;
-  font-weight: 500;
+.admin-dashboard .dashboard-greeting-card .admin-date {
+  color: var(--dashboard-on-navy-muted);
 }
 
-.admin-dashboard .admin-time {
-  color: var(--neutral-color-100);
-  font-size: 20px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+/* ---------- "N employees need basic pay" with its link to the Employees list ---------- */
+
+.admin-dashboard .dashboard-pay-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  margin: 0;
 }
+
+.admin-dashboard .dashboard-pay-notice a {
+  color: inherit;
+  font-weight: var(--ui-weight-semibold);
+  text-decoration: underline;
+}
+
+/* ---------- The three stat cards ---------- */
 
 .admin-dashboard .dashboard-summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
+  gap: var(--ui-space-4);
   overflow: visible;
 }
 
 .admin-dashboard .dashboard-stat-card {
-  display: flex;
-  align-items: center;
   min-width: 0;
-  min-height: 118px;
-  padding: 22px 24px;
 }
 
-.admin-dashboard .dashboard-stat-card .data-title {
-  color: var(--neutral-color-80);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.admin-dashboard .dashboard-stat-card .data-value {
-  margin-top: 8px;
-  color: var(--default-button-color);
-  font-size: clamp(1.75rem, 3vw, 2.25rem);
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
+/* ---------- Panels: Recent Attendance and the pie, Calendar, Payroll Summary,
+   Pending Users ---------- */
 
 .admin-dashboard .dashboard-attendance-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
   align-items: stretch;
-  gap: 16px;
-}
-
-.admin-dashboard .dashboard-panel {
-  min-width: 0;
-  padding: 20px;
+  gap: var(--ui-space-4);
   overflow: visible;
 }
 
-.admin-dashboard .dashboard-attendance-panel {
+/* overflow visible so the ⋮ menu is never cut off by its card; a table scrolls
+   sideways inside its own box */
+.admin-dashboard .data-card.dashboard-panel {
+  min-width: 0;
+  overflow: visible;
+}
+
+.admin-dashboard .data-card.dashboard-attendance-panel {
   overflow: hidden;
 }
 
 .admin-dashboard .user-track-title {
-  min-height: 36px;
-  margin-bottom: 16px;
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  display: flex;
+  gap: var(--ui-space-3);
+  min-height: var(--ui-height-control);
+  margin-bottom: var(--ui-space-4);
 }
 
 .admin-dashboard .user-track-title p {
-  color: var(--neutral-color-100);
-  font-size: 17px;
-  font-weight: 600;
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+  line-height: var(--ui-leading-title);
 }
 
+/* The ⋮ button is a shared round icon button (btn icon-only); its holder no longer
+   squeezes it to 35 px */
 .admin-dashboard .dots-button-container {
-  flex: 0 0 36px;
+  flex: none;
+  width: auto;
+  height: auto;
 }
 
-.admin-dashboard .dashboard-menu-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px;
-  border: 0;
-  background: transparent;
-  color: var(--neutral-color-80);
-  cursor: pointer;
-}
-
-.admin-dashboard .dashboard-menu-button:hover {
-  background: var(--neutral-color-20);
-}
-
-.admin-dashboard .dashboard-menu-button:focus-visible {
-  outline: 2px solid var(--main-color-1);
-  outline-offset: 2px;
-}
-
-.admin-dashboard .dashboard-menu-button svg {
-  width: 20px;
-  height: 20px;
-}
-
+/* The menu under ⋮ ("View Details"): a small white panel, as the profile menu */
 .admin-dashboard .dropdown-details {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
+  top: calc(100% + var(--ui-space-1));
   z-index: 10;
-  width: 160px;
-  padding: 4px;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-  background: var(--gray-50);
-  box-shadow: 0 4px 12px rgba(10, 10, 10, 0.1);
+  width: auto;
+  min-width: 160px;
+  margin-top: 0;
+  padding: var(--ui-space-1);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-md);
 }
 
 .admin-dashboard .dropdown-item-details {
-  border-radius: var(--border-radius);
-  font-size: 14px;
+  min-height: 36px;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
   text-align: left;
+  white-space: nowrap;
 }
 
-.admin-dashboard .dashboard-table {
-  width: 100%;
-  overflow-x: auto;
+.admin-dashboard .dropdown-item-details:hover {
+  background-color: var(--ui-neutral-bg);
 }
+
+/* ---------- Table columns ---------- */
 
 .admin-dashboard .dashboard-table .table-header,
 .admin-dashboard .dashboard-table .table-content {
@@ -177,7 +185,8 @@
       54px,
       0.45fr
     );
-  min-width: 340px;
+  /* 300 px fits a 390 px phone without a sideways scroll */
+  min-width: 300px;
 }
 
 .admin-dashboard .dashboard-payroll-table .table-header,
@@ -194,75 +203,23 @@
   min-width: 650px;
 }
 
-.admin-dashboard .dashboard-table .table-header-container,
-.admin-dashboard .dashboard-table .table-content-container {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  padding: 12px 14px;
-  overflow: hidden;
-}
-
-.admin-dashboard .dashboard-table .table-header-container {
-  background: var(--neutral-color-20);
-  border-bottom: 1px solid var(--gray-200);
-  color: var(--neutral-color-90);
-}
-
-.admin-dashboard .dashboard-table .table-header-container p {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.admin-dashboard .dashboard-table .table-content {
-  border-bottom: 1px solid var(--gray-200);
-}
-
-.admin-dashboard .dashboard-table .table-content:last-child {
-  border-bottom: 0;
-}
-
-.admin-dashboard .dashboard-table .table-content-container {
-  min-height: 48px;
-  background: transparent;
-  color: var(--neutral-color-90);
-}
-
-.admin-dashboard .dashboard-table .table-content-container p {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.admin-dashboard .dashboard-table .no-data {
-  min-height: 120px;
-  padding: 24px 12px;
-  color: var(--neutral-color-80);
-  font-size: 18px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  font-weight: 400;
-}
+/* ---------- The calendar inside its panel (its own look comes with the Calendar
+   group; here only its size in the panel) ---------- */
 
 .admin-dashboard .dashboard-calendar-panel .calendar-container {
-  gap: 12px;
+  gap: var(--ui-space-3);
 }
 
 .admin-dashboard .dashboard-calendar-panel .calendar-header span {
-  color: var(--neutral-color-100);
-  font-size: 18px;
+  color: var(--ui-text);
+  font-size: var(--ui-text-xl);
 }
 
 .admin-dashboard .dashboard-calendar-panel .calendar-table th {
-  height: 40px;
-  background: var(--neutral-color-20);
-  color: var(--neutral-color-80);
-  font-weight: 600;
+  height: var(--ui-height-control);
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-muted);
+  font-weight: var(--ui-weight-semibold);
 }
 
 .admin-dashboard .dashboard-calendar-panel .calendar-table td {
@@ -271,15 +228,17 @@
 }
 
 .admin-dashboard .dashboard-calendar-panel .calendar-navigate {
-  gap: 4px;
+  gap: var(--ui-space-1);
 }
 
 .admin-dashboard .dashboard-calendar-panel .calendar-button {
-  width: 32px;
-  height: 32px;
+  width: var(--ui-height-control-sm);
+  height: var(--ui-height-control-sm);
 }
 
-@media (max-width: 900px) {
+/* ---------- Screen widths (1024, 768 and 480 px) ---------- */
+
+@media (max-width: 1024px) {
   .admin-dashboard .dashboard-attendance-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -289,76 +248,50 @@
   }
 }
 
-@media (max-width: 640px) {
-  .admin-dashboard .dashboard-greeting-card {
-    align-items: flex-start;
+@media (max-width: 768px) {
+  .admin-dashboard .data-card.dashboard-greeting-card {
     flex-direction: column;
-    gap: 16px;
-    padding: 20px;
+    align-items: stretch;
+    gap: var(--ui-space-4);
   }
 
-  .admin-dashboard .date-details {
+  .admin-dashboard .dashboard-greeting-card .date-details {
     align-items: flex-start;
     text-align: left;
-  }
-
-  .admin-dashboard .dashboard-summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-
-  .admin-dashboard .dashboard-stat-card {
-    min-height: 104px;
-    padding: 16px;
-  }
-
-  .admin-dashboard .dashboard-stat-card:last-child {
-    grid-column: 1 / -1;
-  }
-
-  .admin-dashboard .dashboard-panel {
-    padding: 16px;
   }
 
   .admin-dashboard .dashboard-calendar-panel .calendar-table th {
     height: 34px;
     padding: 4px 2px;
-    font-size: 12px;
+    font-size: var(--ui-text-xs);
   }
 
   .admin-dashboard .dashboard-calendar-panel .calendar-table td {
     height: 44px;
     padding: 4px 2px;
-    font-size: 12px;
+    font-size: var(--ui-text-xs);
   }
 }
 
-@media (max-width: 420px) {
-  .admin-dashboard .dashboard-summary-grid {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 480px) {
+  .admin-dashboard .data-card.dashboard-greeting-card {
+    padding: var(--ui-space-5) var(--ui-space-4);
   }
 
-  .admin-dashboard .dashboard-stat-card:last-child {
-    grid-column: auto;
+  .admin-dashboard .dashboard-greeting-card .greetings-message {
+    font-size: var(--ui-text-2xl);
+  }
+
+  .admin-dashboard .dashboard-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ui-space-3);
+  }
+
+  .admin-dashboard .data-card.dashboard-panel {
+    padding: var(--ui-space-4);
   }
 
   .admin-dashboard .dashboard-calendar-panel .calendar-table td {
     height: 38px;
   }
-}
-
-/* "N employees need basic pay" with its link to the Employees list */
-.admin-dashboard .dashboard-pay-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0;
-}
-
-.admin-dashboard .dashboard-pay-notice a {
-  color: inherit;
-  font-weight: 600;
-  text-decoration: underline;
 }

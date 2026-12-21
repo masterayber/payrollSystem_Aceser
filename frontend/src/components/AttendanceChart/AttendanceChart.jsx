@@ -18,10 +18,10 @@ const AttendanceChart = ({ attendanceData }) => {
         {
           data: [onTime, late, absent, leave],
           backgroundColor: [
-            rootStyles.getPropertyValue("--green-status").trim(),
-            rootStyles.getPropertyValue("--yellow-status").trim(),
-            rootStyles.getPropertyValue("--red-status").trim(),
-            rootStyles.getPropertyValue("--gray-status").trim(),
+            rootStyles.getPropertyValue("--ui-chart-ontime").trim(),
+            rootStyles.getPropertyValue("--ui-chart-late").trim(),
+            rootStyles.getPropertyValue("--ui-chart-absent").trim(),
+            rootStyles.getPropertyValue("--ui-chart-leave").trim(),
           ],
           borderColor: ["#fff", "#fff", "#fff", "#fff"],
           borderWidth: 2,

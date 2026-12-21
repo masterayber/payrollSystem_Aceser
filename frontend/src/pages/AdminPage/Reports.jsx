@@ -140,7 +140,7 @@ const Reports = () => {
   const preparing = loading || (!holidays && !holidaysFailed);
 
   return (
-    <div className="main-content reports-page">
+    <div className="main-content reports-page ui-v2">
       <div className="data-card-container reports-summary-grid">
         <div className="data-card reports-metric-card">
           <div className="message-container">

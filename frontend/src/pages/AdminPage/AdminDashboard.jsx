@@ -174,7 +174,7 @@ const AdminDashboard = () => {
   };
 
   return (
-    <div className="main-content admin-dashboard">
+    <div className="main-content admin-dashboard ui-v2">
       <div className="data-card greetings-card dashboard-greeting-card">
         <div className="message-container">
           <div className="greetings-message">
@@ -236,7 +236,7 @@ const AdminDashboard = () => {
                 aria-expanded={showDailyDropdown}
                 onClick={toggleDailyDropdown}
                 ref={dailySvgRef}
-                className="dots-button dashboard-menu-button"
+                className="dots-button dashboard-menu-button btn icon-only"
               >
                 <IconDotsVertical stroke={2} />
               </button>
@@ -332,7 +332,7 @@ const AdminDashboard = () => {
               aria-expanded={showCalendarDropdown}
               onClick={toggleCalendarDropdown}
               ref={calendarSvgRef}
-              className="dots-button dashboard-menu-button"
+              className="dots-button dashboard-menu-button btn icon-only"
             >
               <IconDotsVertical stroke={2} />
             </button>
@@ -361,7 +361,7 @@ const AdminDashboard = () => {
               aria-expanded={showPayrollDropdown}
               onClick={togglePayrollDropdown}
               ref={payrollSvgRef}
-              className="dots-button dashboard-menu-button"
+              className="dots-button dashboard-menu-button btn icon-only"
             >
               <IconDotsVertical stroke={2} />
             </button>
@@ -383,13 +383,13 @@ const AdminDashboard = () => {
             <article className="table-header-container">
               <p>Pay Period</p>
             </article>
-            <article className="table-header-container">
+            <article className="table-header-container numeric">
               <p>Gross Pay</p>
             </article>
-            <article className="table-header-container">
+            <article className="table-header-container numeric">
               <p>Deduction</p>
             </article>
-            <article className="table-header-container">
+            <article className="table-header-container numeric">
               <p>Net Pay</p>
             </article>
           </div>
@@ -397,13 +397,13 @@ const AdminDashboard = () => {
             <article className="table-content-container">
               <p>02/11/25 - 02/25/25</p>
             </article>
-            <article className="table-content-container">
+            <article className="table-content-container numeric">
               <p>0000000.00</p>
             </article>
-            <article className="table-content-container">
+            <article className="table-content-container numeric">
               <p>0000000.00</p>
             </article>
-            <article className="table-content-container">
+            <article className="table-content-container numeric">
               <p>0000000.00</p>
             </article>
           </div>
@@ -411,13 +411,13 @@ const AdminDashboard = () => {
             <article className="table-content-container">
               <p>01/26/25 - 02/10/25</p>
             </article>
-            <article className="table-content-container">
+            <article className="table-content-container numeric">
               <p>0000000.00</p>
             </article>
-            <article className="table-content-container">
+            <article className="table-content-container numeric">
               <p>0000000.00</p>
             </article>
-            <article className="table-content-container">
+            <article className="table-content-container numeric">
               <p>0000000.00</p>
             </article>
           </div>
@@ -425,13 +425,13 @@ const AdminDashboard = () => {
             <article className="table-content-container">
               <p>01/11/25 - 01/25/25</p>
             </article>
-            <article className="table-content-container">
+            <article className="table-content-container numeric">
               <p>0000000.00</p>
             </article>
-            <article className="table-content-container">
+            <article className="table-content-container numeric">
               <p>0000000.00</p>
             </article>
-            <article className="table-content-container">
+            <article className="table-content-container numeric">
               <p>0000000.00</p>
             </article>
           </div>
@@ -449,7 +449,7 @@ const AdminDashboard = () => {
                 aria-expanded={showPendingDropdown}
                 onClick={togglePendingDropdown}
                 ref={pendingSvgRef}
-                className="dots-button dashboard-menu-button"
+                className="dots-button dashboard-menu-button btn icon-only"
               >
                 <IconDotsVertical stroke={2} />
               </button>

@@ -1,17 +1,54 @@
+/* ---------- Reports in the new look (UI remodel U3) ----------
+   The page has ui-v2, so the cards, stat tiles, fields, the Dropdown, the download
+   buttons (navy, grey while disabled) and the red boxes take the shared look
+   (styles/ui/). The rules below only lay the page out. */
+
 .reports-page {
   align-items: stretch;
+  gap: var(--ui-space-4);
+  min-width: 0;
 }
 
-.reports-page .reports-export-card {
+/* ---------- The three tiles: Active employees, Attendance Records, Export Range ---------- */
+
+.reports-page .reports-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--ui-space-4);
+  overflow: visible;
+}
+
+.reports-page .reports-metric-card {
+  min-width: 0;
+}
+
+.reports-page .reports-metric-card .message-container {
+  min-width: 0;
+}
+
+/* The tiles' labels ("Active employees" included) take the shared stat-card label;
+   the value is a <span>, so it is set to a block to sit under its label */
+.reports-page .reports-metric-card .data-value {
+  display: block;
+}
+
+/* A date range is words, not one number: smaller, and it wraps */
+.reports-page .reports-range-card .data-value {
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- The export cards (Attendance Reports, 13th Month Pay) ---------- */
+
+/* overflow visible so a Dropdown's list is never cut off by its card */
+.reports-page .data-card.reports-export-card {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--ui-space-4);
   min-width: 0;
   overflow: visible;
-  padding: 24px;
-  border: 1px solid var(--gray-200);
-  border-radius: 1rem;
-  background: var(--gray-50);
 }
 
 .reports-page .user-track-title {
@@ -19,40 +56,51 @@
 }
 
 .reports-page .user-track-title > p {
-  color: var(--neutral-color-100);
-  font-size: 21px;
-  font-weight: 700;
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+  line-height: var(--ui-leading-title);
 }
 
 .reports-page .reports-description {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--ui-text-md);
 }
 
 .reports-page .reports-description p {
-  color: var(--neutral-color-80);
-  line-height: 1.5;
+  margin: 0;
+  color: var(--ui-text-muted);
+  line-height: var(--ui-leading-text);
 }
 
+/* The fields and the download button on one row */
 .reports-page .reports-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(220px, auto);
   align-items: end;
-  gap: 16px;
-  margin-top: 20px;
+  gap: var(--ui-space-4);
+  margin-top: var(--ui-space-4);
 }
 
+/* A label 13/500 above its field. "Export Mode" is in a <p> and "Cut-off Period" is
+   not, so the label itself carries the look and the <p> takes it from there. */
 .reports-page .reports-label {
   display: flex;
   flex-direction: column;
+  gap: 6px;
   min-width: 0;
-  gap: 8px;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-medium);
+  line-height: var(--ui-leading-text);
 }
 
 .reports-page .reports-label p {
-  color: var(--neutral-color-90);
-  font-size: 13px;
-  font-weight: 600;
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .reports-page .reports-actions .dropdown-container {
@@ -61,78 +109,17 @@
 }
 
 .reports-page .reports-actions .dropdown-button {
-  min-height: 44px;
-  color: var(--neutral-color-90);
-  font-size: 14px;
-  font-weight: 500;
   text-align: left;
 }
 
-.reports-page .reports-actions .dropdown-button:hover {
-  border-color: var(--gray-400);
-}
-
+/* A long label ("Download Full Month Attendance") wraps instead of running out */
 .reports-page .reports-download-button {
-  justify-content: center;
-  min-height: 44px;
-  padding: 10px 16px;
   white-space: normal;
   text-align: center;
 }
 
-.reports-page .reports-download-button:disabled {
-  background: var(--gray-200);
-  color: var(--neutral-color-80);
-  cursor: not-allowed;
-  box-shadow: none;
-  transform: none;
-}
+/* ---------- 13th Month Pay card ---------- */
 
-.reports-page .reports-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 16px;
-  overflow: visible;
-}
-
-.reports-page .reports-metric-card {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 112px;
-  padding: 20px 22px;
-  border: 1px solid var(--gray-200);
-  border-radius: 1rem;
-  background: var(--gray-50);
-}
-
-.reports-page .reports-metric-card .message-container {
-  min-width: 0;
-}
-
-.reports-page .reports-metric-card .data-title {
-  color: var(--neutral-color-80);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.reports-page .reports-metric-card .data-value {
-  display: block;
-  margin-top: 10px;
-  color: var(--default-button-color);
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1.25;
-  font-variant-numeric: tabular-nums;
-}
-
-.reports-page .reports-range-card .data-value {
-  overflow-wrap: anywhere;
-  font-size: 18px;
-}
-
-/* 13th Month Pay card */
 .reports-page .thirteenth-actions {
   grid-template-columns: minmax(0, 220px) minmax(220px, auto);
   justify-content: start;
@@ -143,38 +130,66 @@
 }
 
 .reports-page .thirteenth-status {
-  color: var(--neutral-color-80);
-  font-size: 14px;
+  margin: 0;
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-md);
 }
 
+/* The table scrolls sideways inside its own box */
 .reports-page .thirteenth-table-wrap {
   max-width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-  background: var(--neutral-color-0);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
 }
 
 .reports-page .thirteenth-table {
   width: max-content;
   min-width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .reports-page .thirteenth-table th,
 .reports-page .thirteenth-table td {
-  padding: 8px 10px;
-  border: 1px solid var(--gray-200);
-  color: var(--neutral-color-100);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text);
   text-align: left;
   white-space: nowrap;
 }
 
+/* The outer lines are the box's own border. The second heading row (the cut-off
+   halves) sits between the row-spanning headings, so it keeps its side lines. */
+.reports-page .thirteenth-table thead tr:first-child > :first-child,
+.reports-page .thirteenth-table tbody tr > :first-child,
+.reports-page .thirteenth-table tfoot tr > :first-child {
+  border-left: 0;
+}
+
+.reports-page .thirteenth-table thead tr:first-child > :last-child,
+.reports-page .thirteenth-table tbody tr > :last-child,
+.reports-page .thirteenth-table tfoot tr > :last-child {
+  border-right: 0;
+}
+
+.reports-page .thirteenth-table thead tr:first-child > * {
+  border-top: 0;
+}
+
+.reports-page .thirteenth-table tfoot tr:last-child > * {
+  border-bottom: 0;
+}
+
 .reports-page .thirteenth-table thead th {
-  background: var(--gray-100);
-  font-weight: 600;
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
   vertical-align: bottom;
 }
 
@@ -184,8 +199,12 @@
 }
 
 .reports-page .thirteenth-table thead th.half {
-  font-weight: 500;
-  color: var(--neutral-color-80);
+  color: var(--ui-text-subtle);
+  font-weight: var(--ui-weight-medium);
+}
+
+.reports-page .thirteenth-table tbody tr:hover td {
+  background: var(--ui-surface-muted);
 }
 
 .reports-page .thirteenth-table td.amount {
@@ -193,51 +212,58 @@
 }
 
 .reports-page .thirteenth-table td.total {
-  font-weight: 600;
+  font-weight: var(--ui-weight-semibold);
 }
 
 .reports-page .thirteenth-table td.is-none {
-  color: var(--neutral-color-70);
+  color: var(--ui-text-subtle);
   text-align: center;
 }
 
 .reports-page .thirteenth-table td.is-muted {
-  color: var(--neutral-color-70);
+  color: var(--ui-text-subtle);
 }
 
 .reports-page .thirteenth-table .is-projected,
 .reports-page .thirteenth-legend .is-projected {
-  color: var(--neutral-color-70);
+  color: var(--ui-text-subtle);
   font-style: italic;
 }
 
 .reports-page .thirteenth-table tbody tr.resigned td {
-  background: var(--gray-100);
+  background: var(--ui-surface-muted);
 }
 
 .reports-page .thirteenth-table tfoot th,
 .reports-page .thirteenth-table tfoot td {
-  background: var(--gray-100);
-  font-weight: 600;
+  background: var(--ui-surface-muted);
+  font-weight: var(--ui-weight-semibold);
 }
 
 .reports-page .thirteenth-table td.notes a {
-  color: var(--main-color-1);
-  font-weight: 500;
+  color: var(--ui-primary);
+  font-weight: var(--ui-weight-medium);
 }
 
+/* Active in green and Resigned in red, the shared badge colours (one colour per status) */
 .reports-page .thirteenth-status-badge {
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: #dcfce7;
-  color: #166534;
-  font-size: 12px;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 1px var(--ui-space-2);
+  border: 1px solid var(--ui-success-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-success-bg);
+  color: var(--ui-success-text);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  line-height: 1.4;
 }
 
 .reports-page .thirteenth-status-badge.resigned {
-  background: #fee2e2;
-  color: #991b1b;
+  border-color: var(--ui-danger-border);
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger-text);
 }
 
 .reports-page .thirteenth-secret {
@@ -250,27 +276,38 @@
   display: inline-flex;
   padding: 2px;
   border: 0;
+  border-radius: var(--ui-radius-control);
   background: none;
-  color: var(--neutral-color-70);
+  color: var(--ui-text-subtle);
   cursor: pointer;
 }
 
 .reports-page .thirteenth-secret-toggle:hover {
-  color: var(--main-color-1);
+  color: var(--ui-primary);
 }
 
 .reports-page .thirteenth-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 24px;
+  gap: 6px var(--ui-space-6);
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--neutral-color-80);
-  font-size: 13px;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
 }
 
-@media (max-width: 900px) {
+/* ---------- Screen widths (768 and 480 px) ---------- */
+
+@media (max-width: 768px) {
+  .reports-page .reports-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reports-page .reports-range-card {
+    grid-column: 1 / -1;
+  }
+
   .reports-page .reports-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -280,18 +317,9 @@
   }
 }
 
-@media (max-width: 640px) {
-  .reports-page .reports-export-card {
-    padding: 18px;
-  }
-
-  .reports-page .reports-summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 480px) {
   .reports-page .reports-actions,
+  .reports-page .thirteenth-actions,
   .reports-page .reports-summary-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -301,8 +329,7 @@
     width: 100%;
   }
 
-  .reports-page .reports-metric-card {
-    min-height: 96px;
-    padding: 16px 18px;
+  .reports-page .data-card.reports-export-card {
+    padding: var(--ui-space-4);
   }
 }

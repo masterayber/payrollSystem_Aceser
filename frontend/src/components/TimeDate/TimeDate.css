@@ -1,3 +1,25 @@
 .date-details {
   color: var(--neutral-color-100);
 }
+
+/* The date and the running clock on a ui-v2 page (both dashboards' greeting cards,
+   UI remodel U3). The colour comes from the card, so on the navy greeting card the
+   words are white; the clock keeps figures of one width so it doesn't jitter. */
+.ui-v2 .date-details {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: inherit;
+  line-height: var(--ui-leading-title);
+}
+
+.ui-v2 .date-details .admin-date {
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
+}
+
+.ui-v2 .date-details .admin-time {
+  font-size: var(--ui-text-2xl);
+  font-weight: var(--ui-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
