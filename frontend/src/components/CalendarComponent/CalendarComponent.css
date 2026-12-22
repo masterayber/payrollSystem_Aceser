@@ -311,3 +311,195 @@
     height: 12px;
   }
 }
+
+/* ---------- The new look on the two Calendar pages (UI remodel U6) ----------
+   The Admin Dashboard draws this same calendar with the rules above, so everything here
+   hangs on the two pages' own classes, not on ui-v2. */
+
+:is(.employee-calendar-page, .admin-calendar-page) {
+  /* One colour per kind of day: its dot, its legend and its faint cell tint. Half-Day
+     and Early-Out have no chart colour, so they keep their purple and cyan. */
+  --calendar-present: var(--ui-chart-ontime);
+  --calendar-late: var(--ui-chart-late);
+  --calendar-absent: var(--ui-chart-absent);
+  --calendar-leave: var(--ui-chart-leave);
+  --calendar-half-day: var(--purple-status);
+  --calendar-early-out: var(--blue-status);
+  --calendar-tint: 12%;
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) .calendar-container {
+  gap: var(--ui-space-4);
+  border-radius: 0;
+  background: transparent;
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) .calendar-header > span {
+  color: var(--ui-text);
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-semibold);
+  line-height: var(--ui-leading-title);
+}
+
+/* The arrows (also the year's, on the Admin Calendar): small white buttons */
+:is(.employee-calendar-page, .admin-calendar-page) .calendar-button {
+  width: var(--ui-height-control-sm);
+  height: var(--ui-height-control-sm);
+  border-color: var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  color: var(--ui-primary);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) .calendar-button:hover {
+  background: var(--ui-surface-muted);
+  color: var(--ui-primary-hover);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) .calendar-button:active {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-pressed);
+}
+
+/* ---------- The grid ---------- */
+
+:is(.employee-calendar-page, .admin-calendar-page) .calendar-table th {
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) .calendar-table td {
+  border-color: var(--ui-border);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) .calendar-day-button {
+  border-radius: var(--ui-radius-control);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) .day-content {
+  color: var(--ui-text);
+}
+
+/* The faint tints, each made from its own dot's colour */
+:is(.employee-calendar-page, .admin-calendar-page) td.attendance-present {
+  background-color: color-mix(
+    in srgb,
+    var(--calendar-present) var(--calendar-tint),
+    transparent
+  );
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) td.attendance-late {
+  background-color: color-mix(
+    in srgb,
+    var(--calendar-late) var(--calendar-tint),
+    transparent
+  );
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) td.attendance-absent {
+  background-color: color-mix(
+    in srgb,
+    var(--calendar-absent) var(--calendar-tint),
+    transparent
+  );
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) td.attendance-leave {
+  background-color: color-mix(
+    in srgb,
+    var(--calendar-leave) var(--calendar-tint),
+    transparent
+  );
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) td.attendance-half-day {
+  background-color: color-mix(
+    in srgb,
+    var(--calendar-half-day) var(--calendar-tint),
+    transparent
+  );
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) td.attendance-early-out {
+  background-color: color-mix(
+    in srgb,
+    var(--calendar-early-out) var(--calendar-tint),
+    transparent
+  );
+}
+
+/* Hover: grey. A holiday keeps its orange (the rules above, "A company holiday"). */
+:is(.employee-calendar-page, .admin-calendar-page)
+  .calendar-table
+  td:hover:not(.calendar-holiday) {
+  background-color: var(--ui-neutral-bg);
+}
+
+/* Today: a navy line round the cell and a bold navy number. The day clicked: a solid
+   light blue fill, stronger than any tint, inside that line, so both can show at once. */
+:is(.employee-calendar-page, .admin-calendar-page) td.today {
+  box-shadow: inset 0 0 0 2px var(--ui-primary);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) td.today .day-content {
+  color: var(--ui-primary);
+  font-weight: var(--ui-weight-bold);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page)
+  .calendar-day-button[aria-pressed="true"] {
+  background: var(--ui-info-border);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page)
+  .calendar-day-button[aria-pressed="true"]
+  .day-content {
+  font-weight: var(--ui-weight-bold);
+}
+
+/* ---------- Dots and legend ---------- */
+
+:is(.employee-calendar-page, .admin-calendar-page)
+  :is(.badge-present, .legend-badge.present) {
+  background: var(--calendar-present);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page)
+  :is(.badge-late, .legend-badge.late) {
+  background: var(--calendar-late);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page)
+  :is(.badge-absent, .legend-badge.absent) {
+  background: var(--calendar-absent);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page)
+  :is(.badge-leave, .legend-badge.leave) {
+  background: var(--calendar-leave);
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) .legend-badge {
+  width: 12px;
+  height: 12px;
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) .calendar-legend {
+  gap: var(--ui-space-2) var(--ui-space-4);
+  padding: 0;
+}
+
+:is(.employee-calendar-page, .admin-calendar-page) .legend-item span {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+
+/* A phone's cells have 1 px of padding, so the fill would cover half of today's line */
+@media (max-width: 640px) {
+  :is(.employee-calendar-page, .admin-calendar-page) .calendar-table td {
+    padding: 2px;
+  }
+}

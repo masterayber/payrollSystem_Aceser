@@ -229,7 +229,7 @@ const AdminCalendar = () => {
   };
 
   return (
-    <div className="main-content admin-calendar-page">
+    <div className="main-content admin-calendar-page ui-v2">
       <div className="data-card admin-month-card">
         <CalendarComponent
           isAdmin
@@ -382,7 +382,7 @@ const AdminCalendar = () => {
             <div className="calendar-holiday-import-row">
               <button
                 type="button"
-                className="calendar-holiday-import"
+                className="calendar-holiday-import btn secondary"
                 onClick={openImport}
               >
                 {`Import holidays for ${year}`}
@@ -445,8 +445,8 @@ const AdminCalendar = () => {
                     <p>{holidayDayName(dateKey)}</p>
                   </article>
                   <article className="table-content-container">
-                    {/* The Imported tag sits beside the name; in a narrow cell it
-                        drops under the name instead of squeezing it
+                    {/* The Imported tag stays beside the name, level with its first
+                        line; a long name wraps in its own box
                         (AdminCalendar.css) */}
                     <p
                       className="calendar-holiday-name-cell"
@@ -457,7 +457,8 @@ const AdminCalendar = () => {
                       </span>
                       {holiday.source === IMPORTED_SOURCE && (
                         <span
-                          className="calendar-holiday-tag"
+                          className="calendar-holiday-tag badge"
+                          data-tone="neutral"
                           title={IMPORTED_HINT}
                         >
                           Imported
@@ -471,7 +472,7 @@ const AdminCalendar = () => {
                   <article className="table-content-container">
                     <button
                       type="button"
-                      className="calendar-holiday-remove"
+                      className="calendar-holiday-remove btn danger outline small"
                       onClick={() => setHolidayToRemove(holiday)}
                       disabled={Boolean(removingId)}
                     >

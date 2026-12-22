@@ -167,7 +167,7 @@ const ImportHolidaysModal = ({ year, onClose, onSaved }) => {
   };
 
   return ReactDOM.createPortal(
-    <div className="modal">
+    <div className="modal ui-v2">
       <div
         className="modal-content import-holidays-modal"
         role="dialog"
@@ -227,8 +227,8 @@ const ImportHolidaysModal = ({ year, onClose, onSaved }) => {
             )}
 
             {rows.length > 0 && (
-              <div className="import-holidays-table-wrap">
-                <table className="import-holidays-table">
+              <div className="import-holidays-table-wrap table-scroll">
+                <table className="import-holidays-table table">
                   <thead>
                     <tr>
                       <th className="import-holidays-tick" aria-label="Import" />
@@ -326,7 +326,7 @@ const ImportHolidaysModal = ({ year, onClose, onSaved }) => {
         <div className="modal-buttons">
           <button
             type="button"
-            className="btn modal-button"
+            className="btn modal-button secondary"
             onClick={onClose}
             disabled={saving}
           >
