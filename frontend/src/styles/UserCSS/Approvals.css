@@ -1,6 +1,17 @@
 /* The filing approval chain on screen (PR F2): the employee Approvals page and its
    decide window, the step trail (components/Filing/StepTrail.jsx), the line under a row
-   of the Filing tables (employee and Admin), and the leave form's reliever hints. */
+   of the Filing tables (employee and Admin), and the leave form's reliever hints.
+
+   Two looks (UI remodel U4). The Approvals page, its decide window and the pay change
+   decide window have ui-v2 and take the shared look (styles/ui/). The admin Pay Changes
+   page and the pay change window (PayChangeModal) use the same class names and keep the
+   old look until their groups (U9, U8). So, for .approvals-page, .approvals-decide and
+   .pay-decide:
+   - a plain rule is layout both looks share;
+   - ":where(:not(.ui-v2))" is the old look only. :where() adds no weight, so
+     PayChanges.css and BasicPayCard.css still win over it as before. Delete these rules
+     once U8 and U9 are done;
+   - ".ui-v2" is the new look only. */
 
 /* ---- The step trail: "✓ Ramon Domingo › Waiting: you › Vice President". One line of
    text that wraps; each step is coloured by its state, and its words say the same. ---- */
@@ -70,6 +81,9 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+}
+
+.approvals-page:where(:not(.ui-v2)) .approvals-shell {
   padding: 20px;
   border-radius: 1rem;
   background: var(--gray-50);
@@ -79,14 +93,14 @@
   margin: 0;
 }
 
-.approvals-page .approvals-tabs {
+.approvals-page:where(:not(.ui-v2)) .approvals-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   border-bottom: 1px solid var(--gray-200);
 }
 
-.approvals-page .approvals-tab {
+.approvals-page:where(:not(.ui-v2)) .approvals-tab {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -103,22 +117,22 @@
   cursor: pointer;
 }
 
-.approvals-page .approvals-tab:hover {
+.approvals-page:where(:not(.ui-v2)) .approvals-tab:hover {
   background: var(--neutral-color-20);
 }
 
-.approvals-page .approvals-tab:focus-visible {
+.approvals-page:where(:not(.ui-v2)) .approvals-tab:focus-visible {
   outline: 2px solid var(--main-color-1);
   outline-offset: 2px;
 }
 
-.approvals-page .approvals-tab.active {
+.approvals-page:where(:not(.ui-v2)) .approvals-tab.active {
   border-bottom-color: var(--main-color-1);
   color: var(--default-button-color);
 }
 
 /* How many filings of the tab wait for the caller */
-.approvals-page .approvals-tab-count {
+.approvals-page:where(:not(.ui-v2)) .approvals-tab-count {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -140,18 +154,24 @@
 }
 
 .approvals-page .approvals-section-title {
-  color: var(--neutral-color-100);
   font-size: 16px;
   font-weight: 600;
 }
 
+.approvals-page:where(:not(.ui-v2)) .approvals-section-title {
+  color: var(--neutral-color-100);
+}
+
 .approvals-page .approvals-empty {
   padding: 20px;
+  font-size: 14px;
+  text-align: center;
+}
+
+.approvals-page:where(:not(.ui-v2)) .approvals-empty {
   border: 1px dashed var(--gray-200);
   border-radius: var(--border-radius);
   color: var(--neutral-color-80);
-  font-size: 14px;
-  text-align: center;
 }
 
 .approvals-page .approvals-card {
@@ -160,6 +180,9 @@
   gap: 6px;
   min-width: 0;
   padding: 16px;
+}
+
+.approvals-page:where(:not(.ui-v2)) .approvals-card {
   border: 1px solid var(--gray-200);
   border-radius: var(--border-radius);
   background: var(--neutral-color-0);
@@ -174,35 +197,50 @@
 
 .approvals-page .approvals-card-name {
   min-width: 0;
-  color: var(--neutral-color-100);
   font-size: 16px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.approvals-page .approvals-card-what {
+.approvals-page:where(:not(.ui-v2)) .approvals-card-name {
   color: var(--neutral-color-100);
+}
+
+.approvals-page .approvals-card-what {
   font-size: 14px;
   font-weight: 600;
 }
 
+.approvals-page:where(:not(.ui-v2)) .approvals-card-what {
+  color: var(--neutral-color-100);
+}
+
 .approvals-page .approvals-card-line {
-  color: var(--neutral-color-80);
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
+.approvals-page:where(:not(.ui-v2)) .approvals-card-line {
+  color: var(--neutral-color-80);
+}
+
 .approvals-page .approvals-card .step-trail {
   margin-top: 4px;
   padding-top: 8px;
+}
+
+.approvals-page:where(:not(.ui-v2)) .approvals-card .step-trail {
   border-top: 1px solid var(--gray-200);
 }
 
 .approvals-page .approvals-status {
+  flex: 0 0 auto;
+}
+
+.approvals-page:where(:not(.ui-v2)) .approvals-status {
   display: inline-flex;
   align-items: center;
-  flex: 0 0 auto;
   min-height: 26px;
   padding: 4px 10px;
   border: 1px solid transparent;
@@ -214,22 +252,24 @@
   white-space: nowrap;
 }
 
-.approvals-page .approvals-status[data-status="Pending"] {
+.approvals-page:where(:not(.ui-v2)) .approvals-status[data-status="Pending"] {
   border-color: var(--main-color-1);
   color: var(--default-button-color);
 }
 
-.approvals-page .approvals-status[data-status="Approved"] {
+.approvals-page:where(:not(.ui-v2)) .approvals-status[data-status="Approved"] {
   border-color: var(--main-color-4);
 }
 
-.approvals-page .approvals-status[data-status="Disapproved"],
-.approvals-page .approvals-status[data-status="Rejected"] {
+.approvals-page:where(:not(.ui-v2))
+  .approvals-status[data-status="Disapproved"],
+.approvals-page:where(:not(.ui-v2))
+  .approvals-status[data-status="Rejected"] {
   border-color: var(--red-status);
 }
 
 /* A pay change returned with changes (PR C4) */
-.approvals-page .approvals-status[data-status="Returned"] {
+.approvals-page:where(:not(.ui-v2)) .approvals-status[data-status="Returned"] {
   border-color: #fde68a;
   color: #92400e;
 }
@@ -243,7 +283,7 @@
   margin-top: 6px;
 }
 
-.approvals-page .approvals-button {
+.approvals-page:where(:not(.ui-v2)) .approvals-button {
   justify-content: center;
   min-height: 40px;
   padding: 8px 16px;
@@ -252,14 +292,14 @@
 
 /* "No" is red wherever a filing is refused: the card's DISAPPROVE is a red outline, the
    decide window's is solid red (Modal.css `.modal-button.danger`) */
-.approvals-page .approvals-button.approvals-disapprove {
+.approvals-page:where(:not(.ui-v2)) .approvals-button.approvals-disapprove {
   border: 1px solid #b91c1c;
   background: var(--neutral-color-0);
   color: #b91c1c;
   box-shadow: none;
 }
 
-.approvals-page .approvals-button.approvals-disapprove:hover:not(:disabled) {
+.approvals-page:where(:not(.ui-v2)) .approvals-button.approvals-disapprove:hover:not(:disabled) {
   background: var(--neutral-color-20);
   color: #991b1b;
   border-color: #991b1b;
@@ -267,14 +307,14 @@
 
 /* A pay change's CHANGE AND RETURN: a blue outline between the red Reject and the solid
    blue Approve */
-.approvals-page .approvals-button.approvals-outline {
+.approvals-page:where(:not(.ui-v2)) .approvals-button.approvals-outline {
   border: 1px solid var(--default-button-color);
   background: var(--neutral-color-0);
   color: var(--default-button-color);
   box-shadow: none;
 }
 
-.approvals-page .approvals-button.approvals-outline:hover:not(:disabled) {
+.approvals-page:where(:not(.ui-v2)) .approvals-button.approvals-outline:hover:not(:disabled) {
   background: var(--neutral-color-20);
 }
 
@@ -294,27 +334,45 @@
    would be */
 .approvals-page .pay-card .pay-card-cannot {
   margin-top: 6px;
-  color: var(--neutral-color-90);
   font-weight: 600;
   text-align: right;
 }
 
-/* Admin Filing's Disapprove X: solid red beside the blue Approve tick */
-.admin-filing-page
-  .filing-review-table
-  .action-button.filing-disapprove:not(:disabled) {
-  background-color: #b91c1c;
-  box-shadow: 0 2px 4px rgba(185, 28, 28, 0.2);
+.approvals-page:where(:not(.ui-v2)) .pay-card .pay-card-cannot {
+  color: var(--neutral-color-90);
 }
 
-.admin-filing-page
-  .filing-review-table
-  .action-button.filing-disapprove:hover:not(:disabled),
-.admin-filing-page
-  .filing-review-table
-  .action-button.filing-disapprove:active:not(:disabled) {
-  background-color: #991b1b;
-  box-shadow: 0 4px 8px rgba(185, 28, 28, 0.3);
+/* ---- The Approvals page in the new look: its card, tabs, badges and buttons come from
+   styles/ui/; these are the page's own parts ---- */
+
+.approvals-page.ui-v2 .approvals-section-title,
+.approvals-page.ui-v2 .approvals-card-name,
+.approvals-page.ui-v2 .approvals-card-what {
+  color: var(--ui-text);
+}
+
+.approvals-page.ui-v2 .approvals-empty {
+  border: 1px dashed var(--ui-border-strong);
+  border-radius: var(--ui-radius-card);
+  color: var(--ui-text-subtle);
+}
+
+.approvals-page.ui-v2 .approvals-card {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+}
+
+.approvals-page.ui-v2 .approvals-card-line {
+  color: var(--ui-text-muted);
+}
+
+.approvals-page.ui-v2 .approvals-card .step-trail {
+  border-top: 1px solid var(--ui-border);
+}
+
+.approvals-page.ui-v2 .pay-card .pay-card-cannot {
+  color: var(--ui-text);
 }
 
 /* ---- The decide window (the look of the app's confirm modal, Modal.css) ---- */
@@ -323,7 +381,7 @@
   width: min(calc(100% - 32px), 560px);
 }
 
-.approvals-decide .message p + p {
+.approvals-decide:where(:not(.ui-v2)) .message p + p {
   margin-top: 10px;
 }
 
@@ -333,44 +391,53 @@
 
 /* "for Maricel Santos (on leave until Dec 9)" */
 .approvals-decide .approvals-acting-for {
+  font-weight: 600;
+}
+
+.approvals-decide:where(:not(.ui-v2)) .approvals-acting-for {
   color: var(--default-button-color);
   font-size: 14px;
-  font-weight: 600;
 }
 
 /* The main account's "This ends the chain: the later steps are skipped." (Super Admin
    brief, decided v): the same size, in the text colour, so it reads as a note */
 .approvals-decide .approvals-ends-chain {
-  color: var(--neutral-color-90);
-  font-size: 14px;
   font-weight: 600;
 }
 
+.approvals-decide:where(:not(.ui-v2)) .approvals-ends-chain {
+  color: var(--neutral-color-90);
+  font-size: 14px;
+}
+
 /* Cancel is outlined, so it does not look like the solid confirm button */
-.approvals-decide .modal-button.approvals-cancel:not(:disabled) {
+.approvals-decide:where(:not(.ui-v2)) .modal-button.approvals-cancel:not(:disabled) {
   border: 1px solid var(--default-button-color);
   background: var(--neutral-color-0);
   color: var(--default-button-color);
   box-shadow: none;
 }
 
-.approvals-decide .modal-button.approvals-cancel:hover:not(:disabled) {
+.approvals-decide:where(:not(.ui-v2)) .modal-button.approvals-cancel:hover:not(:disabled) {
   background: var(--neutral-color-20);
 }
 
 /* ---- The pay change decide window (Modals/PayChange/DecidePayChangeModal.jsx): the
    figures, then the Reason, or the Change and return form ---- */
 
-.pay-decide .pay-decide-figures p + p {
+.pay-decide:where(:not(.ui-v2)) .pay-decide-figures p + p {
   margin-top: 4px;
 }
 
-.pay-decide .pay-decide-figures .approvals-decide-what {
+.pay-decide:where(:not(.ui-v2)) .pay-decide-figures .approvals-decide-what {
   font-size: 15px;
 }
 
 .pay-decide .pay-decide-form {
   gap: 14px;
+}
+
+.pay-decide:where(:not(.ui-v2)) .pay-decide-form {
   margin-top: 8px;
 }
 
@@ -386,14 +453,17 @@
 
 .pay-decide .pay-decide-currency {
   padding-left: 12px;
+}
+
+.pay-decide:where(:not(.ui-v2)) .pay-decide-currency {
   color: var(--neutral-color-80);
 }
 
-.pay-decide .pay-decide-amount input {
+.pay-decide:where(:not(.ui-v2)) .pay-decide-amount input {
   padding-left: 6px;
 }
 
-.pay-decide .input-group-signup textarea {
+.pay-decide:where(:not(.ui-v2)) .input-group-signup textarea {
   display: block;
   width: 100%;
   min-height: 80px;
@@ -408,7 +478,7 @@
 }
 
 /* A first basic salary's date, which can't be changed (FP-A) */
-.pay-decide .pay-decide-fixed {
+.pay-decide:where(:not(.ui-v2)) .pay-decide-fixed {
   min-height: 44px;
   padding: 10px 12px;
   border: 1px solid var(--gray-200);
@@ -419,10 +489,67 @@
   line-height: 1.5;
 }
 
+/* ---- Both decide windows in the new look: the window, its title, fields and buttons
+   come from styles/ui/ ---- */
+
+/* The shared window rule takes the space between the lines away; this puts it back */
+.approvals-decide.ui-v2 .message p + p,
+.approvals-decide.ui-v2 .message .pay-decide-figures {
+  margin-top: var(--ui-space-2);
+}
+
+.approvals-decide.ui-v2 .message p {
+  overflow-wrap: anywhere;
+}
+
+.approvals-decide.ui-v2 .approvals-decide-what,
+.approvals-decide.ui-v2 .approvals-ends-chain {
+  color: var(--ui-text);
+}
+
+.approvals-decide.ui-v2 .approvals-acting-for {
+  color: var(--ui-primary);
+}
+
+.pay-decide.ui-v2 .message .pay-decide-figures p + p {
+  margin-top: var(--ui-space-1);
+}
+
+.pay-decide.ui-v2 .pay-decide-form {
+  margin-top: var(--ui-space-4);
+}
+
+.pay-decide.ui-v2 .pay-decide-currency {
+  color: var(--ui-text-muted);
+}
+
+.pay-decide.ui-v2 .pay-decide-amount input {
+  padding-left: 6px;
+}
+
+.pay-decide.ui-v2 .input-group-signup textarea {
+  display: block;
+  min-height: 80px;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  line-height: var(--ui-leading-text);
+  resize: vertical;
+}
+
+.pay-decide.ui-v2 .pay-decide-fixed {
+  min-height: var(--ui-height-control);
+  padding: 9px var(--ui-space-3);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-leading-text);
+}
+
 /* ---- The line under a row of the Filing tables: where the filing stands (the employee
    list: "Waiting: Celia Navarro (step 2 of 2)"; the Admin page: the step trail). It spans
    the row on a second grid line; placed by `grid-row`, so the Action cell stays the row's
-   last cell (Filing.css and AdminFiling.css space its buttons by :last-child). ---- */
+   last cell. ---- */
 
 .employee-filing-page .filing-table .table-content-container.filing-chain-row,
 .admin-filing-page
@@ -430,51 +557,47 @@
   .table-content-container.filing-chain-row {
   grid-column: 1 / -1;
   grid-row: 2;
-  flex-direction: column;
+  flex-flow: column nowrap;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--ui-space-1);
   min-height: 0;
-  padding: 0 12px 12px;
-  overflow: visible;
+  padding: 0 var(--ui-space-4) var(--ui-space-3);
 }
 
 .employee-filing-page
   .filing-table
   .table-content-container.filing-chain-row
   > p {
-  overflow: visible;
-  color: var(--neutral-color-80);
-  font-size: 13px;
-  line-height: 1.5;
-  text-overflow: clip;
-  white-space: normal;
+  color: var(--ui-text-muted);
+  line-height: var(--ui-leading-text);
 }
 
 .employee-filing-page
   .filing-table
   .table-content-container.filing-chain-row
   > p.filing-chain-line {
-  color: var(--neutral-color-100);
-  font-weight: 600;
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-semibold);
 }
 
 /* ---- The leave form: the Reliever picker and the one hint line under it ---- */
 
 .filing-leave-modal .reliever-hint {
-  color: var(--neutral-color-80);
-  font-size: 13px;
-  line-height: 1.5;
+  margin-top: var(--ui-space-1);
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-text);
 }
 
 .filing-leave-modal .reliever-picker-note {
-  min-height: 44px;
-  padding: 10px 15px;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-  background: var(--neutral-color-20);
-  color: var(--neutral-color-80);
-  font-size: 14px;
-  line-height: 1.5;
+  min-height: var(--ui-height-control);
+  padding: 9px var(--ui-space-3);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-leading-text);
 }
 
 .filing-leave-modal .input-container > .feedback-message {
@@ -494,38 +617,43 @@
    Apply show without scrolling */
 @media (max-height: 720px) {
   .filing-modal.filing-leave-modal .filing-modal-content {
-    padding-top: 16px;
-    padding-bottom: 16px;
-  }
-
-  .filing-modal.filing-leave-modal .filing-modal-title {
-    font-size: 20px;
+    padding-top: var(--ui-space-4);
+    padding-bottom: var(--ui-space-4);
   }
 
   .filing-modal.filing-leave-modal .filing-modal-form {
     gap: 10px;
-    margin-top: 12px;
+    margin-top: var(--ui-space-3);
   }
 
-  .filing-modal.filing-leave-modal .filing-modal-form > .feedback-message {
-    margin: 0;
-  }
-
-  .filing-modal.filing-leave-modal .modal-buttons {
-    margin-top: 4px;
+  .filing-modal.filing-leave-modal .filing-modal-form .modal-buttons {
+    margin-top: var(--ui-space-1);
   }
 }
 
+/* A phone, the old look (Pay Changes) */
 @media (max-width: 640px) {
-  .approvals-page .approvals-shell {
+  .approvals-page:where(:not(.ui-v2)) .approvals-shell {
     padding: 16px;
   }
 
-  .approvals-page .approvals-card-actions {
+  .approvals-page:where(:not(.ui-v2)) .approvals-card-actions {
     justify-content: stretch;
   }
 
-  .approvals-page .approvals-button {
+  .approvals-page:where(:not(.ui-v2)) .approvals-button {
+    flex: 1 1 0;
+  }
+}
+
+/* A phone, the new look: the buttons share the row. One that doesn't fit with its words
+   whole goes to the next line (Reject and Change and return, then Approve). */
+@media (max-width: 480px) {
+  .approvals-page.ui-v2 .approvals-shell {
+    padding: var(--ui-space-4);
+  }
+
+  .approvals-page.ui-v2 .approvals-button {
     flex: 1 1 0;
   }
 }

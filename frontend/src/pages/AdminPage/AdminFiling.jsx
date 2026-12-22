@@ -143,7 +143,7 @@ const AdminFiling = () => {
   };
 
   return (
-    <div className="main-content admin-filing-page">
+    <div className="main-content admin-filing-page ui-v2">
       <div className="data-card-container filing-summary-grid">
         <div className="data-card filing-metric-card">
           <div className="message-container">
@@ -222,7 +222,7 @@ const AdminFiling = () => {
                   </article>
                   <article className="table-content-container">
                     <span
-                      className="filing-status"
+                      className="filing-status badge"
                       data-status={request.status}
                     >
                       {request.status}
@@ -233,7 +233,7 @@ const AdminFiling = () => {
                     {view.buttons && (
                       <>
                         <button
-                          className="btn action-button filing-disapprove"
+                          className="btn action-button filing-disapprove danger small"
                           type="button"
                           aria-label={`Disapprove leave request for ${getEmployeeName(request)}`}
                           title="Disapprove leave request"
@@ -245,7 +245,7 @@ const AdminFiling = () => {
                         </button>
 
                         <button
-                          className="btn action-button"
+                          className="btn action-button small"
                           type="button"
                           aria-label={`Approve leave request for ${getEmployeeName(request)}`}
                           title="Approve leave request"
@@ -323,7 +323,7 @@ const AdminFiling = () => {
                   </article>
                   <article className="table-content-container">
                     <span
-                      className="filing-status"
+                      className="filing-status badge"
                       data-status={request.status}
                     >
                       {request.status}
@@ -334,7 +334,7 @@ const AdminFiling = () => {
                     {view.buttons && (
                       <>
                         <button
-                          className="btn action-button filing-disapprove"
+                          className="btn action-button filing-disapprove danger small"
                           type="button"
                           aria-label={`Disapprove overtime request for ${getEmployeeName(request)}`}
                           title="Disapprove overtime request"
@@ -350,7 +350,7 @@ const AdminFiling = () => {
                         </button>
 
                         <button
-                          className="btn action-button"
+                          className="btn action-button small"
                           type="button"
                           aria-label={`Approve overtime request for ${getEmployeeName(request)}`}
                           title="Approve overtime request"

@@ -222,7 +222,7 @@ const Filing = () => {
   ).length;
 
   return (
-    <div className="main-content employee-filing-page">
+    <div className="main-content employee-filing-page ui-v2">
       <div className="data-card-container filing-summary-grid">
         {credits && (
           <>
@@ -355,7 +355,10 @@ const Filing = () => {
                     <p>{user.leaveDetails}</p>
                   </article>
                   <article className="table-content-container">
-                    <span className="filing-status" data-status={user.status}>
+                    <span
+                      className="filing-status badge"
+                      data-status={user.status}
+                    >
                       {user.status}
                     </span>
                   </article>
@@ -366,7 +369,7 @@ const Filing = () => {
                         {/* No Edit once a step approved it: the server refuses it (409) */}
                         {canEditFiling(chain ?? user) && (
                           <button
-                            className="btn action-button"
+                            className="btn action-button secondary small"
                             type="button"
                             aria-label={`Edit ${user.leaveType} leave request`}
                             title="Edit leave request"
@@ -381,7 +384,7 @@ const Filing = () => {
                           </button>
                         )}
                         <button
-                          className="btn action-button"
+                          className="btn action-button secondary small"
                           type="button"
                           aria-label={`Delete ${user.leaveType} leave request`}
                           title="Delete leave request"
@@ -455,7 +458,7 @@ const Filing = () => {
                   </article>
                   <article className="table-content-container">
                     <span
-                      className="filing-status"
+                      className="filing-status badge"
                       data-status={overtime.status}
                     >
                       {overtime.status}
@@ -468,7 +471,7 @@ const Filing = () => {
                       <>
                         {canEditFiling(chain ?? overtime) && (
                           <button
-                            className="btn action-button"
+                            className="btn action-button secondary small"
                             type="button"
                             aria-label="Edit overtime request"
                             title="Edit overtime request"
@@ -478,7 +481,7 @@ const Filing = () => {
                           </button>
                         )}
                         <button
-                          className="btn action-button"
+                          className="btn action-button secondary small"
                           type="button"
                           aria-label="Delete overtime request"
                           title="Delete overtime request"

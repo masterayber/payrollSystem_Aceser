@@ -286,7 +286,7 @@ const LeaveModal = ({
     : "";
 
   return ReactDOM.createPortal(
-    <div className="modal filing-modal filing-leave-modal">
+    <div className="modal filing-modal filing-leave-modal ui-v2">
       <div className="modal-content filing-modal-content">
         <h3 className="filing-modal-title">
           {isEdit ? "Edit Leave Request" : "Apply for Leave"}
@@ -368,7 +368,9 @@ const LeaveModal = ({
                   onChange={handleEndDateChange}
                   required
                   disabled={isSingleDayLeave}
-                  style={{ opacity: isSingleDayLeave ? 0.5 : 1 }}
+                  className={
+                    isSingleDayLeave ? "filing-end-date-off" : undefined
+                  }
                 />
               </div>
             </div>
@@ -412,7 +414,7 @@ const LeaveModal = ({
             <button
               type="button"
               onClick={handleCancelClick}
-              className="btn modal-button"
+              className="btn modal-button secondary"
             >
               Cancel
             </button>

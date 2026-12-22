@@ -204,7 +204,7 @@ const OvertimeModal = ({
   };
 
   return ReactDOM.createPortal(
-    <div className="modal filing-modal filing-overtime-modal">
+    <div className="modal filing-modal filing-overtime-modal ui-v2">
       <div className="modal-content filing-modal-content">
         <h3 className="filing-modal-title">
           {isEdit ? "Edit Overtime Request" : "Apply for Overtime"}
@@ -292,7 +292,7 @@ const OvertimeModal = ({
                             <article className="table-content-container">
                               <button
                                 type="button"
-                                className="btn action-button"
+                                className="btn action-button secondary small"
                                 aria-label={`Select overtime record for ${formatFullMonthDate(att.date)}`}
                                 onClick={() => handleSelectedOvertime(att)}
                               >
@@ -324,7 +324,7 @@ const OvertimeModal = ({
               </p>
               <button
                 type="button"
-                className="btn modal-button"
+                className="btn modal-button secondary"
                 onClick={() => setIsTableMinimized(false)}
               >
                 Change
@@ -357,7 +357,7 @@ const OvertimeModal = ({
             <button
               type="button"
               onClick={handleCancelClick}
-              className="btn modal-button"
+              className="btn modal-button secondary"
             >
               Cancel
             </button>
