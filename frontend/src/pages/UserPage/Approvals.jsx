@@ -47,8 +47,8 @@ import "../../styles/UserCSS/Approvals.css";
 
 // The window that asks before a decision is saved: who filed it, what it is, and "for
 // Maricel Santos (on leave until Dec 9)" when the caller decides in a holder's place.
-// Cancel is outlined, so it does not look like the solid confirm button. A Disapprove's
-// confirm button is red (`danger`, Modal.css), an Approve's stays blue.
+// Cancel is secondary (white), so it does not look like the solid confirm button. A
+// Disapprove's confirm button is red (`danger`), an Approve's is navy.
 const DecideWindow = ({ lines, danger, saving, onClose, onConfirm }) => {
   useEffect(() => {
     document.documentElement.style.overflow = "hidden";
@@ -59,7 +59,7 @@ const DecideWindow = ({ lines, danger, saving, onClose, onConfirm }) => {
 
   return ReactDOM.createPortal(
     <div
-      className="modal approvals-decide"
+      className="modal approvals-decide ui-v2"
       role="dialog"
       aria-modal="true"
       aria-labelledby="approvals-decide-title"
@@ -81,7 +81,7 @@ const DecideWindow = ({ lines, danger, saving, onClose, onConfirm }) => {
           <button
             type="button"
             onClick={onClose}
-            className="btn modal-button approvals-cancel"
+            className="btn modal-button approvals-cancel secondary"
             disabled={saving}
           >
             {lines.cancel}
@@ -133,7 +133,7 @@ const FilingCard = ({ kind, filing, mainAccount, onDecide }) => {
     <article className="approvals-card">
       <div className="approvals-card-head">
         <p className="approvals-card-name">{name}</p>
-        <span className="approvals-status" data-status={filing.status}>
+        <span className="approvals-status badge" data-status={filing.status}>
           {filing.status}
         </span>
       </div>
@@ -149,7 +149,7 @@ const FilingCard = ({ kind, filing, mainAccount, onDecide }) => {
         <div className="approvals-card-actions">
           <button
             type="button"
-            className="btn approvals-button approvals-disapprove"
+            className="btn approvals-button approvals-disapprove danger outline"
             aria-label={`${APPROVALS_TEXT.disapprove} the request of ${name}`}
             onClick={() => onDecide(kind, filing, "Disapproved")}
           >
@@ -194,7 +194,7 @@ const PayChangeCard = ({ request, waitsOnYou, mainAccount, onDecide }) => {
     <article className="approvals-card pay-card">
       <div className="approvals-card-head">
         <p className="approvals-card-name">{employeeLine(request)}</p>
-        <span className="approvals-status" data-status={request.status}>
+        <span className="approvals-status badge" data-status={request.status}>
           {statusText(request)}
         </span>
       </div>
@@ -222,7 +222,7 @@ const PayChangeCard = ({ request, waitsOnYou, mainAccount, onDecide }) => {
         <div className="approvals-card-actions">
           <button
             type="button"
-            className="btn approvals-button approvals-disapprove"
+            className="btn approvals-button approvals-disapprove danger outline"
             aria-label={`${PAY_TEXT.reject} the pay change for ${name}`}
             onClick={() => onDecide(PAY_ACTIONS.REJECT, request)}
           >
@@ -230,7 +230,7 @@ const PayChangeCard = ({ request, waitsOnYou, mainAccount, onDecide }) => {
           </button>
           <button
             type="button"
-            className="btn approvals-button approvals-outline"
+            className="btn approvals-button approvals-outline secondary"
             aria-label={`${PAY_TEXT.changeAndReturn}: the pay change for ${name}`}
             onClick={() => onDecide(PAY_ACTIONS.RETURN, request)}
           >
@@ -459,10 +459,10 @@ const Approvals = () => {
   const shownLoading = onPayTab ? payLoading : isLoading;
 
   return (
-    <div className="main-content approvals-page">
+    <div className="main-content approvals-page ui-v2">
       <div className="data-card approvals-shell">
         <div
-          className="approvals-tabs"
+          className="approvals-tabs tabs"
           role="group"
           aria-label="Kinds of request"
         >
@@ -473,7 +473,7 @@ const Approvals = () => {
                 key={one.key}
                 type="button"
                 aria-pressed={one.key === tab.key}
-                className={`approvals-tab ${
+                className={`approvals-tab tab ${
                   one.key === tab.key ? "active" : ""
                 }`}
                 onClick={() => setSelectedTab(one.key)}
@@ -481,7 +481,7 @@ const Approvals = () => {
                 <span>{one.label}</span>
                 {count > 0 && (
                   <span
-                    className="approvals-tab-count"
+                    className="approvals-tab-count tab-count"
                     aria-label={`${count} to decide`}
                   >
                     {count}

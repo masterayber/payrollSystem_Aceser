@@ -149,10 +149,12 @@
   height: 18px;
 }
 
-/* The count on Pay Changes: a light pill on navy, a navy pill on the light item */
+/* The count on Pay Changes: a light pill on navy, a navy pill on the light item. The
+   line height of 1 keeps the number in the middle, as on .tab-count. */
 .ui-v2 .sidebar-item .sidebar-count {
   background: var(--ui-primary-soft);
   color: var(--ui-primary);
+  line-height: 1;
 }
 
 .ui-v2 .sidebar-item.active .sidebar-count {

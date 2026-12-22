@@ -90,7 +90,7 @@ const DecidePayChangeModal = ({
 
   return ReactDOM.createPortal(
     <div
-      className="modal approvals-decide pay-decide"
+      className="modal approvals-decide pay-decide ui-v2"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pay-decide-title"
@@ -191,7 +191,7 @@ const DecidePayChangeModal = ({
           <button
             type="button"
             onClick={() => onClose(refused.current)}
-            className="btn modal-button approvals-cancel"
+            className="btn modal-button approvals-cancel secondary"
             disabled={isSaving}
           >
             {lines.cancel}

@@ -1,13 +1,12 @@
+/* The Admin Filing page's own layout. Its cards, tables, buttons and badges take the
+   shared look (ui-v2, styles/ui/); what it shares with the employee Filing page is in
+   UserCSS/Filing.css, and the line under a row in UserCSS/Approvals.css. */
+
 .admin-filing-page {
   align-items: stretch;
 }
 
-.admin-filing-page .filing-review-card .user-track-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
+/* The columns; narrower than 1080 px the table scrolls sideways inside its own box */
 .admin-filing-page .filing-review-table .table-header,
 .admin-filing-page .filing-review-table .table-content {
   display: grid;
@@ -18,36 +17,29 @@
 .admin-filing-page .filing-review-leave-table .table-content {
   grid-template-columns:
     minmax(155px, 1.2fr)
-    minmax(130px, 0.9fr)
-    minmax(150px, 1.1fr)
-    minmax(130px, 0.9fr)
-    minmax(190px, 1.3fr)
-    minmax(120px, 0.8fr)
-    minmax(115px, 0.8fr);
+    minmax(150px, 0.9fr)
+    minmax(165px, 1.1fr)
+    minmax(150px, 1fr)
+    minmax(180px, 1.3fr)
+    minmax(128px, 0.8fr)
+    minmax(112px, 0.7fr);
 }
 
 .admin-filing-page .filing-review-overtime-table .table-header,
 .admin-filing-page .filing-review-overtime-table .table-content {
   grid-template-columns:
     minmax(160px, 1.2fr)
-    minmax(145px, 1fr)
-    minmax(95px, 0.7fr)
-    minmax(95px, 0.7fr)
+    minmax(150px, 1fr)
+    minmax(100px, 0.7fr)
+    minmax(100px, 0.7fr)
     minmax(190px, 1.3fr)
-    minmax(120px, 0.8fr)
-    minmax(115px, 0.8fr);
+    minmax(128px, 0.8fr)
+    minmax(112px, 0.7fr);
 }
 
-.admin-filing-page .filing-review-table .table-content-container:last-child {
-  gap: 8px;
-}
-
+/* The X and the tick: 32 px squares with the icon in the middle */
 .admin-filing-page .filing-review-table .action-button {
-  width: 40px;
-  padding: 7px;
-}
-
-.admin-filing-page .filing-review-table .action-button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+  width: var(--ui-height-control-sm);
+  height: var(--ui-height-control-sm);
+  padding: 0;
 }
