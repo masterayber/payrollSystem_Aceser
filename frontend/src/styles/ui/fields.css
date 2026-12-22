@@ -112,7 +112,8 @@
   outline-offset: var(--ui-focus-ring-offset);
 }
 
-.ui-v2
+/* .ui-v2 twice, so that it wins over the general focus ring in base.css */
+.ui-v2.ui-v2
   :is(.input-group-signup, .search-container)
   :is(input, select, textarea):focus-visible {
   outline: none;

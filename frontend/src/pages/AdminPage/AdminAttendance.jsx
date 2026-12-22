@@ -194,7 +194,7 @@ const AdminAttendance = () => {
   };
 
   return (
-    <div className="main-content admin-attendance-page">
+    <div className="main-content admin-attendance-page ui-v2">
       <div className="data-card-container admin-attendance-summary">
         <div className="data-card attendance-metric-card">
           <div className="message-container">
@@ -357,8 +357,18 @@ const AdminAttendance = () => {
                 <article className="table-content-container">
                   <p>
                     <span
-                      className="attendance-behavior"
+                      className="attendance-behavior badge"
                       data-behavior={behavior}
+                      data-tone={
+                        {
+                          "On-Time": "success",
+                          "On-time": "success",
+                          Late: "warning",
+                          Absent: "danger",
+                          "No Time Out": "danger",
+                          "On-Leave": "info",
+                        }[behavior]
+                      }
                     >
                       {behavior}
                     </span>
@@ -367,7 +377,7 @@ const AdminAttendance = () => {
                 <article className="table-content-container">
                   <button
                     type="button"
-                    className="btn action-button"
+                    className="btn action-button secondary small"
                     aria-label={`Edit attendance for ${employeeData.firstName} ${employeeData.lastName}`}
                     title="Edit attendance"
                     onClick={() => handleEditClick(employeeData)}
