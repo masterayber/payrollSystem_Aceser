@@ -83,7 +83,7 @@ const Calendar = () => {
   const absentDays = explicitAbsentDays + missingRecordDays;
 
   return (
-    <div className="main-content employee-calendar-page">
+    <div className="main-content employee-calendar-page ui-v2">
       <div className="data-card-container employee-calendar-summary">
         <div className="data-card attendance-metric-card">
           <div className="message-container">

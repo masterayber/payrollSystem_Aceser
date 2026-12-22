@@ -1,190 +1,68 @@
+/* The Admin Calendar page and its Import holidays window in the new look (UI remodel U6).
+   Both have ui-v2, so the cards, fields, Dropdown, buttons, tables, the Imported tag and
+   the message boxes take the shared look (styles/ui/); the month grid's own look is in
+   CalendarComponent.css. The rules below only lay the page and the window out. */
+
 .admin-calendar-page {
   align-items: stretch;
 }
 
-/* The page scrolls on the window itself (html, index.css). The Remove and Import boxes
-   hide the window's scroll bar while open (overflow: hidden on html), which widens the
-   page and moves the table sideways behind the box. On this page only, the scroll bar's
-   space is kept whether the bar shows or not. */
-html:has(.admin-calendar-page) {
-  scrollbar-gutter: stable;
-}
-
-/* While a box is open that kept space is empty, and the box's dimming (fixed to the
-   window) stops short of it, so it showed as a light strip at the window's right edge.
-   The strip is painted with the page's own colour: the dimmed colour of the page
-   (--gray-50 under the box's 50% black) for as long as the box is open. */
+/* While a window is open the scroll bar's kept space (index.css) is empty, and the
+   window's dimming stops short of it, so it would show as a light strip at the right
+   edge. The strip is painted with the dimmed page colour: --ui-page (#f4f6f9) under
+   --ui-backdrop (50% of #101828). */
 html:has(.admin-calendar-page):has(> body > .modal) {
-  background-color: #7d7d7d;
+  background-color: #828791;
 }
 
-.admin-calendar-page .admin-month-card {
-  padding: 24px;
-}
+/* ---------- The two cards under the month ----------
+   The List of Holidays has five columns to the other card's three, so it is the wider
+   one. Under 1366 px, where its columns no longer fit, the cards sit under each other. */
 
 .admin-calendar-page .admin-calendar-lists {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
   align-items: stretch;
-  gap: 16px;
   overflow: visible;
 }
 
 .admin-calendar-page .admin-calendar-list-card {
   min-width: 0;
-  padding: 20px;
 }
-
-.admin-calendar-page .user-track-title {
-  min-height: 36px;
-  margin-bottom: 16px;
-  align-items: center;
-  justify-content: space-between;
-  display: flex;
-}
-
-.admin-calendar-page .user-track-title p {
-  color: var(--neutral-color-100);
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.admin-calendar-page .user-track-title > svg {
-  width: 20px;
-  height: 20px;
-  color: var(--neutral-color-80);
-}
-
-.admin-calendar-page .calendar-events-table,
-.admin-calendar-page .calendar-holidays-table {
-  display: block;
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-}
-
-.admin-calendar-page .calendar-events-table .table-header,
-.admin-calendar-page .calendar-events-table .table-content {
-  display: grid;
-  grid-template-columns: minmax(100px, 0.8fr) minmax(110px, 0.9fr) minmax(
-      100px,
-      1.2fr
-    );
-  min-width: 400px;
-}
-
-/* List of Holidays: the Name column gets the room first.
-   - Date, Day and Action are fixed to their longest text plus the 6px side padding
-     ("11/30/26" 55px, "Wednesday" 67px, the 76px Remove button): 68 + 80 + 88 = 236px.
-   - Type is 34.5% of what those three leave (~109px at a 1536px window, where the
-     longest type fits on two lines; ~175px at 1920px), but never under 88px ("Special
-     Non-" on one line, so the longest type is three lines, not four) and never over
-     180px (its longest text on one line). Each row is its own grid, so the width is
-     worked out from the table's width (the same in every row), not from the row's text.
-   - Name takes all the rest: ~142px of the ~466px the card gives the table at a 1366px
-     window (Type at its 88px), ~332px of ~743px at 1920px.
-   The fixed tracks plus the two minimums are 420px; narrower than that the table
-   scrolls sideways, and the Action column scrolls into view with it. */
-.admin-calendar-page .calendar-holidays-table .table-header,
-.admin-calendar-page .calendar-holidays-table .table-content {
-  display: grid;
-  grid-template-columns:
-    68px
-    80px
-    minmax(96px, 1fr)
-    clamp(88px, calc((100% - 236px) * 0.345), 180px)
-    88px;
-  min-width: 420px;
-}
-
-.admin-calendar-page .calendar-events-table .table-header-container,
-.admin-calendar-page .calendar-events-table .table-content-container,
-.admin-calendar-page .calendar-holidays-table .table-header-container,
-.admin-calendar-page .calendar-holidays-table .table-content-container {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  padding: 12px;
-  overflow: hidden;
-}
-
-.admin-calendar-page .calendar-events-table .table-header-container,
-.admin-calendar-page .calendar-holidays-table .table-header-container {
-  border-bottom: 1px solid var(--gray-200);
-  background: var(--neutral-color-20);
-  color: var(--neutral-color-90);
-}
-
-.admin-calendar-page .calendar-events-table .table-header-container p,
-.admin-calendar-page .calendar-holidays-table .table-header-container p {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.admin-calendar-page .calendar-events-table .table-content,
-.admin-calendar-page .calendar-holidays-table .table-content {
-  border-bottom: 1px solid var(--gray-200);
-}
-
-.admin-calendar-page .calendar-events-table .table-content:last-child,
-.admin-calendar-page .calendar-holidays-table .table-content:last-child {
-  border-bottom: 0;
-}
-
-.admin-calendar-page .calendar-events-table .table-content-container,
-.admin-calendar-page .calendar-holidays-table .table-content-container {
-  min-height: 50px;
-  background: var(--gray-50);
-  color: var(--neutral-color-90);
-  font-size: 13px;
-}
-
-.admin-calendar-page .calendar-events-table .table-content-container p,
-.admin-calendar-page .calendar-holidays-table .table-content-container p {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* List of Holidays: 6px side padding (12px elsewhere) so the five columns fit and the
-   name keeps its room at a 1366px window */
-.admin-calendar-page .calendar-holidays-table .table-header-container,
-.admin-calendar-page .calendar-holidays-table .table-content-container {
-  padding: 12px 6px;
-}
-
-/* Name of Holiday and Type wrap onto more lines instead of widening the table, at
-   spaces and hyphens only: a word is never cut in the middle. One word wider than the
-   whole cell is cut off with "..." instead (the name's tooltip has it in full). */
-.admin-calendar-page
-  .calendar-holidays-table
-  .table-content-container:nth-child(3)
-  p,
-.admin-calendar-page
-  .calendar-holidays-table
-  .table-content-container:nth-child(4)
-  p {
-  white-space: normal;
-  overflow-wrap: normal;
-}
-
-/* The Name cell's own width decides where the Imported tag goes (the @container rule
-   under "the Imported tag" below) */
-.admin-calendar-page
-  .calendar-holidays-table
-  .table-content-container:nth-child(3) {
-  container: holiday-name / inline-size;
-}
-
-/* ---- List of Holidays: the year, the Add form, the Remove button ---- */
 
 /* The type dropdown's list opens over the card's edge */
 .admin-calendar-page .admin-holidays-card {
   overflow: visible;
 }
+
+.admin-calendar-page .user-track-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  min-height: var(--ui-height-control-sm);
+  margin-bottom: var(--ui-space-4);
+}
+
+.admin-calendar-page .user-track-title > p {
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+  line-height: var(--ui-leading-title);
+}
+
+.admin-calendar-page .user-track-title > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--ui-text-subtle);
+}
+
+.admin-calendar-page .admin-calendar-list-card > .feedback-message {
+  margin: 0 0 var(--ui-space-4);
+}
+
+/* ---------- The year, the Add form and the Import button ---------- */
 
 .admin-calendar-page .calendar-year-switch {
   display: flex;
@@ -193,11 +71,12 @@ html:has(.admin-calendar-page):has(> body > .modal) {
   gap: 6px;
 }
 
-.admin-calendar-page .calendar-year-switch .calendar-year-label {
+.admin-calendar-page .calendar-year-label {
   min-width: 48px;
-  color: var(--neutral-color-100);
-  font-size: 15px;
-  font-weight: 600;
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-semibold);
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
@@ -205,243 +84,134 @@ html:has(.admin-calendar-page):has(> body > .modal) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
-  gap: 12px 16px;
-  margin-bottom: 16px;
+  gap: var(--ui-space-3) var(--ui-space-4);
+  margin-bottom: var(--ui-space-4);
 }
 
-.admin-calendar-page .calendar-holiday-form .label-container {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.admin-calendar-page .calendar-holiday-form .calendar-holiday-name {
+.admin-calendar-page .calendar-holiday-name {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-  background: var(--gray-50);
-  color: var(--neutral-color-100);
-  font: inherit;
-}
-
-.admin-calendar-page .calendar-holiday-form input:focus-visible {
-  outline: 2px solid var(--main-color-1);
-  outline-offset: -1px;
 }
 
 .admin-calendar-page .calendar-holiday-form .dropdown-container {
   display: block;
-  width: 100%;
 }
 
-.admin-calendar-page .calendar-holiday-form .dropdown-button {
-  min-height: 44px;
-  background: var(--gray-50);
-  color: var(--neutral-color-90);
-  font-size: 14px;
-  font-weight: 500;
-  text-align: left;
-}
-
-.admin-calendar-page .calendar-holiday-save {
-  justify-content: center;
-  min-height: 44px;
-  padding: 10px 16px;
-}
-
-.admin-calendar-page .calendar-holiday-save:disabled {
-  background: var(--gray-200);
-  color: var(--neutral-color-80);
-  cursor: not-allowed;
-  box-shadow: none;
-  transform: none;
-}
-
-.admin-calendar-page .admin-holidays-card .feedback-message {
-  margin: 0 0 16px;
-}
-
-/* As wide as the Action column allows (76px), so "Remove" and "Removing..." are the
-   same button and the column needs no more than that */
-.admin-calendar-page .calendar-holiday-remove {
-  flex-shrink: 0;
-  width: 100%;
-  padding: 6px 2px;
-  border: 1px solid var(--gray-300);
-  border-radius: 8px;
-  background: var(--neutral-color-0);
-  color: #b91c1c;
-  font-size: 13px;
-  font-weight: 600;
-  text-align: center;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.admin-calendar-page .calendar-holiday-remove:hover:not(:disabled) {
-  background: #fee2e2;
-}
-
-.admin-calendar-page .calendar-holiday-remove:disabled {
-  color: var(--neutral-color-70);
-  cursor: not-allowed;
-}
-
-.admin-calendar-page .calendar-holiday-remove:focus-visible {
-  outline: 2px solid var(--main-color-1);
-  outline-offset: 2px;
-}
-
-/* Loading, or no holiday in the year shown: one plain line under the header.
-   Sticky at the left edge, so it stays put when a narrow screen scrolls the table. */
-.admin-calendar-page .calendar-holidays-table .calendar-holidays-empty {
-  position: sticky;
-  left: 0;
-  padding: 16px 12px;
-  background: var(--gray-50);
-  color: var(--neutral-color-80);
-  font-size: 13px;
-}
-
-/* ---- Events card: the holidays of the month on the grid ---- */
-
-/* A failed load: the red box sits over the table, with the same gap as the list's */
-.admin-calendar-page .admin-calendar-list-card > .feedback-message {
-  margin: 0 0 16px;
-}
-
-/* Loading, or no holiday in the grid's month: one plain line under the header, kept at
-   the left edge when a narrow screen scrolls the table */
-.admin-calendar-page .calendar-events-table .calendar-events-empty {
-  position: sticky;
-  left: 0;
-  padding: 16px 12px;
-  background: var(--gray-50);
-  color: var(--neutral-color-80);
-  font-size: 13px;
-}
-
-/* ---- List of Holidays: the Import button and the Imported tag ---- */
-
-/* Under the Add form, for this year and next year only */
 .admin-calendar-page .calendar-holiday-import-row {
   display: flex;
-  margin-bottom: 16px;
+  margin-bottom: var(--ui-space-4);
 }
 
-.admin-calendar-page .calendar-holiday-import {
-  min-height: 40px;
-  padding: 8px 14px;
-  border: 1px solid var(--gray-300);
-  border-radius: 8px;
-  background: var(--neutral-color-0);
-  color: var(--default-button-color);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
+/* ---------- The two tables ----------
+   Each sits in a card, so it has a line but no shadow. Narrower than its min-width a
+   table scrolls sideways inside its own box. */
+
+.admin-calendar-page .table:is(.calendar-events-table, .calendar-holidays-table) {
+  display: block;
+  box-shadow: none;
 }
 
-.admin-calendar-page .calendar-holiday-import:hover {
-  background: var(--gray-100);
+.admin-calendar-page
+  :is(.calendar-events-table, .calendar-holidays-table)
+  :is(.table-header-container, .table-content-container) {
+  padding: var(--ui-space-2);
 }
 
-.admin-calendar-page .calendar-holiday-import:focus-visible {
-  outline: 2px solid var(--main-color-1);
-  outline-offset: 2px;
+.admin-calendar-page .calendar-events-table :is(.table-header, .table-content) {
+  display: grid;
+  grid-template-columns: 76px 88px minmax(140px, 1fr);
+  min-width: 304px;
 }
 
-/* Name of Holiday: the name and, for a holiday the import saved, the Imported tag.
-   - A narrow cell (under 175px of text room, e.g. a 1366px window): the tag is beside
-     the name only when the whole name fits on that line with it; otherwise the name
-     keeps the full width and the tag drops to its own line under it.
-   - A cell with 175px or more (the @container rule): the tag always stays beside the
-     name, level with its first line, and a long name wraps in its own box.
-   A browser without container queries keeps the first behaviour at every width. */
-.admin-calendar-page .calendar-holidays-table .calendar-holiday-name-cell {
+/* Date, Day and Action are fixed to their longest text plus the 8 px side padding
+   ("11/30/26", "Wednesday", the Remove button at "Removing..."): 76 + 88 + 108 = 272 px.
+   Type is 30% of what those leave, from 112 px ("Special Non-Working Holiday" on two
+   lines) to 192 px (on one line). Each row is its own grid, so the width is worked out
+   from the table's width, the same in every row. Name takes the rest, never under
+   200 px: about 108 px of words beside the Imported tag. */
+.admin-calendar-page .calendar-holidays-table :is(.table-header, .table-content) {
+  display: grid;
+  grid-template-columns:
+    76px
+    88px
+    minmax(200px, 1fr)
+    clamp(112px, calc((100% - 272px) * 0.3), 192px)
+    108px;
+  min-width: 584px;
+}
+
+/* As wide as its column, so "Remove" and "Removing..." are the same button */
+.admin-calendar-page .calendar-holiday-remove {
+  width: 100%;
+  padding: 0 var(--ui-space-1);
+}
+
+/* The name and, for a holiday the import saved, the Imported tag: always side by side,
+   the tag level with the name's first line. A long name wraps between words in its own
+   box; only a single word wider than the box is broken. */
+.admin-calendar-page .calendar-holiday-name-cell {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  gap: 3px 6px;
-  min-width: 0;
+  gap: var(--ui-space-2);
 }
 
-@container holiday-name (min-width: 175px) {
-  .admin-calendar-page .calendar-holidays-table .calendar-holiday-name-cell {
-    flex-wrap: nowrap;
-  }
-}
-
-.admin-calendar-page .calendar-holidays-table .calendar-holiday-name-text {
+.admin-calendar-page .calendar-holiday-name-text {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
-.admin-calendar-page .calendar-holidays-table .calendar-holiday-tag {
-  flex: 0 0 auto;
-  display: inline-block;
-  padding: 1px 6px;
-  border: 1px solid var(--gray-300);
-  border-radius: 999px;
-  background: var(--gray-100);
-  color: var(--neutral-color-80);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.5;
-  white-space: nowrap;
-  vertical-align: middle;
+.admin-calendar-page .calendar-holiday-tag {
+  flex: none;
   cursor: help;
 }
 
-/* ---- Import holidays: the preview modal (ImportHolidaysModal, drawn on the page's body
-   from this screen only, so its rules hang on the modal's own class) ----
-   The table scrolls inside the modal, so the note above it and Cancel and Save under it
-   stay in view; on a very short window the whole modal scrolls instead. */
+/* Loading, or no holiday to show: one line under the headings, as the shared "no data"
+   line. Sticky at the left edge, so it stays put when a narrow screen scrolls the table. */
+.admin-calendar-page :is(.calendar-events-empty, .calendar-holidays-empty) {
+  position: sticky;
+  left: 0;
+  padding: var(--ui-space-6) var(--ui-space-4);
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-md);
+  text-align: center;
+}
+
+/* ---------- The Import holidays window (ImportHolidaysModal) ----------
+   Drawn on the page's body, so its rules hang on the window's own class. The table
+   scrolls inside the window, so the note above it and Cancel and Save under it stay in
+   view; on a very short window the whole window scrolls instead. */
+
 .modal-content.import-holidays-modal {
   display: flex;
   flex-direction: column;
-  width: min(900px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
-  padding: 28px;
+  width: min(900px, 100% - var(--ui-window-gap));
 }
 
 .import-holidays-modal > * {
   flex-shrink: 0;
 }
 
-.import-holidays-modal > h3 {
-  color: var(--neutral-color-100);
-  font-size: 22px;
-  line-height: 1.3;
-}
-
-.import-holidays-modal .import-holidays-loading,
-.import-holidays-modal .import-holidays-note {
-  margin-top: 12px;
-  color: var(--neutral-color-90);
-  font-size: 14px;
-  line-height: 1.5;
+.import-holidays-modal :is(.import-holidays-loading, .import-holidays-note) {
+  margin-top: var(--ui-space-3);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
 }
 
 .import-holidays-modal .import-holidays-count {
-  margin-top: 10px;
-  color: var(--neutral-color-100);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.5;
+  margin-top: var(--ui-space-2);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-semibold);
 }
 
 .import-holidays-modal .feedback-message {
-  margin: 12px 0 0;
+  margin: var(--ui-space-3) 0 0;
 }
 
 .import-holidays-modal .import-holidays-select {
   display: flex;
-  gap: 16px;
-  margin-top: 12px;
+  gap: var(--ui-space-4);
+  margin-top: var(--ui-space-3);
 }
 
 /* Select all and Select none: buttons that read as links */
@@ -449,83 +219,51 @@ html:has(.admin-calendar-page):has(> body > .modal) {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--default-button-color);
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--ui-primary);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
   text-decoration: underline;
   cursor: pointer;
 }
 
 .import-holidays-modal .import-holidays-link:hover:not(:disabled) {
-  color: var(--hover-button-color);
+  color: var(--ui-primary-pressed);
 }
 
 .import-holidays-modal .import-holidays-link:disabled {
-  color: var(--neutral-color-70);
+  color: var(--ui-text-subtle);
   cursor: not-allowed;
-}
-
-.import-holidays-modal .import-holidays-link:focus-visible {
-  outline: 2px solid var(--main-color-1);
-  outline-offset: 2px;
 }
 
 .import-holidays-modal .import-holidays-table-wrap {
   flex: 0 1 auto;
   min-height: 140px;
-  margin-top: 12px;
+  margin-top: var(--ui-space-3);
   overflow: auto;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-  background: var(--gray-50);
+  box-shadow: none;
 }
 
 /* Tick box, Date, Day and Type are fixed to their longest text ("Wednesday",
-   "Special Non-Working Holiday"); the name takes the rest. Under 640px the table scrolls
-   sideways. */
+   "Special Non-Working Holiday"); the name takes the rest. Under 800 px the table
+   scrolls sideways. */
 .import-holidays-modal .import-holidays-table {
-  width: 100%;
-  min-width: 640px;
-  border-collapse: separate;
-  border-spacing: 0;
+  min-width: 800px;
   table-layout: fixed;
 }
 
-.import-holidays-modal .import-holidays-table th,
-.import-holidays-modal .import-holidays-table td {
-  padding: 8px;
-  border-bottom: 1px solid var(--gray-200);
-  text-align: left;
-  vertical-align: middle;
+.import-holidays-modal .import-holidays-table.table :is(th, td) {
+  padding: var(--ui-space-2);
 }
 
+/* The headings stay while the rows scroll under them */
 .import-holidays-modal .import-holidays-table th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 12px 8px;
-  background: var(--neutral-color-20);
-  color: var(--neutral-color-90);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.import-holidays-modal .import-holidays-table td {
-  color: var(--neutral-color-90);
-  font-size: 13px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.import-holidays-modal .import-holidays-table tbody tr:last-child td {
-  border-bottom: 0;
 }
 
 .import-holidays-modal .import-holidays-table .import-holidays-tick {
   width: 44px;
-  text-align: center;
 }
 
 .import-holidays-modal .import-holidays-table .import-holidays-date {
@@ -546,28 +284,13 @@ html:has(.admin-calendar-page):has(> body > .modal) {
   cursor: pointer;
 }
 
-.import-holidays-modal .import-holidays-name,
-.import-holidays-modal .import-holidays-type-select {
+.import-holidays-modal :is(.import-holidays-name, .import-holidays-type-select) {
   width: 100%;
   min-width: 0;
-  min-height: 38px;
-  padding: 8px 10px;
-  border: 1px solid var(--gray-300);
-  border-radius: var(--border-radius);
-  background: var(--neutral-color-0);
-  color: var(--neutral-color-100);
-  font: inherit;
-  font-size: 13px;
 }
 
 .import-holidays-modal .import-holidays-type-select {
   cursor: pointer;
-}
-
-.import-holidays-modal .import-holidays-name:focus-visible,
-.import-holidays-modal .import-holidays-type-select:focus-visible {
-  outline: 2px solid var(--main-color-1);
-  outline-offset: -1px;
 }
 
 .import-holidays-modal .import-holidays-table :disabled {
@@ -576,47 +299,31 @@ html:has(.admin-calendar-page):has(> body > .modal) {
 
 /* A date that already has a holiday: greyed, plain text, nothing to tick */
 .import-holidays-modal .import-holidays-table tr.listed td {
-  padding: 14px 8px;
-  background: var(--gray-100);
-  color: var(--neutral-color-80);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-text-muted);
 }
 
-.import-holidays-modal .modal-buttons {
-  flex-wrap: wrap;
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--gray-200);
-}
+/* ---------- Screen widths (1365, 640 and 480 px) ---------- */
 
-/* A greyed button ("Save 0 holidays", or both while saving): dark grey letters on the
-   grey, as the page's own greyed Save. The same white-on-grey in the other boxes
-   (Modal.css) is left for later. */
-.import-holidays-modal .modal-buttons .modal-button:disabled {
-  background: var(--gray-200);
-  color: var(--neutral-color-80);
-  box-shadow: none;
-  transform: none;
-}
-
-@media (max-width: 900px) {
+@media (max-width: 1365px) {
   .admin-calendar-page .admin-calendar-lists {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 640px) {
-  .admin-calendar-page .admin-month-card,
-  .admin-calendar-page .admin-calendar-list-card {
-    padding: 16px;
-  }
-
   .admin-calendar-page .calendar-holiday-form {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
-  .modal-content.import-holidays-modal {
-    width: calc(100vw - 24px);
-    max-height: calc(100vh - 24px);
-    padding: 20px;
+@media (max-width: 480px) {
+  .admin-calendar-page
+    .data-card:is(.admin-month-card, .admin-calendar-list-card) {
+    padding: var(--ui-space-4);
+  }
+
+  .modal-content.import-holidays-modal.import-holidays-modal {
+    padding: var(--ui-space-4);
   }
 }
