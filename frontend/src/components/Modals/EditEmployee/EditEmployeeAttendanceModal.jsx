@@ -92,7 +92,7 @@ const EditEmployeeAttendanceModal = ({
   };
 
   return (
-    <div className="modal">
+    <div className="modal ui-v2">
       <div className="modal-content">
         <h3>Edit Attendance</h3>
         <form onSubmit={handleFormSubmit} className="form-container">
@@ -170,7 +170,7 @@ const EditEmployeeAttendanceModal = ({
             <button
               type="button"
               onClick={handleCancelClick}
-              className="btn modal-button"
+              className="btn modal-button secondary"
             >
               Cancel
             </button>

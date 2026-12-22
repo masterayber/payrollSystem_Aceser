@@ -127,7 +127,7 @@ const Attendance = () => {
   }, [showDownloadDropdown]);
 
   return (
-    <div className="main-content employee-attendance-page">
+    <div className="main-content employee-attendance-page ui-v2">
       <div className="data-card-container employee-attendance-summary">
         <div className="data-card attendance-metric-card">
           <div className="message-container">
@@ -178,7 +178,7 @@ const Attendance = () => {
               aria-expanded={showDownloadDropdown}
               onClick={toggleDownloadDropdown}
               ref={downloadSvgRef}
-              className="dots-button attendance-download-button"
+              className="dots-button attendance-download-button btn icon-only"
             >
               <IconDotsVertical stroke={2} />
             </button>
@@ -213,7 +213,7 @@ const Attendance = () => {
             </article>
           </div>
           {filteredAttendance.length === 0 ? (
-            <div className="table-content">
+            <div className="table-content attendance-empty-row">
               <article className="table-content-container">
                 <h6 className="no-data">No attendance available</h6>
               </article>
@@ -245,8 +245,19 @@ const Attendance = () => {
                   <article className="table-content-container">
                     <p>
                       <span
-                        className="attendance-behavior"
+                        className="attendance-behavior badge"
                         data-behavior={att.behavior}
+                        data-tone={
+                          {
+                            "On-Time": "success",
+                            Late: "warning",
+                            Pending: "warning",
+                            Absent: "danger",
+                            "No Time Out": "danger",
+                            "No Time-Out": "danger",
+                            "On-Leave": "info",
+                          }[att.behavior]
+                        }
                       >
                         {att.behavior}
                       </span>
