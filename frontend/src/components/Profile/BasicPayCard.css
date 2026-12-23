@@ -1,187 +1,186 @@
-/* The profile's Basic pay card (components/Profile/BasicPayCard.jsx, PR C5), and the
-   read-only pay box and notes of Edit Employee and the pay change window. Today's look:
-   the profile card of Profile.css; U8 restyles it. */
+/* The profile's Basic pay card (components/Profile/BasicPayCard.jsx, PR C5), the read-only
+   pay box and notes of Edit Employee, and the pay change window (PayChangeModal), in the
+   new look (UI remodel U8). All of them are always inside ui-v2, so they take the shared
+   look (styles/ui/) and the new profile card (Profile.css). */
 
-.basic-pay-card .basic-pay-fields {
-  grid-template-columns: 1fr;
+.basic-pay-card .profile-fields.basic-pay-fields {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-/* "Pending" / "Returned with changes" beside the title */
+/* "Pending" / "Returned with changes" beside the title: the shared yellow badge */
 .basic-pay-card .basic-pay-status {
   display: inline-flex;
   align-items: center;
-  min-height: 26px;
-  padding: 4px 10px;
-  border: 1px solid var(--main-color-1);
-  border-radius: 999px;
-  background: var(--neutral-color-20);
-  color: var(--default-button-color);
-  font-size: 12px;
-  font-weight: 600;
+  min-height: 22px;
+  padding: 1px var(--ui-space-2);
+  border: 1px solid var(--ui-warning-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning-text);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
   white-space: nowrap;
 }
 
-.basic-pay-card .basic-pay-status[data-status="Returned"] {
-  border-color: #fde68a;
-  color: #92400e;
-}
-
 .basic-pay-card .basic-pay-section {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--gray-200);
+  margin-top: var(--ui-space-4);
+  padding-top: var(--ui-space-3);
+  border-top: 1px solid var(--ui-border);
 }
 
 .basic-pay-card .basic-pay-heading {
-  margin-bottom: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--neutral-color-70);
+  margin-bottom: var(--ui-space-1);
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-medium);
 }
 
 .basic-pay-card .basic-pay-line {
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--neutral-color-90);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-leading-text);
   overflow-wrap: anywhere;
 }
 
 .basic-pay-card .basic-pay-what {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--neutral-color-100);
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-semibold);
 }
 
 /* "Returned by Maricel Santos (HR head) with ..." */
 .basic-pay-card .basic-pay-returned {
-  margin-top: 4px;
-  color: #92400e;
-  font-weight: 600;
+  margin-top: var(--ui-space-1);
+  color: var(--ui-warning-text);
+  font-weight: var(--ui-weight-semibold);
 }
 
 .basic-pay-card .basic-pay-empty {
-  color: var(--neutral-color-70);
+  color: var(--ui-text-subtle);
 }
 
 .basic-pay-card .basic-pay-warnings {
-  margin: 6px 0 0;
-  font-size: 13px;
+  margin: var(--ui-space-2) 0 0;
+  font-size: var(--ui-text-sm);
 }
 
 .basic-pay-card .basic-pay-warnings p + p {
-  margin-top: 4px;
+  margin-top: var(--ui-space-1);
 }
 
 .basic-pay-card .step-trail {
-  margin-top: 6px;
-  font-size: 14px;
+  margin-top: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
 }
 
 .basic-pay-card .basic-pay-list {
   margin: 0;
   padding-left: 18px;
-  font-size: 14px;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
   line-height: 1.6;
-  color: var(--neutral-color-90);
 }
 
 .basic-pay-card .basic-pay-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 10px;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-3);
 }
 
-.basic-pay-card .basic-pay-button {
-  justify-content: center;
-  padding: 6px 14px;
-  border-radius: 20px;
-  font-size: 13px;
+/* Small buttons; Decline and Cancel request are white beside the navy ones */
+.basic-pay-card .btn.basic-pay-button {
+  min-height: var(--ui-height-control-sm);
+  padding: 0 var(--ui-space-3);
+  font-size: var(--ui-text-sm);
 }
 
-/* Decline and Cancel request: an outline beside the solid buttons */
-.basic-pay-card .basic-pay-button.basic-pay-outline {
-  border: 1px solid var(--default-button-color);
-  background: var(--neutral-color-0);
-  color: var(--default-button-color);
-  box-shadow: none;
+.basic-pay-card .btn.basic-pay-button.basic-pay-outline {
+  border-color: var(--ui-border-strong);
+  background-color: var(--ui-surface);
+  color: var(--ui-primary);
 }
 
-.basic-pay-card .basic-pay-button.basic-pay-outline:hover:not(:disabled) {
-  background: var(--neutral-color-20);
+.basic-pay-card .btn.basic-pay-button.basic-pay-outline:hover {
+  background-color: var(--ui-surface-muted);
+  color: var(--ui-primary-hover);
 }
 
-/* ---- Edit Employee: the pay as text, and the Department while it is locked ---- */
+.basic-pay-card .btn.basic-pay-button.basic-pay-outline:active {
+  background-color: var(--ui-primary-soft);
+}
+
+/* ---- Edit Employee: the pay as text, and the Department while it is locked. They read as
+   a greyed field, like Employee ID above them ---- */
 
 .pay-text-box {
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-  background: var(--neutral-color-20);
-  color: var(--neutral-color-90);
-  font-size: 14px;
-  line-height: 1.5;
+  min-height: var(--ui-height-control);
+  padding: 9px var(--ui-space-3);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-leading-text);
+}
+
+/* The field beside the pay keeps its label level with "Basic Pay" */
+.employee-modal-content .input-row:has(.pay-text-box) > .input-container {
+  justify-content: flex-start;
 }
 
 .pay-text-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.pay-text-actions .btn {
-  padding: 6px 14px;
-  border-radius: 20px;
-  font-size: 13px;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-2);
 }
 
 /* A hint under a field: "Changing basic pay needs the Pay Changes tick.", the lock
    message, "To change it, correct the start date in Edit employment." */
 .pay-field-note {
   margin-top: 6px;
-  color: var(--neutral-color-80);
-  font-size: 13px;
-  line-height: 1.5;
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-text);
 }
 
-/* ---- The pay change window ---- */
+/* ---- The pay change window: the rest is in Approvals.css (.approvals-decide,
+   .pay-decide) ---- */
+
+.pay-request .modal-content > h3 {
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
 
 /* A label on one row with its tag ("Backdated") pushed to the right */
 .pay-request .label-container {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ui-space-1);
 }
 
 .pay-request .pay-request-tag {
   margin-left: auto;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--neutral-color-20);
-  color: var(--neutral-color-90);
-  font-size: 12px;
-  font-weight: 600;
+  padding: 1px var(--ui-space-2);
+  border: 1px solid var(--ui-neutral-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral-text);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
 }
 
-.pay-request .pay-request-lines {
-  margin-top: 14px;
+.pay-request .modal-content .pay-request-lines {
+  margin-top: var(--ui-space-4);
 }
 
-.pay-request .pay-request-lines p + p {
-  margin-top: 6px;
-}
-
-.pay-request .pay-request-warnings {
-  margin: 12px 0 0;
-  font-size: 13px;
+.pay-request .modal-content > .pay-request-warnings {
+  margin-top: var(--ui-space-3);
+  font-size: var(--ui-text-sm);
 }
 
 .pay-request .pay-request-warnings p + p {
-  margin-top: 4px;
+  margin-top: var(--ui-space-1);
 }

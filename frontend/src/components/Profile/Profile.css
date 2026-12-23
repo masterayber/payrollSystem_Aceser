@@ -173,3 +173,173 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- The new look (UI remodel U8), only inside .ui-v2 ----------
+   The Employee Profile has ui-v2. Settings (General, Company and the Password card) uses
+   the same cards without it and keeps the look above until its own group. The Reports page
+   has ui-v2 and uses .profile-card-header outside a .profile-card, so the header rules
+   below ask for the card. */
+
+.ui-v2 .profile-grid {
+  gap: var(--ui-space-4);
+}
+
+.ui-v2 :is(.profile-card, .profile-header) {
+  padding: var(--ui-space-5);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.ui-v2 .profile-card-title {
+  margin: 0 0 var(--ui-space-4);
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+}
+
+.ui-v2 .profile-card .profile-card-header {
+  flex-wrap: wrap;
+  margin-bottom: var(--ui-space-4);
+}
+
+.ui-v2 .profile-card .profile-card-header:last-child,
+.ui-v2 .profile-card .profile-card-header .profile-card-title {
+  margin-bottom: 0;
+}
+
+/* The button beside a card's title (Change basic pay, Show, Hide): small and white. It is
+   drawn here and not with the classes "secondary small", because the Show button is shared
+   with the Reports page. :where() leaves the shared disabled look on top. */
+.ui-v2 .profile-card :where(.profile-card-header) .btn {
+  min-height: var(--ui-height-control-sm);
+  padding: 0 var(--ui-space-3);
+  border-color: var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background-color: var(--ui-surface);
+  color: var(--ui-primary);
+  font-size: var(--ui-text-sm);
+}
+
+.ui-v2 .profile-card .profile-card-header .btn:hover:not(:disabled) {
+  border-color: var(--ui-border-strong);
+  background-color: var(--ui-surface-muted);
+  color: var(--ui-primary-hover);
+}
+
+.ui-v2 .profile-card .profile-card-header .btn:active:not(:disabled) {
+  background-color: var(--ui-primary-soft);
+}
+
+.ui-v2 .profile-card-message {
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-md);
+}
+
+/* The first column is a little wider: it holds the Email and the Position, so an address
+   such as "gregorio.esguerra@aceserph.com" stays on one line at 1280 px */
+.ui-v2 .profile-fields {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--ui-space-4) var(--ui-space-5);
+}
+
+.ui-v2 .profile-field dt {
+  margin-bottom: 2px;
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-xs);
+  letter-spacing: normal;
+  line-height: var(--ui-leading-text);
+  text-transform: none;
+}
+
+.ui-v2 .profile-field dd {
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-leading-text);
+}
+
+.ui-v2 .profile-field .profile-secret-toggle {
+  border-radius: 4px;
+  color: var(--ui-text-subtle);
+}
+
+.ui-v2 .profile-field .profile-secret-toggle:hover {
+  color: var(--ui-primary);
+}
+
+/* The header: photo, name, badges */
+.ui-v2 .profile-identity .profile-icon {
+  flex: none;
+}
+
+.ui-v2 .profile-identity-text {
+  min-width: 0;
+}
+
+.ui-v2 .profile-identity-text h2 {
+  color: var(--ui-text);
+  font-size: var(--ui-text-2xl);
+  overflow-wrap: break-word;
+}
+
+.ui-v2 .profile-subtitle {
+  margin-top: var(--ui-space-1);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
+}
+
+/* The badges in the shared badge look (status.css): grey for the Employee ID; the
+   employment type green for Regular and navy for the others, as on the Employees list;
+   the status green, yellow or red */
+.ui-v2 .profile-badge {
+  min-height: 22px;
+  padding: 1px var(--ui-space-2);
+  border: 1px solid var(--ui-neutral-border);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral-text);
+  line-height: 1.5;
+}
+
+.ui-v2 .profile-badge.type-other {
+  border-color: var(--ui-info-border);
+  background: var(--ui-info-bg);
+  color: var(--ui-info-text);
+}
+
+.ui-v2 .profile-badge:is(.type-regular, .status-active) {
+  border-color: var(--ui-success-border);
+  background: var(--ui-success-bg);
+  color: var(--ui-success-text);
+}
+
+.ui-v2 .profile-badge.status-pending {
+  border-color: var(--ui-warning-border);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning-text);
+}
+
+.ui-v2 .profile-badge.status-resigned {
+  border-color: var(--ui-danger-border);
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger-text);
+}
+
+@media (max-width: 768px) {
+  .ui-v2 .profile-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Up to 1024 px the cards go one under the other, so a long email or position keeps to
+   one line */
+@media (max-width: 1024px) {
+  .ui-v2 .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .ui-v2 :is(.profile-card, .profile-header) {
+    padding: var(--ui-space-4);
+  }
+}

@@ -37,7 +37,7 @@ const ResignEmployeeModal = ({ userId, name, onClose, onResigned }) => {
   };
 
   return ReactDOM.createPortal(
-    <div className="modal">
+    <div className="modal ui-v2">
       <div className="modal-content employee-modal-content resign-modal">
         <h3>Mark as Resigned</h3>
         <p className="message">
@@ -87,7 +87,11 @@ const ResignEmployeeModal = ({ userId, name, onClose, onResigned }) => {
         )}
 
         <div className="modal-buttons">
-          <button type="button" className="btn modal-button" onClick={onClose}>
+          <button
+            type="button"
+            className="btn modal-button secondary"
+            onClick={onClose}
+          >
             Cancel
           </button>
           <button

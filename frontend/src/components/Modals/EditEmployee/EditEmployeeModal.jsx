@@ -320,7 +320,7 @@ const EditEmployeeModal = ({
   };
 
   return ReactDOM.createPortal(
-    <div className="modal">
+    <div className="modal ui-v2">
       <div className="modal-content employee-modal-content">
         <h3>Edit Employee</h3>
         <form onSubmit={handleSubmit} className="form-container">
@@ -439,8 +439,7 @@ const EditEmployeeModal = ({
                   <>
                     <button
                       type="button"
-                      className="btn reset-password"
-                      style={{ padding: "10px" }}
+                      className="btn reset-password reset-password-icon secondary"
                       onClick={() => {
                         setIsPasswordResetOpen(false);
                         setEditEmployee({ ...editEmployee, password: "" });
@@ -450,8 +449,7 @@ const EditEmployeeModal = ({
                     </button>
                     <button
                       type="button"
-                      className="btn reset-password"
-                      style={{ padding: "10px" }}
+                      className="btn reset-password reset-password-icon"
                       onClick={() => {
                         setIsPasswordResetOpen(false);
                       }}
@@ -462,7 +460,7 @@ const EditEmployeeModal = ({
                 ) : (
                   <button
                     type="button"
-                    className="btn reset-password"
+                    className="btn reset-password secondary"
                     onClick={() => setIsPasswordResetOpen(true)}
                   >
                     Reset Password
@@ -599,7 +597,7 @@ const EditEmployeeModal = ({
                     <div className="pay-text-actions">
                       <button
                         type="button"
-                        className="btn"
+                        className="btn secondary small"
                         onClick={onChangePay}
                       >
                         {payTitle(payCard.kind)}
@@ -677,7 +675,7 @@ const EditEmployeeModal = ({
             <button
               type="button"
               onClick={handleCancelClick}
-              className="btn modal-button"
+              className="btn modal-button secondary"
             >
               Cancel
             </button>
@@ -686,7 +684,7 @@ const EditEmployeeModal = ({
               <button
                 type="button"
                 onClick={handleDeleteClick}
-                className="btn modal-button"
+                className="btn modal-button secondary"
               >
                 Delete Employee
               </button>
