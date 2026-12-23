@@ -207,7 +207,7 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
   };
 
   return ReactDOM.createPortal(
-    <div className="modal">
+    <div className="modal ui-v2">
       <div className="modal-content employee-modal-content">
         <h3>Add Employee</h3>
         <form onSubmit={handleFormSubmit} className="form-container">
@@ -509,7 +509,7 @@ const AddEmployeeModal = ({ onClose, onUpdateEmployee }) => {
             <button
               type="button"
               onClick={handleCancelClick}
-              className="btn modal-button"
+              className="btn modal-button secondary"
             >
               Cancel
             </button>

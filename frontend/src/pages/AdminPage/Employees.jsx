@@ -108,7 +108,7 @@ const Employees = () => {
   const handleUpdateEmployee = loadEmployees;
 
   return (
-    <div className="main-content employees-page">
+    <div className="main-content employees-page ui-v2">
       <div className="data-card-container employee-summary-grid">
         <div className="data-card employee-stat-card">
           <div className="message-container">
@@ -162,7 +162,7 @@ const Employees = () => {
 
           <button
             type="button"
-            className="btn employee-action-button"
+            className="btn employee-action-button secondary"
             onClick={() => handleApproveClick()}
           >
             <IconProgressCheck stroke={2} />
@@ -177,7 +177,11 @@ const Employees = () => {
             Showing only active employees whose pay needs an update (
             {listedEmployees.length}).
           </span>
-          <button type="button" className="btn" onClick={clearFilter}>
+          <button
+            type="button"
+            className="btn secondary small"
+            onClick={clearFilter}
+          >
             Show all employees
           </button>
         </div>
@@ -249,16 +253,29 @@ const Employees = () => {
             <article className="table-content-container">
               <p className="employee-type-cell">
                 {employee.status === "Resigned" ? (
-                  <span className="employee-resigned-badge">Resigned</span>
+                  <span
+                    className="employee-resigned-badge badge"
+                    data-tone="danger"
+                  >
+                    Resigned
+                  </span>
                 ) : (
-                  <span className="employee-type-badge">
+                  <span
+                    className="employee-type-badge badge"
+                    data-tone={
+                      employee.jobDescription?.employmentType === "Regular"
+                        ? "success"
+                        : "info"
+                    }
+                  >
                     {employee.jobDescription?.employmentType || ""}
                   </span>
                 )}
                 {employee.status !== "Resigned" &&
                   isDueForRegularization(employee.jobDescription) && (
                     <span
-                      className="employee-due-badge"
+                      className="employee-due-badge badge"
+                      data-tone="warning"
                       title="Due for regularization"
                     >
                       Due for regularization

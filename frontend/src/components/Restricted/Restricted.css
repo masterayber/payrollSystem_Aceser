@@ -22,6 +22,20 @@
   vertical-align: middle;
 }
 
+/* The same badge on a page in the new look (UI remodel U7, the Employees list): the shared
+   yellow badge (styles/ui/status.css), drawn here because the badge has no "badge" class.
+   The Employee Profile keeps the look above until it has ui-v2 (U8). */
+.ui-v2 .pay-not-set-badge {
+  min-height: 22px;
+  padding: 1px var(--ui-space-2);
+  border-color: var(--ui-warning-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning-text);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+
 /* The read-only Basic pay box in the Edit Employee form */
 .modal .input-group-signup input.restricted-input {
   color: var(--neutral-color-70);
