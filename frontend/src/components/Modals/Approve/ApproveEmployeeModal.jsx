@@ -63,7 +63,7 @@ const ApproveEmployeeModal = ({ onClose, onUpdateEmployee }) => {
   };
 
   return (
-    <div className="modal">
+    <div className="modal ui-v2">
       <div className="modal-content employee-modal-content">
         <h3>Approve User</h3>
         {errorMessage && (
@@ -71,7 +71,7 @@ const ApproveEmployeeModal = ({ onClose, onUpdateEmployee }) => {
             {errorMessage}
           </p>
         )}
-        <div className="table-modal employee-modal-table">
+        <div className="table-modal employee-modal-table table">
           <div className="table-header">
             <article className="table-header-container">
               <p>First Name</p>
@@ -111,7 +111,7 @@ const ApproveEmployeeModal = ({ onClose, onUpdateEmployee }) => {
                 </article>
                 <article className="table-content-container">
                   <button
-                    className="btn approve-button"
+                    className="btn approve-button small"
                     onClick={() => handleConfirmApprove(user)}
                   >
                     Approve
@@ -125,7 +125,7 @@ const ApproveEmployeeModal = ({ onClose, onUpdateEmployee }) => {
         </div>
 
         <div className="modal-buttons">
-          <button onClick={onClose} className="btn modal-button">
+          <button onClick={onClose} className="btn modal-button secondary">
             Close
           </button>
         </div>

@@ -1,257 +1,144 @@
+/* The admin Employees list and the Add Employee, Approve User and Manage page access
+   windows in the new look (UI remodel U7). They have ui-v2, so the stat cards, search
+   box, buttons, table, badges, pager and windows take the shared look (styles/ui/). The
+   rules below only lay them out. */
+
 .employees-page {
   align-items: stretch;
 }
+
+/* ---------- The three stat cards ---------- */
 
 .employees-page .employee-summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
-  gap: 16px;
   overflow: visible;
 }
 
 .employees-page .employee-stat-card {
-  display: flex;
-  align-items: center;
   min-width: 0;
-  min-height: 112px;
-  padding: 20px 24px;
 }
 
-.employees-page .employee-stat-card .data-title {
-  color: var(--neutral-color-80);
-  line-height: 1.5;
-}
-
-.employees-page .employee-stat-card .data-value {
-  margin-top: 8px;
-  color: var(--default-button-color);
-  font-variant-numeric: tabular-nums;
-}
+/* ---------- The toolbar: the search box, then Add and Approve ---------- */
 
 .employees-page .employee-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
+  gap: var(--ui-space-3) var(--ui-space-4);
 }
 
 .employees-page .employee-search-container {
-  width: min(100%, 500px);
-  min-height: 44px;
+  flex: 1 1 240px;
+  width: auto;
+  max-width: 500px;
   margin: 0;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--border-radius);
-  background: var(--gray-50);
-}
-
-.employees-page .employee-search-container input {
-  min-width: 0;
-  width: 100%;
-  background: transparent;
 }
 
 .employees-page .employee-actions {
   display: flex;
-  flex: 0 1 auto;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--ui-space-2);
 }
 
-.employees-page .employee-action-button {
-  justify-content: center;
-  min-height: 42px;
-  padding: 10px 14px;
+/* "Showing only active employees whose pay needs an update" with its Show all button */
+.employees-page .employee-filter-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  margin: 0;
 }
 
-.employees-page .employee-table {
+/* ---------- The table ----------
+   The columns' minimums and the 12 px cell sides fit a 1280 px screen without a
+   sideways scroll; narrower than that, the table scrolls inside its own box. The
+   Employment Type column holds "Due for regularization" on one line, and the Position
+   column "Programmer/Web", which would break in the middle of the word. */
+
+.employees-page .table.employee-table {
   display: block;
-  flex: 0 1 auto;
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--gray-200);
-  border-radius: 10px;
-  background: var(--gray-50);
 }
 
 .employees-page .employee-table .table-header,
 .employees-page .employee-table .table-content {
   display: grid;
   grid-template-columns:
-    minmax(105px, 0.9fr)
+    minmax(92px, 0.8fr)
     repeat(2, minmax(105px, 1fr))
-    repeat(3, minmax(125px, 1.1fr))
-    minmax(145px, 1.25fr)
-    minmax(105px, 0.9fr);
-  align-items: stretch;
-  width: 100%;
-  min-width: 1100px;
-}
-
-.employees-page .employee-table.edit-mode .table-header,
-.employees-page .employee-table.edit-mode .table-content {
-  grid-template-columns:
-    minmax(105px, 0.9fr)
-    repeat(2, minmax(105px, 1fr))
-    repeat(3, minmax(125px, 1.1fr))
-    minmax(145px, 1.25fr)
-    minmax(105px, 0.9fr)
-    minmax(96px, 0.8fr);
-  min-width: 1200px;
+    minmax(105px, 1fr)
+    minmax(115px, 1.1fr)
+    minmax(130px, 1.2fr)
+    minmax(180px, 1.4fr)
+    minmax(100px, 0.8fr);
+  min-width: 932px;
 }
 
 .employees-page .employee-table .table-header-container,
 .employees-page .employee-table .table-content-container {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  padding: 12px 14px;
-  overflow: hidden;
+  padding-right: var(--ui-space-3);
+  padding-left: var(--ui-space-3);
 }
 
-.employees-page .employee-table .table-header-container {
-  border-bottom: 1px solid var(--gray-200);
-  background: var(--neutral-color-20);
-  color: var(--neutral-color-90);
+/* A row opens the profile. Its focus ring sits inside the row, where the table's box
+   can't cut it off (five classes, to win over the shared ring in base.css). */
+.employees-page .employee-row {
+  cursor: pointer;
 }
 
-.employees-page .employee-table .table-header-container p {
-  overflow: hidden;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.035em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
+.employees-page .employee-table .table-content.employee-row:focus-visible {
+  outline-offset: -2px;
 }
 
-.employees-page .employee-table .table-content {
-  border-bottom: 1px solid var(--gray-200);
-  transition: background-color 0.16s ease;
-}
-
-.employees-page .employee-table .table-content:last-child {
-  border-bottom: 0;
-}
-
-.employees-page .employee-table .table-content:hover {
-  background: var(--neutral-color-20);
-}
-
-.employees-page .employee-table .table-content-container {
-  min-height: 54px;
-  padding-top: 8px;
-  padding-bottom: 8px;
-  background: transparent;
-  color: var(--neutral-color-90);
-}
-
-.employees-page .employee-table .table-content-container p {
-  overflow: hidden;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.employees-page .employee-type-badge {
-  display: inline-block;
-  max-width: 100%;
-  padding: 5px 9px;
-  overflow: hidden;
-  border: 1px solid var(--gray-200);
-  border-radius: 999px;
-  background: var(--neutral-color-20);
-  color: var(--default-button-color);
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The type badge with the "Due for regularization" badge under it */
-.employees-page .employee-table .table-content-container .employee-type-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.employees-page .employee-due-badge {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  padding: 3px 8px;
-  border: 1px solid #fde68a;
-  border-radius: 999px;
-  background: #fffbeb;
-  color: #92400e;
-  font-size: 11px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.employees-page .action-buttons {
-  display: flex;
-  gap: 8px;
-}
-
-/* Resigned employees: muted row, red badge */
+/* Resigned employees: grey words, red badge */
 .employees-page
   .employee-table
   .employee-row.resigned
   .table-content-container {
-  color: var(--neutral-color-70);
+  color: var(--ui-text-subtle);
 }
 
-.employees-page .employee-resigned-badge {
-  display: inline-block;
-  padding: 5px 9px;
-  border: 1px solid #fecaca;
-  border-radius: 999px;
-  background: #fef2f2;
-  color: #991b1b;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.employees-page .action-button {
+/* The employment type with the "Due for regularization" and pay badges under it; a long
+   type from the company's own list wraps inside its badge */
+.employees-page .employee-type-cell {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  min-height: 40px;
-  padding: 7px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ui-space-1);
 }
 
-.employees-page .no-data {
-  min-height: 150px;
-  padding: 36px 16px;
-  color: var(--neutral-color-80);
-  font-size: 15px;
-  font-weight: 400;
+.employees-page .employee-type-cell > span {
+  white-space: normal;
 }
 
-.employees-page .pagination {
-  display: flex;
-  align-self: flex-end;
-  align-items: center;
-  gap: 12px;
-  color: var(--neutral-color-80);
-  font-size: 14px;
+/* No employment type yet: an empty cell, not an empty pill */
+.employees-page .employee-type-badge:empty {
+  display: none;
 }
 
-.employees-page .pagination-button {
-  min-height: 38px;
-  padding: 8px 12px;
+@media (max-width: 480px) {
+  .employees-page .employee-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .employees-page .employee-search-container,
+  .employees-page .employee-actions {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  /* Side by side while both fit, else one above the other */
+  .employees-page .employee-action-button {
+    flex: 1 1 auto;
+  }
 }
 
-.employees-page .pagination-button:disabled {
-  background-color: var(--gray-200);
-  cursor: not-allowed;
-}
+/* ---------- The old wide window (.employee-modal-content) ----------
+   Still the look of the windows without ui-v2 that share this class: Edit Employee and
+   Mark as Resigned (until U8) and the Admin account window in Settings. */
 
 .modal-content.employee-modal-content {
   width: min(900px, calc(100vw - 48px));
@@ -311,86 +198,7 @@
   opacity: 1;
 }
 
-.employee-modal-table {
-  overflow-x: auto;
-}
-
-.employee-modal-table .table-header,
-.employee-modal-table .table-content {
-  display: grid;
-  grid-template-columns:
-    minmax(95px, 0.8fr) minmax(95px, 0.8fr) minmax(170px, 1.4fr)
-    minmax(180px, 1.2fr) minmax(90px, 0.7fr);
-  min-width: 700px;
-}
-
-.employee-modal-table .table-header-container,
-.employee-modal-table .table-content-container {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  padding: 12px;
-}
-
-.employee-modal-table .table-header-container {
-  background: var(--neutral-color-20);
-}
-
-.employee-modal-table .table-content-container {
-  min-height: 52px;
-  background: var(--gray-50);
-}
-
-.employees-page .employee-row {
-  cursor: pointer;
-}
-
-.employees-page .employee-row:focus-visible {
-  outline: 2px solid var(--main-color-1);
-  outline-offset: -2px;
-}
-
-@media (max-width: 900px) {
-  .employees-page .employee-toolbar {
-    align-items: stretch;
-  }
-
-  .employees-page .employee-search-container {
-    flex-basis: 100%;
-    width: 100%;
-  }
-
-  .employees-page .employee-actions {
-    width: 100%;
-  }
-}
-
 @media (max-width: 640px) {
-  .employees-page .employee-summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-
-  .employees-page .employee-stat-card {
-    min-height: 100px;
-    padding: 16px;
-  }
-
-  .employees-page .employee-stat-card:last-child {
-    grid-column: 1 / -1;
-  }
-
-  .employees-page .employee-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .employees-page .employee-action-button {
-    min-width: 0;
-    padding: 10px;
-    white-space: normal;
-  }
-
   .modal-content.employee-modal-content {
     width: calc(100vw - 24px);
     max-height: calc(100vh - 24px);
@@ -407,37 +215,103 @@
   }
 }
 
-@media (max-width: 420px) {
-  .employees-page .employee-summary-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+/* ---------- The three windows in the new look ----------
+   16 px from the top and bottom of the screen, not the shared 32: the Add Employee form
+   is long. */
 
-  .employees-page .employee-stat-card:last-child {
-    grid-column: auto;
-  }
-
-  .employees-page .employee-actions {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .employees-page .pagination {
-    align-self: stretch;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
+.ui-v2 .modal-content.employee-modal-content {
+  max-height: calc(100vh - var(--ui-window-gap));
+  max-height: calc(100dvh - var(--ui-window-gap));
 }
 
-/* "Showing only ... basic pay is not set" with its Show all button */
-.employees-page .employee-filter-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.ui-v2 .employee-modal-content .input-row {
+  gap: var(--ui-space-4);
 }
 
-.employees-page .employee-filter-notice .btn {
-  padding: 6px 12px;
-  border-radius: 20px;
-  font-size: 13px;
+.ui-v2 .employee-modal-content .form-container > .feedback-message {
+  margin: 0;
+}
+
+.ui-v2 .employee-modal-content .modal-buttons {
+  padding: 0;
+  border-top: 0;
+  background: none;
+}
+
+.ui-v2 .employee-modal-content .form-container > .modal-buttons {
+  margin-top: var(--ui-space-2);
+}
+
+/* The eye in the Password box */
+.ui-v2 .employee-modal-content .profile-secret-toggle {
+  border-radius: 4px;
+  color: var(--ui-text-subtle);
+}
+
+.ui-v2 .employee-modal-content .profile-secret-toggle:hover {
+  color: var(--ui-primary);
+}
+
+/* The people waiting for approval; narrower than 700 px the table scrolls sideways
+   inside its own box */
+.ui-v2 .table.employee-modal-table {
+  display: block;
+}
+
+.employee-modal-table .table-header,
+.employee-modal-table .table-content {
+  display: grid;
+  grid-template-columns:
+    repeat(2, minmax(110px, 0.8fr))
+    minmax(180px, 1.4fr)
+    minmax(180px, 1.2fr)
+    minmax(112px, 0.7fr);
+  min-width: 700px;
+}
+
+/* The page ticks: a light box each, light navy once ticked */
+.ui-v2 .employee-modal-content .access-option {
+  min-height: var(--ui-height-control);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+}
+
+.ui-v2 .employee-modal-content .access-option:has(input:checked) {
+  border-color: var(--ui-info-border);
+  background: var(--ui-info-bg);
+}
+
+.ui-v2 .employee-modal-content .access-option .modal-checkbox {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.ui-v2 .employee-modal-content .access-note {
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-xs);
+}
+
+.ui-v2 .employee-modal-content .access-group-title {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* A phone: the buttons full width, one above the other with the main one on top */
+@media (max-width: 480px) {
+  .ui-v2 .modal-content.employee-modal-content {
+    padding: var(--ui-space-4);
+  }
+
+  .ui-v2 .employee-modal-content .modal-buttons {
+    flex-flow: column-reverse nowrap;
+  }
 }

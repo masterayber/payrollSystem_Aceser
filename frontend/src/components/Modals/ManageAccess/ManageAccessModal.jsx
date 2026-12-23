@@ -140,7 +140,7 @@ const ManageAccessModal = ({ employee, onClose }) => {
   );
 
   return ReactDOM.createPortal(
-    <div className="modal">
+    <div className="modal ui-v2">
       <div
         className="modal-content employee-modal-content"
         role="dialog"
@@ -174,7 +174,7 @@ const ManageAccessModal = ({ employee, onClose }) => {
         <div className="modal-buttons">
           <button
             type="button"
-            className="btn modal-button"
+            className="btn modal-button secondary"
             onClick={handleReset}
             disabled={loading || saving || !customized}
           >
@@ -182,7 +182,7 @@ const ManageAccessModal = ({ employee, onClose }) => {
           </button>
           <button
             type="button"
-            className="btn modal-button"
+            className="btn modal-button secondary"
             onClick={handleCancelClick}
             disabled={saving}
           >
