@@ -1,60 +1,212 @@
+/* The admin Employee Profile and the two windows only it opens, Edit Employee and Mark as
+   Resigned, in the new look (UI remodel U8). They have ui-v2, so the buttons, fields,
+   messages and windows take the shared look (styles/ui/); the profile's cards, fields and
+   badges are in components/Profile/Profile.css, the Basic pay card in BasicPayCard.css.
+   The rules below only lay them out. */
+
+.employee-profile-page {
+  align-items: stretch;
+}
+
+.employee-profile-page > .feedback-message {
+  margin: 0;
+}
+
+/* "Back to Employees": a link-like button */
 .employee-profile-page .profile-back {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   align-self: flex-start;
-  padding: 6px 0;
+  padding: var(--ui-space-1) 0;
   border: 0;
+  border-radius: 4px;
   background: none;
+  color: var(--ui-primary);
   font: inherit;
-  font-weight: 500;
-  color: var(--main-color-1);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-medium);
   cursor: pointer;
 }
 
-.employee-profile-page .profile-actions,
+.employee-profile-page .profile-back:hover {
+  color: var(--ui-primary-pressed);
+  text-decoration: underline;
+}
+
+.employee-profile-page .profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+/* ---------- Leave Credits, Basic pay and 13th Month Pay ----------
+   Each card is as tall as its own content. The Basic pay card is the long one (more so
+   with an open request), so with Leave Credits before it, it takes the right column and
+   the 13th month card moves up under Leave Credits. */
+
+.employee-profile-page .profile-extras {
+  align-items: start;
+}
+
+@media (min-width: 1025px) {
+  .employee-profile-page .profile-extras:has(> .basic-pay-card) {
+    grid-template-rows: auto 1fr;
+  }
+
+  .employee-profile-page .profile-extras > .basic-pay-card:not(:first-child) {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+}
+
+/* ---------- Page Access ---------- */
+
 .employee-profile-page .access-card-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-}
-
-.employee-profile-page .access-card-header {
   justify-content: space-between;
+  gap: var(--ui-space-2);
 }
 
-.employee-profile-page .profile-actions .btn,
-.employee-profile-page .access-card-header .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 15px;
-  border-radius: 20px;
+.employee-profile-page .access-card-header .profile-card-title {
+  margin: 0;
 }
 
 .employee-profile-page .access-summary {
-  margin: 4px 0 12px;
-  font-size: 13px;
-  color: var(--neutral-color-70);
+  margin: var(--ui-space-1) 0 var(--ui-space-3);
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-sm);
 }
 
 .employee-profile-page .access-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--ui-space-2);
 }
 
 .employee-profile-page .access-chip {
-  padding: 6px 12px;
-  border: 1px solid var(--gray-200);
-  border-radius: 999px;
-  font-size: 13px;
-  color: var(--neutral-color-60);
+  padding: var(--ui-space-1) var(--ui-space-3);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface);
+  color: var(--ui-text-subtle);
+  font-size: var(--ui-text-sm);
 }
 
 .employee-profile-page .access-chip.on {
-  border-color: var(--main-color-1);
-  background: #e0f2fe;
-  color: #075985;
+  border-color: var(--ui-info-border);
+  background: var(--ui-info-bg);
+  color: var(--ui-info-text);
+  font-weight: var(--ui-weight-medium);
+}
+
+/* ---------- Edit profile: the form in one white card ----------
+   ProfileForm is also the Settings form, so its new look is set here, for this page only,
+   until Settings has ui-v2. */
+
+.employee-profile-page .profile-edit {
+  padding: var(--ui-space-5);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.employee-profile-page .profile-edit .setting-tab {
+  gap: var(--ui-space-4);
+  margin-bottom: var(--ui-space-6);
+}
+
+.employee-profile-page .profile-edit .setting-tab-title p {
+  color: var(--ui-text);
+  font-size: var(--ui-text-lg);
+  line-height: var(--ui-leading-title);
+}
+
+.employee-profile-page .profile-edit .input-row {
+  gap: var(--ui-space-4);
+}
+
+.employee-profile-page .profile-edit .input-container {
+  min-width: 0;
+}
+
+/* The Gender list, the same height as the boxes beside it */
+.employee-profile-page .profile-edit .profile-select .dropdown-button {
+  min-height: var(--ui-height-control);
+  padding: 0 var(--ui-space-3);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+
+.employee-profile-page .profile-edit .settings-button-option-container {
+  gap: var(--ui-space-2);
+  margin-top: 0;
+}
+
+/* ---------- Edit Employee: the Password box and its buttons ---------- */
+
+.ui-v2 .employee-modal-content .password-container {
+  gap: var(--ui-space-2);
+}
+
+.ui-v2 .employee-modal-content .password-container .input-group-signup {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ui-v2 .employee-modal-content .reset-password {
+  flex: none;
+}
+
+/* The cross and the tick shown while a new password is typed: square, icon only */
+.ui-v2 .employee-modal-content .reset-password.reset-password-icon {
+  width: var(--ui-height-control);
+  padding: 0;
+}
+
+/* ---------- Mark as Resigned: two fields, so the normal window width ---------- */
+
+.ui-v2 .modal-content.resign-modal {
+  width: min(var(--ui-window-width), 100% - var(--ui-window-gap));
+}
+
+.ui-v2 .resign-modal .input-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ui-v2 .resign-modal > .feedback-message {
+  margin: var(--ui-space-4) 0 0;
+}
+
+.ui-v2 .resign-modal > .modal-buttons {
+  margin-top: var(--ui-space-6);
+}
+
+/* ---------- A phone ---------- */
+
+/* Save, then Cancel under it, full width (SettingsComponent.css turns them round) */
+@media (max-width: 640px) {
+  .employee-profile-page .profile-edit .settings-button-option-container {
+    flex-direction: column;
+  }
+
+  .employee-profile-page .profile-edit .input-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The four actions full width, two on a line while they fit */
+@media (max-width: 480px) {
+  .employee-profile-page .profile-actions {
+    width: 100%;
+  }
+
+  .employee-profile-page .profile-actions .btn {
+    flex: 1 1 auto;
+  }
 }

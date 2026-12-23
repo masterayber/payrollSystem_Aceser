@@ -3,14 +3,13 @@
    of the Filing tables (employee and Admin), and the leave form's reliever hints.
 
    Two looks (UI remodel U4). The Approvals page, its decide window and the pay change
-   decide window have ui-v2 and take the shared look (styles/ui/). The admin Pay Changes
-   page and the pay change window (PayChangeModal) use the same class names and keep the
-   old look until their groups (U9, U8). So, for .approvals-page, .approvals-decide and
+   decide window have ui-v2 and take the shared look (styles/ui/), and so does the pay
+   change window (PayChangeModal, U8). The admin Pay Changes page uses the same class names
+   and keeps the old look until its group (U9). So, for .approvals-page, .approvals-decide and
    .pay-decide:
    - a plain rule is layout both looks share;
    - ":where(:not(.ui-v2))" is the old look only. :where() adds no weight, so
-     PayChanges.css and BasicPayCard.css still win over it as before. Delete these rules
-     once U8 and U9 are done;
+     PayChanges.css still wins over it as before. Delete these rules once U9 is done;
    - ".ui-v2" is the new look only. */
 
 /* ---- The step trail: "✓ Ramon Domingo › Waiting: you › Vice President". One line of
@@ -535,13 +534,10 @@
   resize: vertical;
 }
 
+/* "Takes effect on the start date, Aug 3, 2026": plain words, not a grey box that looks
+   like a field to type in (UI remodel U8) */
 .pay-decide.ui-v2 .pay-decide-fixed {
-  min-height: var(--ui-height-control);
-  padding: 9px var(--ui-space-3);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-surface-muted);
-  color: var(--ui-text-muted);
+  color: var(--ui-text);
   font-size: var(--ui-text-md);
   line-height: var(--ui-leading-text);
 }

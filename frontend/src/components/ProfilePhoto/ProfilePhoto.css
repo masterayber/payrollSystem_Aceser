@@ -8,3 +8,29 @@
   height: 100px;
   object-fit: cover;
 }
+
+/* The Crop Image window (Modals/ProfilePhotoCropper) in the new look (UI remodel U8): the
+   window comes from styles/ui/. The picture area is shorter on a low screen, so Cancel and
+   Save show without scrolling. */
+.ui-v2 .cropper-container {
+  height: min(500px, 100vh - 220px);
+  min-height: 200px;
+  margin-top: var(--ui-space-4);
+  border-radius: var(--ui-radius-control);
+}
+
+.ui-v2 .cropper-buttons {
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-6);
+}
+
+.ui-v2 .cropper-button {
+  flex: none;
+}
+
+@media (max-width: 480px) {
+  .ui-v2 .cropper-button {
+    flex: 1 1 0;
+  }
+}

@@ -137,8 +137,8 @@
 }
 
 /* ---------- The old wide window (.employee-modal-content) ----------
-   Still the look of the windows without ui-v2 that share this class: Edit Employee and
-   Mark as Resigned (until U8) and the Admin account window in Settings. */
+   Still the look of the one window without ui-v2 that shares this class: the Admin
+   account window in Settings. */
 
 .modal-content.employee-modal-content {
   width: min(900px, calc(100vw - 48px));
@@ -215,7 +215,7 @@
   }
 }
 
-/* ---------- The three windows in the new look ----------
+/* ---------- The windows in the new look (Edit Employee and Mark as Resigned too) ----------
    16 px from the top and bottom of the screen, not the shared 32: the Add Employee form
    is long. */
 

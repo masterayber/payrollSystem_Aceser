@@ -62,7 +62,7 @@ const ProfilePhotoCropper = ({ imageSrc, userId, onClose, onCropComplete }) => {
   };
 
   return (
-    <div className="modal">
+    <div className="modal ui-v2">
       <div className="modal-content">
         <h3>Crop Image</h3>
         <div className="cropper-container">
@@ -77,11 +77,11 @@ const ProfilePhotoCropper = ({ imageSrc, userId, onClose, onCropComplete }) => {
           />
         </div>
         <div className="cropper-buttons">
-          <button className="cropper-button" onClick={onClose}>
+          <button className="cropper-button btn secondary" onClick={onClose}>
             Cancel
           </button>
           <button
-            className="cropper-button"
+            className="cropper-button btn"
             onClick={() => setIsConfirmModalOpen(true)}
           >
             Save

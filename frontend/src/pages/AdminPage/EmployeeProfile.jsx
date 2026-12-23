@@ -228,7 +228,7 @@ const EmployeeProfile = () => {
 
   if (!profile) {
     return (
-      <div className="main-content employee-profile-page">
+      <div className="main-content employee-profile-page ui-v2">
         {errorMessage ? (
           <p className="feedback-message error">{errorMessage}</p>
         ) : (
@@ -359,7 +359,7 @@ const EmployeeProfile = () => {
   };
 
   return (
-    <div className="main-content employee-profile-page">
+    <div className="main-content employee-profile-page ui-v2">
       <button
         type="button"
         className="profile-back"
@@ -375,7 +375,11 @@ const EmployeeProfile = () => {
         subtitle={subtitle}
         badges={[
           { label: employee.employeeId },
-          { label: job.employmentType },
+          {
+            label: job.employmentType,
+            className:
+              job.employmentType === "Regular" ? "type-regular" : "type-other",
+          },
           {
             label: profile.status,
             className: `status-${String(profile.status).toLowerCase()}`,
@@ -386,7 +390,7 @@ const EmployeeProfile = () => {
           <>
             <button
               type="button"
-              className="btn"
+              className={`btn${isEditing ? " secondary" : ""}`}
               onClick={isEditing ? stopEditing : startEditing}
             >
               {isEditing ? <IconCancel stroke={2} /> : <IconEdit stroke={2} />}
@@ -395,7 +399,7 @@ const EmployeeProfile = () => {
 
             <button
               type="button"
-              className="btn"
+              className="btn secondary"
               onClick={() => setIsEmploymentOpen(true)}
               disabled={isEditing}
             >
@@ -406,7 +410,7 @@ const EmployeeProfile = () => {
             {isResigned ? (
               <button
                 type="button"
-                className="btn"
+                className="btn secondary"
                 onClick={() => setIsReinstateOpen(true)}
                 disabled={isEditing}
               >
@@ -416,7 +420,7 @@ const EmployeeProfile = () => {
             ) : (
               <button
                 type="button"
-                className="btn"
+                className="btn secondary"
                 onClick={() => setIsResignOpen(true)}
                 disabled={isEditing}
               >
@@ -430,7 +434,7 @@ const EmployeeProfile = () => {
         {canSeeAs && (
           <button
             type="button"
-            className="btn"
+            className="btn secondary"
             onClick={handleSeeAs}
             disabled={isEditing || isOpeningSeeAs}
           >
@@ -456,7 +460,7 @@ const EmployeeProfile = () => {
               Save
             </button>
             <button
-              className="btn settings-button-option"
+              className="btn settings-button-option secondary"
               onClick={stopEditing}
             >
               Cancel
@@ -476,7 +480,7 @@ const EmployeeProfile = () => {
         />
       )}
 
-      <div className="profile-grid">
+      <div className="profile-grid profile-extras">
         {credits && (
           <Card title="Leave Credits">
             <Field
@@ -528,7 +532,7 @@ const EmployeeProfile = () => {
             {!isOwnRecord && (
               <button
                 type="button"
-                className="btn"
+                className="btn secondary"
                 onClick={() => setIsAccessOpen(true)}
               >
                 <IconShieldLock stroke={2} />

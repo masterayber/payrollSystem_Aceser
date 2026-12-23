@@ -22,9 +22,8 @@
   vertical-align: middle;
 }
 
-/* The same badge on a page in the new look (UI remodel U7, the Employees list): the shared
-   yellow badge (styles/ui/status.css), drawn here because the badge has no "badge" class.
-   The Employee Profile keeps the look above until it has ui-v2 (U8). */
+/* The same badge on a page in the new look (the Employees list and Profile): the shared
+   yellow badge (styles/ui/status.css), drawn here because the badge has no "badge" class. */
 .ui-v2 .pay-not-set-badge {
   min-height: 22px;
   padding: 1px var(--ui-space-2);
